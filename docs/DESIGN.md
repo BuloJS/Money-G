@@ -1,0 +1,256 @@
+# Money-G — design
+
+Une petite île en 3D, jouable dans le navigateur, qui reflète ma vraie vie :
+mon épargne, mes investissements, mes séries et mes sorties. Chaque bâtiment
+grandit avec mes données réelles ; j'améliore ensuite ses matériaux et je
+décore l'île avec deux monnaies gagnées dans la vraie vie.
+
+C'est un jeu **à long terme**, **très facile à jouer**, sur ordinateur comme sur
+téléphone. Pas immense : une île, des emplacements fixes, rien à placer.
+
+Ce document fixe les décisions prises avant le développement. Les chiffres
+(seuils, prix, gains) vivent dans un seul fichier de réglages
+(`src/core/reglages.js`) et se modifient sans toucher au reste.
+
+---
+
+## 1. Principe : l'hybride
+
+- **Le niveau** d'un bâtiment (sa taille : étages, annexes) suit **automatiquement**
+  mes données réelles. On ne l'achète pas.
+- **Les matériaux et la déco** s'achètent avec les monnaies du jeu. C'est la couche
+  de choix.
+- Ainsi la taille du village reste **honnête** (on ne peut pas « jouer » à la place
+  d'épargner), et les choix restent amusants.
+
+## 2. L'île
+
+Une île vue en entier sur un écran de téléphone, avec des **emplacements fixes** :
+
+| Bâtiment | Données (repo d'origine) | Mesure du niveau | Niv. 1 / 2 / 3 |
+|---|---|---|---|
+| 🏠 Maison | Finance | Total épargné (toutes enveloppes) | 5 / 10 / 20 k€ |
+| 📈 Bourse | Bourse | Valeur du portefeuille (cours du jour) | 5 / 10 / 25 k€ |
+| 🎬 Cinéma | Series | Séries vues | 50 / 75 / 100 |
+| 🍺 Bar | Menu | Lieux enregistrés | 150 / 175 / 200 |
+| 🏛️ Mairie | Village | Quêtes réussies | 1 / 3 / 10 |
+| 🏗️ 3 parcelles SCI | Village | Statut du projet | chantier → construite → acquise |
+
+- En dessous du premier seuil : **niveau 0** (fondations, cabane, stand, guichet).
+- Les seuils sont une **liste extensible** : ajouter un niveau 4 ou 5 plus tard, c'est
+  ajouter un seuil et ses blocs.
+- Je peux ajuster les seuils dans **Réglages** (à la mairie, jalon M3).
+
+### Ce que montre chaque bâtiment (panneau HTML au tap)
+
+- **Maison** : épargne par enveloppe (Livret, PEA, PEL, CTO), progression vers le
+  niveau suivant, achats de matériaux.
+- **Bourse** : positions, cours, plus-value. Ne rapporte **aucune monnaie** : elle sert
+  à suivre ses investissements et à franchir des paliers.
+- **Cinéma** : podium 🥇🥈🥉, affiches TVmaze, liste « à voir » en « prochainement ».
+  (Les films ne sont pas dans les données : hors périmètre.)
+- **Bar** : ma carte MapLibre des lieux, chargée seulement à l'ouverture du panneau.
+  Les stations de ski ⛷ et les stades ⚽ deviennent des **trophées sur l'étagère** du
+  bar, sans objet 3D supplémentaire.
+- **Mairie** : point d'entrée. Panneau des quêtes, réglages, liens vers mes applications.
+
+### Les chantiers SCI
+
+Simu-SCI ne stocke pas de biens : les projets se déclarent **dans le village**.
+
+1. Sur une parcelle vide, je déclare un projet : nom, prix, apport nécessaire, loyer
+   prévu, enveloppe suivie (**Livret** par défaut).
+2. La parcelle devient un **chantier** avec sa mission :
+   « Apport nécessaire 10 000 € — de côté 2 000 € — il te manque 8 000 € ».
+   La progression suit l'épargne réelle de l'enveloppe choisie.
+3. Objectif atteint → la maison est **construite** (projet prêt).
+4. Achat réel → je la marque **acquise** : fenêtres allumées, loyer affiché.
+
+- L'apparence suit **uniquement le statut** (pas de matériaux à acheter).
+- Un projet reste modifiable et supprimable tant qu'il n'est pas acquis.
+- **3 parcelles** maximum : pas de 4ᵉ chantier tant qu'aucun n'est fini.
+
+## 3. L'économie : deux monnaies
+
+L'argent réel et la culture ne se mélangent jamais.
+
+| | 🪙 Pièces (argent) | 🎟️ Tickets (culture) |
+|---|---|---|
+| Source | 1 € entré dans Finance (Livret, PEA, PEL, CTO) = 1 🪙 | +10 🎟️ par série notée, +10 🎟️ par lieu ajouté |
+| Quêtes | Épargne, chantiers SCI : prime de 250 à 2 500 🪙 | 50 séries, 20 bars… : prime de 50 à 300 🎟️ |
+| Dotation de départ | 1 500 🪙 par défaut | 200 🎟️ par défaut |
+| Améliore | Maison, Bourse, Mairie | Cinéma, Bar |
+| Matériaux | Pierre 1 000 🪙 · Brique 2 500 🪙 | Pierre 200 🎟️ · Brique 500 🎟️ |
+| Déco | « Port et nature » : 50 à 500 🪙 | « Fête » : 20 à 150 🎟️ |
+
+Règles :
+
+- **Seul ce qui arrive après l'ouverture du village compte.** À la première ouverture,
+  le village enregistre un **instantané de départ** (somme des versements, nombre de
+  séries notées, nombre de lieux). Les gains sont l'écart entre aujourd'hui et cet
+  instantané.
+- Est compté comme « entré dans Finance » : les versements saisis **et** les rentrées
+  affectées à une enveloppe (ce qui est réellement parti dans les enveloppes). Les
+  soldes d'ouverture et les intérêts ne comptent pas.
+- **Dotation de départ** : au premier lancement, le maire me demande avec combien je
+  démarre, dans chaque monnaie. Ce nombre est **fixé une fois pour toutes**.
+- **La Bourse ne rapporte rien** : l'argent investi est déjà compté comme versement
+  PEA ou CTO dans Finance, il ne doit pas compter deux fois.
+- **Les retraits et les corrections retirent** des monnaies (un versement négatif, une
+  série supprimée…). Ce qui est acheté reste acquis. Le solde affiché ne descend
+  jamais sous 0.
+- Le solde n'est **jamais stocké** : il est recalculé à chaque fois
+  (dotation + gains + primes de quêtes − journal des achats). Aucune triche possible.
+- **Les matériaux sont plafonnés par le niveau** : 🪵 bois au départ, 🪨 pierre à partir
+  du niveau 2, 🧱 brique et ardoise au niveau 3. Une baisse de niveau ne retire jamais
+  un matériau déjà acheté.
+- Rythme visé : environ **3 ans** pour tout maximiser côté argent (avec ~500 €/mois),
+  environ **2 ans et demi** côté culture.
+
+## 4. Les quêtes
+
+- **Paliers automatiques** générés sans configuration : 1 k, 5 k, 10 k… d'épargne ;
+  10, 25, 50… séries ; etc.
+- **Quêtes libres** que je crée : « Matelas de sécurité : 10 000 € sur le Livret »,
+  « 20 bars visités »…
+- Chaque quête d'épargne suit **une enveloppe choisie** (Livret par défaut) ou le total.
+- Une quête est toujours **validée par mes vraies données**, jamais par une action dans
+  le jeu. Elle rapporte une prime dans la monnaie de son domaine.
+- Le panneau des quêtes est à la **mairie**. Le nombre de quêtes réussies fait monter
+  la mairie.
+
+## 5. La vie sur l'île
+
+- **Jour et nuit à l'heure réelle** : la lumière change, les fenêtres s'allument le soir.
+- **3 ou 4 habitants** low-poly qui marchent sur des chemins fixes (simple balancement,
+  pas de squelette).
+- **Des habitants qui parlent** de mes données : « Tu as vu *X* ? Tu lui as mis 5
+  étoiles ! », « Plus que 3 000 € pour le chantier du port ! ».
+- **Le maire** m'accueille au premier lancement : il explique les bâtiments, les deux
+  monnaies et les quêtes, et me demande ma dotation de départ.
+- **La mer ondule.** Pas de météo.
+- **Récap « depuis ta dernière visite »** à l'ouverture : « +2 séries notées,
+  +1 versement → +520 🪙 +20 🎟️ · Quête *Matelas 10k* : 68 % · Le Bar passe niveau 2 ! ».
+- **Son** léger généré par le code (vagues, clic d'achat, jingle de niveau), **coupé
+  par défaut**, bouton 🔊.
+
+## 6. Interface
+
+- **Vue isométrique** : glisser pour se déplacer, pincer (ou molette) pour zoomer,
+  tap sur un bâtiment pour ouvrir son panneau, **rotation par pas de 90°** (⟲ ⟳).
+- **Panneaux HTML** par-dessus la 3D (bas de l'écran sur téléphone, côté droit sur
+  ordinateur). Pas d'intérieurs en 3D.
+- Le village **ne modifie jamais** mes données : pour les changer, chaque panneau ouvre
+  l'application concernée (Finance, Bourse, Series, Menu).
+- Interface en français.
+
+## 7. Technique
+
+### Hébergement et accès
+
+- Fichiers statiques sur **GitHub Pages**, sous `/Money-G/`. Aucun framework, aucun build.
+- **Version réelle** derrière la garde de Home : même projet Supabase
+  (`pyduueytagmzsdwtzltu`), double authentification exigée (`aal2`), retour vers
+  `/Home/` sans session valide. `guard.js` et `config.js` sont **copiés** depuis les
+  autres sites, comme le font Finance, Bourse et Menu.
+- **Démo publique** avec `?demo` : données fictives, état gardé dans le navigateur
+  (localStorage), bouton « Réinitialiser » et **curseur du temps** pour voir l'île
+  évoluer sur plusieurs années en quelques secondes.
+- Budget : **moins de 3 Mo** au total, chargement de quelques secondes en 4G.
+
+### Rendu
+
+- **Three.js** (r187) minifié en un seul module ES et **copié dans le repo**
+  (`vendor/three/`), chargé par un `importmap`. Ni CDN, ni build.
+- **Bâtiments construits par le code à partir de blocs** (murs, toits, étages,
+  fenêtres) : le matériau est un changement de texture (textures générées par le code),
+  le niveau ajoute des blocs. Presque aucun fichier à télécharger.
+- Décor (arbres, rochers, ponton) en low-poly. Prévu au départ en modèles Kenney
+  (CC0) ; généré par le code tant que le site de Kenney n'est pas accessible depuis
+  l'environnement de développement, ce qui allège encore la page.
+- Ombres et nombre de polygones calibrés pour le téléphone.
+
+### Découpe du code
+
+```
+index.html              page unique, importmap
+vendor/three/           Three.js minifié (licence MIT)
+src/core/               cœur de règles PUR : ni Three.js, ni DOM, ni réseau
+  reglages.js           tous les chiffres (seuils, prix, gains, matériaux)
+  niveaux.js            niveau d'un bâtiment, progression vers le suivant
+  economie.js           gains, soldes 🪙 / 🎟️, instantané de départ
+  achats.js             matériaux disponibles, achat, journal
+  village.js            état du village : création, lecture, validation
+src/sources/            renvoient un INSTANTANÉ normalisé de mes données
+  demo.js               données fictives + curseur du temps
+  (M2) supabase.js      Finance (calcul copié), Bourse, Series, Menu
+src/etat/               où l'état du village est gardé
+  local.js              localStorage (démo)
+  (M2) supabase.js      user_data, app = 'village'
+src/rendu/              Three.js : scène, île, caméra, bâtiments, décor
+src/ui/                 HUD, panneaux, barre de démo
+tests/                  node --test, sur src/core et les calculs copiés
+```
+
+- **L'instantané** (forme commune aux sources réelle et démo) :
+
+```js
+{
+  date: "2026-12-15",
+  finance: {
+    parEnveloppe: { livret, pea, pel, cto },   // soldes, intérêts compris
+    total,                                     // somme des soldes
+    entreesCumulees,                           // tout ce qui est entré dans les enveloppes
+  },
+  bourse: { positions: [{ ticker, nom, qte, pru, prix, veille }], valeur, investi },
+  series: { vues, notees, liste: [...] },
+  lieux: { total, parCategorie: { restaurant, bar, boite, ski, stade }, liste: [...] },
+}
+```
+
+- **Le cœur de règles** prend l'instantané et l'état du village, et calcule niveaux,
+  soldes, quêtes, récap et phrases des habitants. Le rendu ne fait qu'afficher.
+- **Calculs copiés** : la formule de Finance (`computeYear` : intérêts mensuels ou
+  crédités une fois l'an, rentrées affectées) et la valorisation de Bourse
+  (quantité × cours, en euros) sont recopiées dans le village, avec un test sur un jeu
+  d'exemple. **Aucun autre repo n'est modifié.**
+
+### État du village (`user_data`, `app = 'village'`)
+
+```js
+{
+  version: 1,
+  depart: {                 // instantané de départ, fixé à la première ouverture
+    date, entreesCumulees, seriesNotees, lieux,
+  },
+  dotation: { pieces: 1500, tickets: 200 },   // fixée une fois pour toutes
+  journal: [                // tous les achats, jamais réécrits
+    { quoi: "materiau", batiment: "maison", valeur: "pierre", prix: 1000, monnaie: "pieces", date },
+  ],
+  sci: [ /* projets (M3) */ ],
+  quetes: [ /* quêtes libres (M3) */ ],
+  seuils: { /* surcharges des réglages (M3) */ },
+  derniereVisite: { /* instantané pour le récap (M4) */ },
+}
+```
+
+Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal**.
+
+## 8. Jalons
+
+1. **M1 — L'île de démo** : Three.js, l'île et ses emplacements, la caméra, le cœur de
+   règles et ses tests, la source démo et le curseur du temps, **la Maison** (niveaux,
+   matériaux, achats). Les autres emplacements affichent un panneau « bientôt ».
+2. **M2 — Mes vraies données** : la garde Home, la source Supabase (Finance avec le
+   calcul copié, Bourse, Series, Menu), l'état dans `user_data`, les quatre autres
+   bâtiments et leurs panneaux.
+3. **M3 — Quêtes et SCI** : panneau de la mairie, paliers automatiques, quêtes libres,
+   chantiers, réglages des seuils.
+4. **M4 — La vie** : jour et nuit, habitants qui parlent, le maire, le récap, la déco,
+   le son.
+
+## 9. Hors v1
+
+La colonne « Achats » de Finance, les films, un avatar en 3ᵉ personne, les intérieurs
+en 3D, la météo, une version en fichier unique pour un artefact Claude, le placement
+libre des bâtiments.
