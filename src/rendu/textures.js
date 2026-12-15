@@ -206,6 +206,43 @@ export function textureTexte(segments, { largeur = 512, hauteur = 128, fond = "#
   return t;
 }
 
+// Bandeau défilant (cours de bourse) : le texte garde sa vraie taille et
+// glisse de droite à gauche. `ratio` = largeur / hauteur de la surface visible.
+// Si tout tient, le texte reste immobile et centré.
+export const DEFILANTS = new Set();
+
+export function textureDefilante(segments, { ratio, hauteur = 128, fond = "#0d1418", police = 0.62, vitesse = 90 } = {}) {
+  const mesure = document.createElement("canvas").getContext("2d");
+  mesure.font = `bold ${Math.round(hauteur * police)}px system-ui, sans-serif`;
+  const total = segments.reduce((t, s) => t + mesure.measureText(s.texte).width, 0);
+  const visible = hauteur * ratio;
+  if (total <= visible * 0.94) return textureTexte(segments, { largeur: Math.round(visible), hauteur, fond, police });
+
+  const ecart = visible * 0.35;
+  const c = document.createElement("canvas");
+  c.width = Math.ceil(total + ecart);
+  c.height = hauteur;
+  const g = c.getContext("2d");
+  g.fillStyle = fond;
+  g.fillRect(0, 0, c.width, c.height);
+  g.font = mesure.font;
+  g.textBaseline = "middle";
+  let x = ecart / 2;
+  for (const s of segments) {
+    g.fillStyle = s.couleur;
+    g.fillText(s.texte, x, hauteur / 2);
+    x += g.measureText(s.texte).width;
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  t.wrapS = THREE.RepeatWrapping;
+  t.repeat.x = visible / c.width;
+  t.userData.vitesse = vitesse / c.width; // fraction de la bande par seconde
+  DEFILANTS.add(t);
+  return t;
+}
+
 // Rayures d'auvent.
 export function textureRayures(a, b) {
   return memo(`rayures:${a}:${b}`, () =>

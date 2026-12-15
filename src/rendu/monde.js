@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { creerCamera } from "./camera.js";
 import { construireIle, construireMer, EMPLACEMENTS } from "./ile.js";
 import { CONSTRUCTEURS, construireParcelle } from "./batiments.js";
+import { DEFILANTS } from "./textures.js";
 import { creerCiel, heureActuelle } from "./ciel.js";
 import { creerHabitants } from "./habitants.js";
 import { creerDecos } from "./deco.js";
@@ -198,6 +199,7 @@ export function creerMonde(canvas, { surChoix, bulle }) {
     habitants.animer(dt, t, ciel.etat.nuit);
     decos.animer(t, ciel.etat.nuit);
     placerBulle();
+    for (const tex of DEFILANTS) tex.offset.x = (t * tex.userData.vitesse) % 1;
     anneau.material.opacity = 0.55 + 0.3 * Math.sin(t * 4);
     for (let i = apparitions.length - 1; i >= 0; i--) {
       const a = apparitions[i];
@@ -229,6 +231,7 @@ function liberer(objet) {
     if (o.geometry) o.geometry.dispose();
     for (const m of [o.material].flat()) {
       if (m?.userData?.jetable) {
+        if (m.map) DEFILANTS.delete(m.map);
         m.map?.dispose();
         m.dispose();
       }

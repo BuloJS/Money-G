@@ -3,14 +3,16 @@
 
 import * as THREE from "three";
 import { materiaux, couleurs, bloc, cylindre, corps, toit, pignon, colonnade, enseigne, auvent } from "./blocs.js";
-import { textureTexte } from "./textures.js";
+import { textureDefilante } from "./textures.js";
 
-// Bandeau des cours : « PHARE ▲ +1,2 %  ALIZE ▼ −0,4 % ».
-function texturebandeau(lignes) {
+// Bandeau des cours qui défile : « PHARE ▲ +1,2 %  •  ALIZE ▼ −0,4 % ».
+const HAUTEUR_BANDEAU = 0.5;
+
+function texturebandeau(lignes, ratio) {
   const segments = [];
-  const liste = lignes.length ? lignes.slice(0, 4) : [{ ticker: "BOURSE", jour: 0, vide: true }];
+  const liste = lignes.length ? lignes : [{ ticker: "BOURSE", jour: 0, vide: true }];
   liste.forEach((l, i) => {
-    if (i) segments.push({ texte: "   ", couleur: "#fff" });
+    if (i) segments.push({ texte: "   •   ", couleur: "#6b7a86" });
     segments.push({ texte: `${l.ticker} `, couleur: "#f4f1e8" });
     if (!l.vide) {
       const hausse = l.jour >= 0;
@@ -18,11 +20,11 @@ function texturebandeau(lignes) {
       segments.push({ texte: pct, couleur: hausse ? "#46d17d" : "#ff6b5e" });
     }
   });
-  return textureTexte(segments, { largeur: 1024, hauteur: 96, fond: "#0d1418", police: 0.6 });
+  return textureDefilante(segments, { ratio });
 }
 
 function bandeau(lignes, w, y, z) {
-  const b = enseigne(texturebandeau(lignes), w, 0.42, { lumineuse: true });
+  const b = enseigne(texturebandeau(lignes, w / HAUTEUR_BANDEAU), w, HAUTEUR_BANDEAU, { lumineuse: true });
   b.position.set(0, y, z);
   return b;
 }
