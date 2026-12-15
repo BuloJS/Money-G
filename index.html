@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Money-G</title>
+<meta name="description" content="Une petite île en 3D qui grandit avec mon épargne, mes séries et mes sorties.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏝️</text></svg>">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+  { "imports": { "three": "./vendor/three/three.min.js" } }
+</script>
+</head>
+<body>
+<canvas id="scene" aria-label="L'île de Money-G"></canvas>
+
+<header class="hud">
+  <div class="marque">Money-G <span class="pastille">Démo</span></div>
+  <div class="soldes">
+    <span class="solde" title="Pièces : 1 € épargné = 1 pièce">🪙 <b id="solde-pieces">0</b></span>
+    <span class="solde" title="Tickets : séries notées et lieux ajoutés">🎟️ <b id="solde-tickets">0</b></span>
+  </div>
+</header>
+
+<div class="rotation">
+  <button id="rot-g" class="rond" aria-label="Tourner à gauche">⟲</button>
+  <button id="rot-d" class="rond" aria-label="Tourner à droite">⟳</button>
+</div>
+
+<footer class="demo">
+  <label for="demo-mois">Le temps passe</label>
+  <input id="demo-mois" type="range" min="0" max="60" step="1" value="0">
+  <span id="demo-date" class="date"></span>
+  <button id="demo-reset" class="bouton">Réinitialiser</button>
+</footer>
+
+<aside id="panneau" class="panneau" hidden aria-live="polite">
+  <header>
+    <h2 id="panneau-titre"></h2>
+    <button id="panneau-fermer" class="rond" aria-label="Fermer">✕</button>
+  </header>
+  <div id="panneau-corps"></div>
+</aside>
+
+<dialog id="bienvenue">
+  <form method="dialog">
+    <h2>🏝️ Bienvenue à Money-G</h2>
+    <p>Ton île grandit avec ta vraie vie. Chaque euro épargné te donne une <b>🪙 pièce</b>,
+      chaque série notée ou lieu ajouté des <b>🎟️ tickets</b>.</p>
+    <p>Avec combien démarres-tu ? C'est fixé une fois pour toutes.</p>
+    <div class="champs">
+      <label>🪙 Pièces <input id="dotation-pieces" type="number" min="0" step="50" inputmode="numeric"></label>
+      <label>🎟️ Tickets <input id="dotation-tickets" type="number" min="0" step="10" inputmode="numeric"></label>
+    </div>
+    <p class="discret">Démo : les données sont fictives et restent dans ce navigateur. Fais glisser le temps
+      en bas de l'écran pour voir l'île évoluer.</p>
+    <button class="bouton principal" value="ok">Commencer</button>
+  </form>
+</dialog>
+
+<div id="toasts" aria-live="polite"></div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

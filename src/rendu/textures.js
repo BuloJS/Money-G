@@ -1,0 +1,171 @@
+// Textures dessinées par le code : aucun fichier image à télécharger.
+// Chaque texture est créée une seule fois, puis partagée.
+
+import * as THREE from "three";
+
+const cache = new Map();
+
+function toile(taille, dessin) {
+  const c = document.createElement("canvas");
+  c.width = c.height = taille;
+  const g = c.getContext("2d");
+  dessin(g, taille);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 4;
+  return t;
+}
+
+function memo(cle, fabrique) {
+  if (!cache.has(cle)) cache.set(cle, fabrique());
+  return cache.get(cle);
+}
+
+// Petit bruit déterministe pour varier les teintes sans Math.random.
+function bruit(i) {
+  const x = Math.sin(i * 91.17 + 3.7) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+function nuance(hex, delta) {
+  const c = new THREE.Color(hex);
+  c.offsetHSL(0, 0, delta);
+  return `#${c.getHexString()}`;
+}
+
+const DESSINS = {
+  // Planches horizontales.
+  bois(g, n) {
+    const rangs = 8;
+    const h = n / rangs;
+    for (let r = 0; r < rangs; r++) {
+      g.fillStyle = nuance("#a8743f", (bruit(r) - 0.5) * 0.08);
+      g.fillRect(0, r * h, n, h);
+      g.fillStyle = "rgba(60,30,10,0.55)";
+      g.fillRect(0, r * h + h - 3, n, 3);
+      // veines
+      g.strokeStyle = "rgba(80,45,20,0.18)";
+      g.lineWidth = 1;
+      for (let v = 0; v < 3; v++) {
+        g.beginPath();
+        const y = r * h + 5 + v * (h / 3.5);
+        g.moveTo(0, y);
+        g.bezierCurveTo(n * 0.3, y + 3 * bruit(r + v), n * 0.6, y - 3, n, y + 1);
+        g.stroke();
+      }
+    }
+  },
+  // Moellons irréguliers.
+  pierre(g, n) {
+    g.fillStyle = "#8d8a83";
+    g.fillRect(0, 0, n, n);
+    const rangs = 6;
+    const h = n / rangs;
+    let k = 0;
+    for (let r = 0; r < rangs; r++) {
+      let x = r % 2 ? -h * 0.6 : 0;
+      while (x < n) {
+        const w = h * (1.1 + bruit(k++) * 0.9);
+        g.fillStyle = nuance("#b3aea3", (bruit(k++) - 0.5) * 0.14);
+        roundRect(g, x + 3, r * h + 3, w - 6, h - 6, 6);
+        g.fill();
+        x += w;
+      }
+    }
+  },
+  // Briques en quinconce.
+  brique(g, n) {
+    g.fillStyle = "#d9cbb8";
+    g.fillRect(0, 0, n, n);
+    const rangs = 12;
+    const h = n / rangs;
+    const w = n / 4;
+    let k = 0;
+    for (let r = 0; r < rangs; r++) {
+      const decal = r % 2 ? -w / 2 : 0;
+      for (let x = decal; x < n; x += w) {
+        g.fillStyle = nuance("#a84a32", (bruit(k++) - 0.5) * 0.1);
+        g.fillRect(x + 2, r * h + 2, w - 4, h - 4);
+      }
+    }
+  },
+  toitBois(g, n) {
+    bardeaux(g, n, "#6e4527");
+  },
+  toitTuiles(g, n) {
+    bardeaux(g, n, "#b6573a");
+  },
+  toitArdoise(g, n) {
+    bardeaux(g, n, "#3e4757");
+  },
+  beton(g, n) {
+    g.fillStyle = "#b9b4aa";
+    g.fillRect(0, 0, n, n);
+    for (let i = 0; i < 300; i++) {
+      g.fillStyle = `rgba(0,0,0,${0.04 + bruit(i) * 0.05})`;
+      g.fillRect(bruit(i * 3) * n, bruit(i * 7) * n, 2, 2);
+    }
+  },
+};
+
+function bardeaux(g, n, couleur) {
+  g.fillStyle = nuance(couleur, -0.08);
+  g.fillRect(0, 0, n, n);
+  const rangs = 8;
+  const h = n / rangs;
+  const w = n / 6;
+  let k = 0;
+  for (let r = 0; r < rangs; r++) {
+    const decal = r % 2 ? -w / 2 : 0;
+    for (let x = decal; x < n; x += w) {
+      g.fillStyle = nuance(couleur, (bruit(k++) - 0.5) * 0.1);
+      g.fillRect(x + 1.5, r * h + 1.5, w - 3, h - 2);
+    }
+  }
+}
+
+function roundRect(g, x, y, w, h, r) {
+  g.beginPath();
+  g.moveTo(x + r, y);
+  g.arcTo(x + w, y, x + w, y + h, r);
+  g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r);
+  g.arcTo(x, y, x + w, y, r);
+  g.closePath();
+}
+
+export function texture(nom) {
+  return memo(nom, () => toile(256, DESSINS[nom]));
+}
+
+// Matériau partagé, avec une répétition donnée (en « tuiles » par face).
+export function materiauTexture(nom, repetition = 1) {
+  return memo(`${nom}@${repetition}`, () => {
+    const t = texture(nom).clone();
+    t.repeat.set(repetition, repetition);
+    t.needsUpdate = true;
+    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.9 });
+  });
+}
+
+// Étiquette lisible (panneau en bois) : une texture de texte.
+export function textureEtiquette(lignes) {
+  return toile(256, (g, n) => {
+    g.fillStyle = "#e9d7b0";
+    g.fillRect(0, 0, n, n);
+    g.strokeStyle = "#6e4527";
+    g.lineWidth = 10;
+    g.strokeRect(5, 5, n - 10, n - 10);
+    g.fillStyle = "#3b2414";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    const [titre, sous] = lignes;
+    g.font = "bold 46px system-ui, sans-serif";
+    g.fillText(titre, n / 2, sous ? n * 0.4 : n / 2);
+    if (sous) {
+      g.font = "32px system-ui, sans-serif";
+      g.fillText(sous, n / 2, n * 0.66);
+    }
+  });
+}

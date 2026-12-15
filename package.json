@@ -1,0 +1,9 @@
+{
+  "name": "money-g",
+  "private": true,
+  "type": "module",
+  "description": "Petite île 3D qui reflète mes finances, mes séries et mes sorties.",
+  "scripts": {
+    "test": "node --test"
+  }
+}
