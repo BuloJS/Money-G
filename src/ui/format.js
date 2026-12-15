@@ -5,6 +5,8 @@ const moisFr = new Intl.DateTimeFormat("fr-FR", { month: "long", year: "numeric"
 export const nombre = (n) => nombreFr.format(n);
 export const euros = (n) => eurosFr.format(n);
 export const mois = (dateIso) => moisFr.format(new Date(`${dateIso}T00:00:00Z`));
+const jourFr = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+export const jour = (dateIso) => (dateIso ? jourFr.format(new Date(`${String(dateIso).slice(0, 10)}T00:00:00Z`)) : "");
 
 const SINGULIERS = { séries: "série", lieux: "lieu", quêtes: "quête" };
 

@@ -125,6 +125,23 @@ Règles :
 - Le panneau des quêtes est à la **mairie**. Le nombre de quêtes réussies fait monter
   la mairie.
 
+Précisions (M3) :
+
+- Paliers automatiques sur l'épargne totale, les séries vues et les lieux. Ceux déjà
+  atteints à l'ouverture du village ne sont pas proposés (un village ouvert avant M3
+  prend ce point de départ à sa première visite après la mise à jour).
+- Une réussite est inscrite dans l'état du village avec sa prime et **reste acquise**,
+  même si la valeur redescend ensuite.
+- Prime d'un palier : 5 % de l'objectif en 🪙 (250 à 2 500), ou l'objectif en 🎟️ (50 à
+  300). Prime d'une quête libre ou d'un chantier : selon le **chemin restant à la
+  création** (10 % de l'écart en 🪙, ×5 en 🎟️, plafonnés) : un objectif presque atteint
+  ne rapporte rien.
+- 6 quêtes libres en cours au maximum ; une quête libre en cours peut être abandonnée.
+- Une quête libre peut suivre le portefeuille Bourse ; sa prime est en 🪙.
+- Les chantiers SCI construits comptent comme des quêtes réussies.
+- Réglages : 3 seuils par bâtiment (un par niveau dessiné), croissants ; « revenir aux
+  valeurs d'origine » efface les surcharges.
+
 ## 5. La vie sur l'île
 
 - **Jour et nuit à l'heure réelle** : la lumière change, les fenêtres s'allument le soir.
@@ -187,6 +204,8 @@ src/core/               cœur de règles PUR : ni Three.js, ni DOM, ni réseau
   economie.js           gains, soldes 🪙 / 🎟️, instantané de départ
   achats.js             matériaux disponibles, achat, journal
   possessions.js        voiture du garage, patrimoine
+  quetes.js             paliers, quêtes libres, réussites et primes
+  sci.js                chantiers SCI : déclaration, statut, acquisition
   village.js            état du village : création, lecture, validation
 src/sources/            renvoient un INSTANTANÉ normalisé de mes données
   demo.js               données fictives + curseur du temps
@@ -258,6 +277,8 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
    appareils enregistrent au même moment, le dernier l'emporte.
 3. **M3 — Quêtes et SCI** : panneau de la mairie, paliers automatiques, quêtes libres,
    chantiers, réglages des seuils.
+   *Fait.* Les parcelles SCI ont été déplacées au nord-est : derrière la mairie, la
+   grande mairie du niveau 3 les cachait.
 4. **M4 — La vie** : jour et nuit, habitants qui parlent, le maire, le récap, la déco,
    le son.
 

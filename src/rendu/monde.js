@@ -42,7 +42,9 @@ export function creerMonde(canvas, { surChoix }) {
     g.userData.cle = null;
     scene.add(g);
     emplacements[id] = g;
-    if (id.startsWith("sci")) remplir(id, construireParcelle(), "parcelle", false);
+    if (id.startsWith("sci")) {
+      remplir(id, construireParcelle(), null, false);
+    }
   }
 
   // Anneau sous l'emplacement choisi.

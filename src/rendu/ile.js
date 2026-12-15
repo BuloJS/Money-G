@@ -11,9 +11,9 @@ export const EMPLACEMENTS = {
   bourse: { x: 9, z: -1.5, rot: -0.35 },
   cinema: { x: -5.5, z: 7, rot: 0.35 },
   bar: { x: 6, z: 7, rot: -0.35 },
-  sci1: { x: -7.5, z: -11.5, rot: 0.4 },
-  sci2: { x: 0, z: -13.6, rot: 0 },
-  sci3: { x: 7.5, z: -11.5, rot: -0.4 },
+  sci1: { x: 3.5, z: -13.8, rot: 0.35 },
+  sci2: { x: 9.5, z: -10.5, rot: 0.2 },
+  sci3: { x: 13, z: -5.5, rot: 0 },
 };
 
 const RAYON = 17;

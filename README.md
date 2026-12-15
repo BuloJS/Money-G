@@ -28,7 +28,8 @@ Deux modes :
   ligne `user_data` (`app = 'village'`).
 
 - **Glisser** pour se déplacer, **pincer** ou **molette** pour zoomer.
-- **Toucher un bâtiment** pour ouvrir son panneau.
+- **Toucher un bâtiment** pour ouvrir son panneau. La **mairie** tient les quêtes et
+  les réglages ; une **parcelle** accueille un chantier SCI.
 - **⟲ ⟳** pour tourner l'île d'un quart de tour.
 - En démo, le curseur **« Le temps passe »** fait défiler cinq ans de vie fictive.
 
@@ -38,7 +39,7 @@ Deux modes :
 |---|---|---|
 | M1 | Île de démo, caméra, cœur de règles, Maison (niveaux, matériaux, achats) | ✅ |
 | M2 | Vraies données (Supabase, garde Home), Bourse, Cinéma, Bar, Mairie | ✅ |
-| M3 | Quêtes, chantiers SCI, réglages des seuils | à faire |
+| M3 | Quêtes, chantiers SCI, réglages des seuils | ✅ |
 | M4 | Jour et nuit, habitants, maire, récap, déco, son | à faire |
 
 ## Code

@@ -1,8 +1,8 @@
 // Contenu HTML des panneaux qui s'ouvrent au tap sur un bâtiment.
 // Fonctions pures : elles reçoivent ce qu'il faut afficher et renvoient du HTML.
 
-import { BATIMENTS, MATERIAUX, MONNAIES, VOITURES } from "../core/reglages.js";
-import { euros, mesure, nombre, texte } from "./format.js";
+import { BATIMENTS, DOMAINES, MATERIAUX, MONNAIES, QUETES_LIBRES_MAX, VOITURES } from "../core/reglages.js";
+import { euros, jour, mesure, nombre, texte } from "./format.js";
 
 const ENVELOPPES = [
   ["livret", "Livret"],
@@ -17,10 +17,17 @@ const APPLIS = [
   ["/Bourse/", "📈 Bourse"],
   ["/Series/", "📺 Séries"],
   ["/Menu/", "🍽️ Menu"],
+  ["/Simu-SCI/", "🏢 Simu-SCI"],
 ];
 
-export function titreDe(id) {
-  if (id.startsWith("sci")) return "🏗️ Parcelle SCI";
+const ICONES_SCI = { libre: "🏗️", chantier: "🏗️", construite: "🏡", acquise: "🔑" };
+
+export function titreDe(id, projet = null) {
+  if (id.startsWith("sci")) {
+    if (!projet) return "🏗️ Parcelle SCI";
+    const statut = projet.acquise ? "acquise" : projet.construite ? "construite" : "chantier";
+    return `${ICONES_SCI[statut]} ${projet.nom}`;
+  }
   const b = BATIMENTS[id];
   return `${b.icone} ${b.nom}`;
 }
@@ -209,16 +216,100 @@ function sectionBar(ctx) {
     ${lien(ctx, "/Menu/", "Ouvrir Menu")}`;
 }
 
+// ----------------------------------------------------------------- mairie --
+
+const prime = (q) => (q.prime > 0 ? `<span class="prime">+${nombre(q.prime)} ${MONNAIES[q.monnaie].icone}</span>` : "");
+const uniteDe = (q) => DOMAINES[q.domaine]?.unite ?? "";
+const nomCible = (q) => DOMAINES[q.domaine]?.cibles?.[q.cible] ?? q.cible;
+
+function titreQuete(q) {
+  if (q.type === "auto") return `${nomCible(q)} : ${mesure(q.objectif, uniteDe(q))}`;
+  if (q.type === "sci") return `Chantier « ${texte(q.nom)} »`;
+  return texte(q.nom);
+}
+
+function carteQuete(q) {
+  const sous = q.type === "auto" ? "Palier" : nomCible(q);
+  const abandon = q.type === "libre"
+    ? `<button class="lien-discret" data-action="supprimer-quete" data-id="${texte(q.id)}">Abandonner</button>`
+    : "";
+  return `
+    <li class="quete">
+      <div class="ligne"><span><strong>${titreQuete(q)}</strong><small>${texte(sous)}</small></span>${prime(q)}</div>
+      <div class="jauge"><span style="width:${(q.ratio * 100).toFixed(1)}%"></span></div>
+      <div class="ligne discret"><span>${mesure(q.valeur, uniteDe(q))} / ${mesure(q.objectif, uniteDe(q))}</span><span>encore ${mesure(q.manque, uniteDe(q))}</span></div>
+      ${abandon}
+    </li>`;
+}
+
+function optionsCibles(choix = "epargne:livret") {
+  return Object.entries(DOMAINES).map(([d, dom]) => `
+    <optgroup label="${dom.nom} · prime en ${MONNAIES[dom.monnaie].icone}">
+      ${Object.entries(dom.cibles).map(([c, nom]) => `<option value="${d}:${c}" ${`${d}:${c}` === choix ? "selected" : ""}>${nom}</option>`).join("")}
+    </optgroup>`).join("");
+}
+
 function sectionMairie(ctx) {
+  const { enCours, historique: faites, libresOuvertes } = ctx.quetes;
+  const liste = enCours.length
+    ? `<ul class="quetes">${enCours.map(carteQuete).join("")}</ul>`
+    : `<p class="discret">Aucune quête en cours : crée la tienne ci-dessous.</p>`;
+  const plein = libresOuvertes >= QUETES_LIBRES_MAX;
+  const formulaire = `
+    <details id="det-quete">
+      <summary>➕ Nouvelle quête</summary>
+      ${plein ? `<p class="discret">${QUETES_LIBRES_MAX} quêtes libres en cours au maximum : termine ou abandonne-en une.</p>` : `
+      <form id="form-quete" class="formulaire">
+        <label class="champ">Nom<input name="nom" maxlength="60" placeholder="ex. Matelas de sécurité"></label>
+        <label class="champ">Ce qu'elle suit<select name="cible">${optionsCibles()}</select></label>
+        <label class="champ">Objectif<input name="objectif" type="number" inputmode="numeric" min="1" required placeholder="ex. 10 000"></label>
+        <button class="bouton principal" type="submit">Créer la quête</button>
+      </form>
+      <p class="discret">La prime dépend du chemin qu'il reste à parcourir : un objectif lointain rapporte plus.
+      Elle est versée quand tes vraies données atteignent l'objectif.</p>`}
+    </details>`;
+  const histo = faites.length
+    ? `<details id="det-histo">
+        <summary>🏅 Réussies (${faites.length})</summary>
+        <ul class="historique">${faites.slice(0, 20).map((q) => `
+          <li><span>${titreQuete(q)}<small>${jour(q.reussie)}</small></span>${prime(q)}</li>`).join("")}
+        </ul>
+      </details>`
+    : "";
   const liens = ctx.liens
     ? `<section><h3>Mes applications</h3><div class="grille-liens">${APPLIS.map(([h, n]) => `<a class="bouton" href="${h}">${n}</a>`).join("")}</div></section>`
-    : `<p class="discret">Dans ta version, la mairie mène à toutes tes applications.</p>`;
+    : "";
   return `
     <section>
-      <p class="discret">Les quêtes arrivent avec le jalon M3 : paliers automatiques, quêtes libres et chantiers SCI.
-      Chaque quête réussie fera grandir la mairie.</p>
+      <h3>Quêtes en cours</h3>
+      ${liste}
+      ${formulaire}
+      ${histo}
     </section>
+    ${sectionReglages(ctx)}
     ${liens}`;
+}
+
+function sectionReglages(ctx) {
+  const lignes = Object.values(BATIMENTS).map((b) => `
+    <div class="reglage">
+      <span>${b.icone} ${b.nom}<small>${b.unite}</small></span>
+      ${ctx.seuils[b.id].map((v, i) => `<input name="${b.id}" type="number" inputmode="numeric" min="1" value="${v}" aria-label="${b.nom}, niveau ${i + 1}">`).join("")}
+    </div>`).join("");
+  return `
+    <section>
+      <details id="det-seuils">
+        <summary>⚙️ Réglages des seuils${ctx.seuilsModifies ? " · modifiés" : ""}</summary>
+        <form id="form-seuils" class="formulaire">
+          <div class="reglage entete"><span></span><small>Niv. 1</small><small>Niv. 2</small><small>Niv. 3</small></div>
+          ${lignes}
+          <button class="bouton principal" type="submit">Enregistrer les seuils</button>
+          <button class="bouton" type="button" data-action="retablir-seuils" ${ctx.seuilsModifies ? "" : "disabled"}>Revenir aux valeurs d'origine</button>
+        </form>
+        <p class="discret">Le niveau suit toujours tes vraies données : changer un seuil change seulement la marche à franchir.
+        Un matériau acheté reste acquis.</p>
+      </details>
+    </section>`;
 }
 
 const SECTIONS = {
@@ -237,9 +328,85 @@ export function panneauBatiment(id, ctx) {
     ${SECTIONS[id](ctx)}`;
 }
 
-export function panneauParcelle() {
+// ------------------------------------------------------------ parcelles SCI --
+
+const ENVELOPPES_SCI = [["livret", "Livret"], ["pea", "PEA"], ["pel", "PEL"], ["cto", "CTO"], ["total", "Épargne totale"]];
+
+function formulaireSci(p) {
+  const v = (cle) => (p ? texte(p[cle]) : "");
+  const env = p?.enveloppe ?? "livret";
   return `
-    <p>Une parcelle libre pour un futur projet de ta SCI.</p>
-    <p class="discret">Les chantiers arrivent avec le jalon M3 : tu y déclares un bien (prix, apport, loyer),
-    et la parcelle devient un chantier qui suit ton épargne réelle jusqu'à la maison construite.</p>`;
+    <form id="form-sci" class="formulaire">
+      <label class="champ">Nom du projet<input name="nom" maxlength="40" required value="${v("nom")}" placeholder="ex. Studio du port"></label>
+      <div class="deux">
+        <label class="champ">Prix du bien (€)<input name="prix" type="number" inputmode="numeric" min="1" required value="${v("prix")}"></label>
+        <label class="champ">Apport nécessaire (€)<input name="apport" type="number" inputmode="numeric" min="1" required value="${v("apport")}"></label>
+      </div>
+      <div class="deux">
+        <label class="champ">Loyer prévu (€/mois)<input name="loyer" type="number" inputmode="numeric" min="0" value="${v("loyer")}"></label>
+        <label class="champ">Épargne suivie<select name="enveloppe">${ENVELOPPES_SCI.map(([k, n]) => `<option value="${k}" ${k === env ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+      </div>
+      <button class="bouton principal" type="submit">${p ? "Enregistrer" : "Lancer le chantier"}</button>
+    </form>`;
+}
+
+function infosBien(p, s) {
+  return `
+    <div class="ligne"><span>Prix du bien</span><span>${euros(p.prix)}</span></div>
+    <div class="ligne"><span>Loyer prévu</span><span>${euros(p.loyer)} / mois</span></div>
+    <div class="ligne"><span>Rendement brut</span><span>${(s.rendement * 100).toFixed(1).replace(".", ",")} %</span></div>`;
+}
+
+// ctx : { projet, suivi, liens }
+export function panneauParcelle(ctx) {
+  const p = ctx.projet;
+  const simu = ctx.liens ? `<a class="bouton lien" href="/Simu-SCI/">Simuler dans Simu-SCI →</a>` : "";
+  if (!p) {
+    return `
+      <p>Une parcelle libre pour un projet de ta SCI.</p>
+      <p class="discret">Déclare le bien visé : la parcelle devient un chantier qui avance avec ton épargne réelle,
+      jusqu'à ce que l'apport soit réuni. Une prime en 🪙 t'attend au bout.</p>
+      <section>${formulaireSci(null)}</section>
+      ${simu}`;
+  }
+  const s = ctx.suivi;
+  const env = ENVELOPPES_SCI.find(([k]) => k === p.enveloppe)?.[1] ?? p.enveloppe;
+  const edition = `
+    <details id="det-sci">
+      <summary>✏️ Modifier le projet</summary>
+      ${formulaireSci(p)}
+      <button class="bouton danger" type="button" data-action="supprimer-sci">Supprimer le projet</button>
+    </details>`;
+
+  if (s.statut === "acquise") {
+    return `
+      <p class="niveau">Acquise 🔑</p>
+      <p class="discret">Achetée le ${jour(p.acquise)}, apport réuni le ${jour(p.construite)}.</p>
+      <section>
+        ${infosBien(p, s)}
+        <div class="ligne total"><span>Loyers sur un an</span><strong>${euros(p.loyer * 12)}</strong></div>
+      </section>`;
+  }
+  if (s.statut === "construite") {
+    return `
+      <p class="niveau">Prête à acheter 🏡</p>
+      <p class="discret">Apport de ${euros(p.apport)} réuni le ${jour(p.construite)}${p.prime ? ` · prime de ${nombre(p.prime)} 🪙 versée` : ""}.</p>
+      <section>${infosBien(p, s)}</section>
+      <section>
+        <button class="bouton principal" data-action="acquerir-sci">🔑 Je l'ai achetée</button>
+        <p class="discret">À cocher une fois l'achat réel signé : les fenêtres s'allument et le loyer s'affiche.</p>
+      </section>
+      ${edition}`;
+  }
+  return `
+    <p class="niveau">Chantier<small> · ${Math.floor(s.ratio * 100)} %</small></p>
+    <section>
+      <div class="ligne"><span>Apport nécessaire</span><strong>${euros(p.apport)}</strong></div>
+      <div class="ligne"><span>De côté (${env})</span><span>${euros(s.valeur)}</span></div>
+      <div class="jauge"><span style="width:${(s.ratio * 100).toFixed(1)}%"></span></div>
+      <p class="discret">Il te manque <strong>${euros(s.manque)}</strong>.${p.prime ? ` À la clé : +${nombre(p.prime)} 🪙.` : ""}</p>
+    </section>
+    <section>${infosBien(p, s)}</section>
+    ${edition}
+    ${simu}`;
 }

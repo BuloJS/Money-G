@@ -2,7 +2,7 @@
 // Version réelle : user_data, app = 'village' (jalon M2). Démo : localStorage.
 
 import { instantaneDeDepart } from "./economie.js";
-import { DOTATION_PAR_DEFAUT } from "./reglages.js";
+import { DOTATION_PAR_DEFAUT, PARCELLES } from "./reglages.js";
 import { validerPossessions } from "./possessions.js";
 
 export const VERSION = 1;
@@ -39,12 +39,23 @@ export function validerEtat(brut) {
     depart: d,
     dotation: brut.dotation,
     journal,
-    sci: Array.isArray(brut.sci) ? brut.sci : [],
-    quetes: Array.isArray(brut.quetes) ? brut.quetes : [],
+    sci: Array.isArray(brut.sci) ? brut.sci.filter(projetLisible) : [],
+    quetes: Array.isArray(brut.quetes) ? brut.quetes.filter(queteLisible) : [],
     seuils: brut.seuils && typeof brut.seuils === "object" ? brut.seuils : {},
     possessions: validerPossessions(brut.possessions), // absent des états d'avant le garage
     derniereVisite: brut.derniereVisite ?? null,
   };
+}
+
+function queteLisible(q) {
+  return q && typeof q.id === "string" && (q.type === "auto" || q.type === "libre") &&
+    typeof q.domaine === "string" && typeof q.cible === "string" && Number.isFinite(q.objectif) &&
+    Number.isFinite(q.prime) && typeof q.monnaie === "string";
+}
+
+function projetLisible(p) {
+  return p && PARCELLES.includes(p.parcelle) && typeof p.nom === "string" &&
+    [p.prix, p.apport, p.loyer, p.depart, p.prime].every(Number.isFinite) && typeof p.enveloppe === "string";
 }
 
 function entierPositif(v) {

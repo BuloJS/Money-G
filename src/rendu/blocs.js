@@ -233,6 +233,7 @@ export function panneau(titre, sous, x = 0, z = 0) {
   const g = new THREE.Group();
   g.add(bloc(0.14, 1.5, 0.14, couleurs.piquet, x, 0, z));
   const face = new THREE.MeshStandardMaterial({ map: textureEtiquette([titre, sous]), roughness: 0.9 });
+  face.userData.jetable = true; // texte propre à chaque panneau : libéré avec lui
   const planche = new THREE.Mesh(
     new THREE.BoxGeometry(1.5, 1.1, 0.08),
     [couleurs.piquet, couleurs.piquet, couleurs.piquet, couleurs.piquet, face, face],

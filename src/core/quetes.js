@@ -1,0 +1,173 @@
+// Les quêtes : paliers automatiques, quêtes libres et chantiers SCI.
+//
+// Une quête n'est jamais validée par une action dans le jeu : elle l'est quand
+// mes vraies données atteignent l'objectif. La réussite est alors inscrite dans
+// l'état du village (avec sa prime) et reste acquise, même si la valeur
+// redescend ensuite. Le nombre de réussites fait monter la mairie.
+
+import { DOMAINES, PALIERS, PRIMES, QUETES_LIBRES_MAX } from "./reglages.js";
+
+// Valeur actuelle d'une cible (« epargne », « livret »…) dans l'instantané.
+export function mesure(instantane, domaine, cible) {
+  const s = instantane;
+  let v;
+  if (domaine === "epargne") v = cible === "total" ? s.finance?.total : s.finance?.parEnveloppe?.[cible];
+  else if (domaine === "bourse") v = s.bourse?.valeur;
+  else if (domaine === "series") v = s.series?.vues;
+  else if (domaine === "lieux") v = cible === "total" ? s.lieux?.total : s.lieux?.parCategorie?.[cible];
+  return Number(v) || 0;
+}
+
+export function cibleValide(domaine, cible) {
+  return !!DOMAINES[domaine]?.cibles?.[cible];
+}
+
+const arrondir = (x, pas) => Math.floor(x / pas) * pas;
+
+export function primePalier(monnaie, objectif) {
+  const p = PRIMES[monnaie];
+  return Math.min(p.max, Math.max(p.min, arrondir(objectif * p.palier, p.arrondi)));
+}
+
+export function primeLibre(monnaie, ecart) {
+  const p = PRIMES[monnaie];
+  return Math.min(p.max, Math.max(0, arrondir(ecart * p.libre, p.arrondi)));
+}
+
+// Valeurs retenues à l'ouverture pour savoir quels paliers restent à franchir.
+export function mesuresDeDepart(instantane) {
+  return Object.fromEntries(
+    Object.keys(PALIERS).map((cle) => {
+      const [domaine, cible] = cle.split(":");
+      return [cle, mesure(instantane, domaine, cible)];
+    }),
+  );
+}
+
+// Un village ouvert avant l'arrivée des quêtes n'a pas ces valeurs : on les
+// prend aujourd'hui (les paliers déjà atteints ne rapportent rien).
+export function completerEtat(etat, instantane) {
+  if (etat.depart?.paliers) return { etat, change: false };
+  return { etat: { ...etat, depart: { ...etat.depart, paliers: mesuresDeDepart(instantane) } }, change: true };
+}
+
+const reussies = (etat) => (etat?.quetes ?? []).filter((q) => q.reussie);
+const sciConstruits = (etat) => (etat?.sci ?? []).filter((p) => p.construite);
+
+export function nombreReussies(etat) {
+  return reussies(etat).length + sciConstruits(etat).length;
+}
+
+export function primesDe(etat) {
+  const total = { pieces: 0, tickets: 0 };
+  for (const q of reussies(etat)) if (q.monnaie in total) total[q.monnaie] += Number(q.prime) || 0;
+  for (const p of sciConstruits(etat)) total.pieces += Number(p.prime) || 0;
+  return total;
+}
+
+function avancement(valeur, objectif) {
+  return { valeur, ratio: objectif > 0 ? Math.min(1, Math.max(0, valeur / objectif)) : 1, manque: Math.max(0, objectif - valeur) };
+}
+
+// Paliers encore ouverts pour une cible : au-dessus de la valeur de départ et pas encore réussis.
+function paliersOuverts(etat, cle) {
+  const depart = etat?.depart?.paliers?.[cle];
+  if (!Number.isFinite(depart)) return [];
+  const faits = new Set(reussies(etat).map((q) => q.id));
+  return PALIERS[cle].filter((o) => o > depart && !faits.has(`auto:${cle}:${o}`));
+}
+
+// Ce qui est en cours : le prochain palier de chaque cible, puis les quêtes libres.
+export function quetesEnCours(instantane, etat) {
+  const liste = [];
+  for (const cle of Object.keys(PALIERS)) {
+    const objectif = paliersOuverts(etat, cle)[0];
+    if (objectif === undefined) continue;
+    const [domaine, cible] = cle.split(":");
+    const monnaie = DOMAINES[domaine].monnaie;
+    liste.push({
+      id: `auto:${cle}:${objectif}`, type: "auto", domaine, cible, objectif, monnaie,
+      prime: primePalier(monnaie, objectif),
+      ...avancement(mesure(instantane, domaine, cible), objectif),
+    });
+  }
+  for (const q of etat?.quetes ?? []) {
+    if (q.type !== "libre" || q.reussie) continue;
+    liste.push({ ...q, ...avancement(mesure(instantane, q.domaine, q.cible), q.objectif) });
+  }
+  return liste;
+}
+
+// Les réussites, la plus récente d'abord (chantiers SCI compris).
+export function historique(etat) {
+  const sci = sciConstruits(etat).map((p) => ({
+    id: `sci:${p.parcelle}`, type: "sci", nom: p.nom, reussie: p.construite, prime: p.prime, monnaie: "pieces",
+  }));
+  return [...reussies(etat), ...sci].sort((a, b) => String(b.reussie).localeCompare(String(a.reussie)));
+}
+
+// Crée une quête libre. L'objectif doit être au-dessus de la valeur actuelle.
+export function nouvelleQuete(etat, instantane, { nom, domaine, cible, objectif, date, id }) {
+  if (!cibleValide(domaine, cible)) throw new Error("Choisis ce que la quête doit suivre.");
+  const o = Math.round(Number(objectif));
+  if (!Number.isFinite(o) || o <= 0) throw new Error("Indique un objectif (un nombre positif).");
+  const depart = mesure(instantane, domaine, cible);
+  if (o <= depart) throw new Error("Cet objectif est déjà atteint : vise plus haut !");
+  const ouvertes = (etat.quetes ?? []).filter((q) => q.type === "libre" && !q.reussie).length;
+  if (ouvertes >= QUETES_LIBRES_MAX) throw new Error(`${QUETES_LIBRES_MAX} quêtes en cours au maximum.`);
+  const monnaie = DOMAINES[domaine].monnaie;
+  const quete = {
+    id: id ?? `libre:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+    type: "libre",
+    nom: String(nom ?? "").trim().slice(0, 60) || DOMAINES[domaine].cibles[cible],
+    domaine, cible, objectif: o, depart, monnaie,
+    prime: primeLibre(monnaie, o - depart),
+    creee: date,
+    reussie: null,
+  };
+  return { etat: { ...etat, quetes: [...(etat.quetes ?? []), quete] }, quete };
+}
+
+// Seule une quête libre en cours peut être abandonnée.
+export function supprimerQuete(etat, id) {
+  const q = (etat.quetes ?? []).find((x) => x.id === id);
+  if (!q || q.type !== "libre" || q.reussie) throw new Error("Cette quête ne peut pas être supprimée.");
+  return { ...etat, quetes: etat.quetes.filter((x) => x.id !== id) };
+}
+
+// Inscrit tout ce que les données viennent de valider. Renvoie l'état (le même
+// objet si rien n'a changé) et la liste des nouvelles réussites.
+export function detecterReussites(instantane, etat, date) {
+  const nouvelles = [];
+  let quetes = etat.quetes ?? [];
+  let sci = etat.sci ?? [];
+
+  for (const cle of Object.keys(PALIERS)) {
+    const [domaine, cible] = cle.split(":");
+    const valeur = mesure(instantane, domaine, cible);
+    const monnaie = DOMAINES[domaine].monnaie;
+    for (const objectif of paliersOuverts(etat, cle)) {
+      if (valeur < objectif) break;
+      const q = { id: `auto:${cle}:${objectif}`, type: "auto", domaine, cible, objectif, monnaie, prime: primePalier(monnaie, objectif), reussie: date };
+      quetes = [...quetes, q];
+      nouvelles.push(q);
+    }
+  }
+
+  quetes = quetes.map((q) => {
+    if (q.type !== "libre" || q.reussie || mesure(instantane, q.domaine, q.cible) < q.objectif) return q;
+    const fait = { ...q, reussie: date };
+    nouvelles.push(fait);
+    return fait;
+  });
+
+  sci = sci.map((p) => {
+    if (p.construite || mesure(instantane, "epargne", p.enveloppe) < p.apport) return p;
+    const fait = { ...p, construite: date };
+    nouvelles.push({ id: `sci:${p.parcelle}`, type: "sci", nom: p.nom, prime: p.prime, monnaie: "pieces", reussie: date });
+    return fait;
+  });
+
+  if (!nouvelles.length) return { etat, nouvelles };
+  return { etat: { ...etat, quetes, sci }, nouvelles };
+}

@@ -161,10 +161,16 @@ export function textureEtiquette(lignes) {
     g.textAlign = "center";
     g.textBaseline = "middle";
     const [titre, sous] = lignes;
-    g.font = "bold 46px system-ui, sans-serif";
+    // La police rétrécit pour que les noms longs tiennent sur la planche.
+    const ajuster = (texte, taille, gras) => {
+      let t = taille;
+      do g.font = `${gras ? "bold " : ""}${t}px system-ui, sans-serif`;
+      while (g.measureText(texte).width > n - 34 && --t > 16);
+    };
+    ajuster(titre, 46, true);
     g.fillText(titre, n / 2, sous ? n * 0.4 : n / 2);
     if (sous) {
-      g.font = "32px system-ui, sans-serif";
+      ajuster(sous, 32, false);
       g.fillText(sous, n / 2, n * 0.66);
     }
   });

@@ -235,6 +235,37 @@ dialog p { line-height: 1.45; margin: 8px 0; }
 }
 .ligne.total { border-top: 1px solid var(--bord); margin-top: 4px; padding-top: 6px; }
 
+/* ------------------------------------------------- quêtes, réglages, SCI -- */
+.quetes, .historique { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.quete { background: var(--papier-2); border-radius: 12px; padding: 10px 12px; }
+.quete .jauge { background: rgba(255, 255, 255, 0.7); }
+.quete strong, .historique li > span { display: block; }
+.quete small, .historique small { display: block; color: var(--encre-2); font-size: 12px; font-weight: 500; }
+.quete .ligne.discret { margin: 0; font-size: 12px; }
+.prime { white-space: nowrap; font-weight: 700; color: var(--accent-fonce); }
+.historique li { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14px; }
+.lien-discret {
+  border: 0; background: none; padding: 4px 0 0; font: inherit; font-size: 12px;
+  color: var(--encre-2); text-decoration: underline; cursor: pointer;
+}
+#panneau-corps details { margin-top: 12px; }
+#panneau-corps summary {
+  cursor: pointer; font-weight: 600; padding: 8px 0; list-style-position: inside;
+}
+.formulaire select {
+  font: inherit; font-size: 16px; padding: 9px 10px; border: 1px solid var(--bord);
+  border-radius: 10px; background: white;
+}
+.formulaire .deux { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.reglage { display: grid; grid-template-columns: 1.4fr repeat(3, 1fr); gap: 6px; align-items: center; font-size: 14px; }
+.reglage small { color: var(--encre-2); font-size: 11px; display: block; }
+.reglage.entete small { text-align: center; }
+.reglage input {
+  font: inherit; font-size: 15px; padding: 7px 6px; border: 1px solid var(--bord);
+  border-radius: 8px; background: white; width: 100%; min-width: 0; text-align: right;
+}
+.bouton.danger { color: #b42318; border-color: #f1c4bf; margin-top: 10px; width: 100%; }
+
 /* ------------------------------------------------------------- toasts -- */
 #toasts {
   position: fixed;

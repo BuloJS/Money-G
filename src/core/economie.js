@@ -9,6 +9,7 @@
 // affiché ne descend jamais sous 0.
 
 import { GAINS } from "./reglages.js";
+import { mesuresDeDepart, primesDe } from "./quetes.js";
 
 // Ce que l'on retient des données au moment où le village est ouvert.
 export function instantaneDeDepart(instantane, date) {
@@ -17,6 +18,7 @@ export function instantaneDeDepart(instantane, date) {
     entreesCumulees: instantane.finance.entreesCumulees,
     seriesNotees: instantane.series.notees,
     lieux: instantane.lieux.total,
+    paliers: mesuresDeDepart(instantane), // pour les paliers de quêtes
   };
 }
 
@@ -38,7 +40,7 @@ export function depenses(journal) {
   return total;
 }
 
-export function soldes(instantane, etat, primes = { pieces: 0, tickets: 0 }) {
+export function soldes(instantane, etat, primes = primesDe(etat)) {
   const g = gains(instantane, etat.depart);
   const d = depenses(etat.journal);
   const brut = (m) => etat.dotation[m] + g[m] + (primes[m] || 0) - d[m];

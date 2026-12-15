@@ -97,3 +97,44 @@ export const VOITURES = [
   { id: "sportive", nom: "Sportive", jusqua: Infinity },
 ];
 export const VOITURE_VALEUR_MAX = 10_000_000;
+
+// ------------------------------------------------------------------ quêtes --
+// Ce qu'une quête peut suivre : un domaine (et sa monnaie de prime) et une
+// cible précise dans ce domaine. Toujours validé par les vraies données.
+export const DOMAINES = {
+  epargne: {
+    nom: "Épargne",
+    monnaie: "pieces",
+    unite: "€",
+    cibles: { total: "Épargne totale", livret: "Livret", pea: "PEA", pel: "PEL", cto: "CTO" },
+  },
+  bourse: { nom: "Bourse", monnaie: "pieces", unite: "€", cibles: { valeur: "Portefeuille Bourse" } },
+  series: { nom: "Séries", monnaie: "tickets", unite: "séries", cibles: { vues: "Séries vues" } },
+  lieux: {
+    nom: "Lieux",
+    monnaie: "tickets",
+    unite: "lieux",
+    cibles: { total: "Lieux enregistrés", restaurant: "Restaurants", bar: "Bars", boite: "Boîtes", ski: "Stations de ski", stade: "Stades" },
+  },
+};
+
+// Paliers automatiques, sans configuration. Seuls ceux qui n'étaient pas
+// encore atteints à l'ouverture du village sont proposés.
+export const PALIERS = {
+  "epargne:total": [1000, 2500, 5000, 7500, 10000, 15000, 20000, 30000, 40000, 50000, 75000, 100000, 150000, 200000],
+  "series:vues": [10, 25, 50, 75, 100, 150, 200, 300, 400, 500],
+  "lieux:total": [25, 50, 100, 150, 200, 250, 300, 400, 500],
+};
+
+// Primes. Palier : proportionnelle à l'objectif. Quête libre et chantier SCI :
+// proportionnelle au chemin restant à la création (rien à gagner à se fixer un
+// objectif déjà presque atteint).
+export const PRIMES = {
+  pieces: { palier: 0.05, libre: 0.1, min: 250, max: 2500, arrondi: 50 },
+  tickets: { palier: 1, libre: 5, min: 50, max: 300, arrondi: 10 },
+};
+
+export const QUETES_LIBRES_MAX = 6;
+
+// --------------------------------------------------------------------- SCI --
+export const PARCELLES = ["sci1", "sci2", "sci3"];
