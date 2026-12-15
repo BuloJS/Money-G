@@ -400,3 +400,12 @@ body[data-mode="reel"] .panneau { bottom: max(10px, env(safe-area-inset-bottom))
     z-index: 5;
   }
 }
+
+/* Pièce du jeu, dessinée (l'emoji 🪙 varie selon les téléphones). */
+.piece {
+  display: inline-block;
+  width: 1.05em;
+  height: 1.05em;
+  vertical-align: -0.16em;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14.5' fill='%23e0a526' stroke='%23a8730f' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='10' fill='%23f6c945' stroke='%23c88d1a' stroke-width='1.6'/%3E%3Cpath d='M16 9.5l1.9 4 4.3.5-3.2 2.9.9 4.3-3.9-2.2-3.9 2.2.9-4.3-3.2-2.9 4.3-.5z' fill='%23fff1b8' stroke='%23c88d1a' stroke-width='.8' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+}

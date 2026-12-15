@@ -9,6 +9,7 @@ import { DEFILANTS } from "./textures.js";
 import { creerCiel, heureActuelle } from "./ciel.js";
 import { creerHabitants } from "./habitants.js";
 import { creerDecos } from "./deco.js";
+import { poserTexte } from "../ui/icones.js";
 
 export function creerMonde(canvas, { surChoix, bulle }) {
   const petitEcran = Math.min(window.innerWidth, window.innerHeight) < 700;
@@ -145,7 +146,7 @@ export function creerMonde(canvas, { surChoix, bulle }) {
     if (!o || !bulle) return;
     parleur = o;
     finBulle = performance.now() + duree * 1000;
-    bulle.textContent = texte;
+    poserTexte(bulle, texte);
     bulle.hidden = false;
     placerBulle();
   }

@@ -247,7 +247,7 @@ function carteQuete(q) {
 
 function optionsCibles(choix = "epargne:livret") {
   return Object.entries(DOMAINES).map(([d, dom]) => `
-    <optgroup label="${dom.nom} · prime en ${MONNAIES[dom.monnaie].icone}">
+    <optgroup label="${dom.nom} · prime en ${MONNAIES[dom.monnaie].nom}">
       ${Object.entries(dom.cibles).map(([c, nom]) => `<option value="${d}:${c}" ${`${d}:${c}` === choix ? "selected" : ""}>${nom}</option>`).join("")}
     </optgroup>`).join("");
 }

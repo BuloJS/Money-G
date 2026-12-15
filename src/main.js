@@ -22,6 +22,7 @@ import { titreDe, panneauBatiment, panneauDeco, panneauParcelle } from "./ui/pan
 import { activerSon, clic, jingle, preparerSon, sonActif } from "./ui/son.js";
 import { afficherCarte, fermerCarte } from "./ui/carte.js";
 import { euros, mesure, nombre, mois as libelleMois } from "./ui/format.js";
+import { avecPieces, poserTexte } from "./ui/icones.js";
 
 const DEMO = new URLSearchParams(location.search).has("demo");
 const CLE_DEMO = "money-g:demo:v1";
@@ -225,7 +226,7 @@ function remplirPanneau(id, niveaux, soldes) {
   fermerCarte();
   // Les sections dépliées le restent quand le panneau se met à jour.
   const deplies = [...$("#panneau-corps").querySelectorAll("details[open]")].map((d) => d.id);
-  $("#panneau-corps").innerHTML = html;
+  $("#panneau-corps").innerHTML = avecPieces(html);
   for (const d of deplies) document.getElementById(d)?.setAttribute("open", "");
   if (id === "bar") {
     // La carte ne se recrée qu'une fois le curseur du temps immobile.
@@ -451,7 +452,7 @@ function marquerVisite({ montrer = "dialogue" } = {}) {
   const lignes = recapVisite(ancien, instantane, etat, niveaux);
   if (lignes.length && montrer === "dialogue" && !$("#bienvenue").open) {
     $("#recap-quand").textContent = `Dernière visite : ${depuis(ancien.date, dateAchat())}.`;
-    $("#recap-lignes").replaceChildren(...lignes.map((l) => Object.assign(document.createElement("li"), { textContent: l })));
+    $("#recap-lignes").replaceChildren(...lignes.map((l) => poserTexte(document.createElement("li"), l)));
     $("#recap").showModal();
   } else if (lignes.length && montrer === "toast") {
     notifier(lignes.slice(0, 3).join(" · "));
@@ -491,7 +492,7 @@ setInterval(() => {
 function notifier(message) {
   const n = document.createElement("div");
   n.className = "toast";
-  n.textContent = message;
+  poserTexte(n, message);
   $("#toasts").append(n);
   setTimeout(() => n.classList.add("sort"), 2600);
   setTimeout(() => n.remove(), 3100);
