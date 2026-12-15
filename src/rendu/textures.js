@@ -169,3 +169,45 @@ export function textureEtiquette(lignes) {
     }
   });
 }
+
+// Texte sur fond uni (enseignes, bandeau des cours). `segments` est une liste
+// de { texte, couleur } posés bout à bout, centrés.
+export function textureTexte(segments, { largeur = 512, hauteur = 128, fond = "#1d2630", police = 0.55 } = {}) {
+  const c = document.createElement("canvas");
+  c.width = largeur;
+  c.height = hauteur;
+  const g = c.getContext("2d");
+  g.fillStyle = fond;
+  g.fillRect(0, 0, largeur, hauteur);
+  g.font = `bold ${Math.round(hauteur * police)}px system-ui, sans-serif`;
+  g.textBaseline = "middle";
+  const morceaux = segments.map((s) => ({ ...s, l: g.measureText(s.texte).width }));
+  const total = morceaux.reduce((t, m) => t + m.l, 0);
+  const echelle = Math.min(1, (largeur * 0.94) / total);
+  g.save();
+  g.translate((largeur - total * echelle) / 2, hauteur / 2);
+  g.scale(echelle, 1);
+  let x = 0;
+  for (const m of morceaux) {
+    g.fillStyle = m.couleur;
+    g.fillText(m.texte, x, 0);
+    x += m.l;
+  }
+  g.restore();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+// Rayures d'auvent.
+export function textureRayures(a, b) {
+  return memo(`rayures:${a}:${b}`, () =>
+    toile(64, (g, n) => {
+      for (let i = 0; i < 4; i++) {
+        g.fillStyle = i % 2 ? b : a;
+        g.fillRect((i * n) / 4, 0, n / 4, n);
+      }
+    }),
+  );
+}

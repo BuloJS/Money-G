@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "opening": { "livret": 5000, "pea": 2000, "pel": 1000, "cto": 0 },
+  "current": "2026",
+  "years": {
+    "2025": { "rows": [
+      {"livret":300,"pea":200}, {"livret":300,"pea":200}, {"livret":300,"pea":200}, {"livret":300,"pea":200,"rentree":800,"details":{"rentree":[{"label":"Prime","amount":800,"dest":"livret"}]}},
+      {"livret":300,"pea":200}, {"livret":0,"pea":200}, {"livret":300,"pea":200,"pel":50}, {"livret":300,"pea":200,"pel":50},
+      {"livret":-1000,"pea":200}, {"livret":300,"pea":200}, {"livret":300,"pea":200}, {"livret":300,"pea":200,"tLivret":3,"tPea":6,"tPel":2.25,"tCto":5}
+    ]},
+    "2026": { "rows": [
+      {"livret":400,"pea":250,"cto":100}, {"livret":400,"pea":250,"cto":100}, {"livret":400,"pea":250}, {"livret":400,"pea":250},
+      {"livret":400,"pea":250}, {"livret":400,"pea":250}, {"livret":400,"pea":250}, {"livret":400,"pea":250},
+      {"livret":400,"pea":250}, {"livret":400,"pea":250}, {"livret":400,"pea":250}, {"livret":400,"pea":250,"tLivret":2.5}
+    ]}
+  }
+}

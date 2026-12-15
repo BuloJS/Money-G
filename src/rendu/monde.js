@@ -4,9 +4,7 @@
 import * as THREE from "three";
 import { creerCamera } from "./camera.js";
 import { construireIle, construireMer, EMPLACEMENTS } from "./ile.js";
-import { construireMaison, construireReserve, construireParcelle } from "./batiments.js";
-
-const RESERVES = { mairie: "Mairie", bourse: "Bourse", cinema: "Cinéma", bar: "Bar" };
+import { CONSTRUCTEURS, construireParcelle } from "./batiments.js";
 
 export function creerMonde(canvas, { surChoix }) {
   const petitEcran = Math.min(window.innerWidth, window.innerHeight) < 700;
@@ -44,8 +42,7 @@ export function creerMonde(canvas, { surChoix }) {
     g.userData.cle = null;
     scene.add(g);
     emplacements[id] = g;
-    if (id in RESERVES) remplir(id, construireReserve(RESERVES[id]), "reserve", false);
-    else if (id.startsWith("sci")) remplir(id, construireParcelle(), "parcelle", false);
+    if (id.startsWith("sci")) remplir(id, construireParcelle(), "parcelle", false);
   }
 
   // Anneau sous l'emplacement choisi.
@@ -75,10 +72,20 @@ export function creerMonde(canvas, { surChoix }) {
     }
   }
 
-  function mettreAJour({ maison }) {
-    const cle = `${maison.niveau}:${maison.materiau}`;
-    const g = emplacements.maison;
-    if (g.userData.cle !== cle) remplir("maison", construireMaison(maison.niveau, maison.materiau), cle, g.userData.cle !== null);
+  // `batiments` : { maison: { niveau, materiau, details }, mairie: …, … }.
+  // Un changement de niveau ou de matériau rejoue l'apparition ; un simple
+  // changement de détails (bandeau des cours, titre à l'affiche) reconstruit
+  // sans animation.
+  function mettreAJour(batiments) {
+    for (const [id, b] of Object.entries(batiments)) {
+      const g = emplacements[id];
+      if (!g || !CONSTRUCTEURS[id]) continue;
+      const base = `${b.niveau}:${b.materiau}`;
+      const cle = `${base}|${JSON.stringify(b.details ?? {})}`;
+      if (g.userData.cle === cle) continue;
+      const animer = g.userData.cle !== null && !g.userData.cle.startsWith(`${base}|`);
+      remplir(id, CONSTRUCTEURS[id](b.niveau, b.materiau, b.details ?? {}), cle, animer);
+    }
   }
 
   const lanceur = new THREE.Raycaster();
@@ -100,8 +107,7 @@ export function creerMonde(canvas, { surChoix }) {
     if (g) {
       anneau.position.x = g.position.x;
       anneau.position.z = g.position.z;
-      const grand = id === "maison" || id in RESERVES;
-      anneau.scale.setScalar(grand ? 1 : 0.62);
+      anneau.scale.setScalar(id.startsWith("sci") ? 0.62 : 1);
     }
   }
 
@@ -144,9 +150,16 @@ function rebond(t) {
   return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2);
 }
 
-// Libère les géométries (les matériaux sont partagés et gardés en cache).
+// Libère les géométries. Les matériaux sont partagés et gardés en cache, sauf
+// ceux des enseignes (texte propre à chaque construction), marqués « jetables ».
 function liberer(objet) {
   objet.traverse((o) => {
     if (o.geometry) o.geometry.dispose();
+    for (const m of [o.material].flat()) {
+      if (m?.userData?.jetable) {
+        m.map?.dispose();
+        m.dispose();
+      }
+    }
   });
 }

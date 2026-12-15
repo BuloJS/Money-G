@@ -183,10 +183,11 @@ src/core/               cœur de règles PUR : ni Three.js, ni DOM, ni réseau
   village.js            état du village : création, lecture, validation
 src/sources/            renvoient un INSTANTANÉ normalisé de mes données
   demo.js               données fictives + curseur du temps
-  (M2) supabase.js      Finance (calcul copié), Bourse, Series, Menu
+  normaliser.js         calculs copiés (Finance, Bourse) et résumés Series / Menu
+  supabase.js           lecture Supabase : user_data + series + cours
 src/etat/               où l'état du village est gardé
   local.js              localStorage (démo)
-  (M2) supabase.js      user_data, app = 'village'
+  supabase.js           user_data, app = 'village'
 src/rendu/              Three.js : scène, île, caméra, bâtiments, décor
 src/ui/                 HUD, panneaux, barre de démo
 tests/                  node --test, sur src/core et les calculs copiés
@@ -244,6 +245,10 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
 2. **M2 — Mes vraies données** : la garde Home, la source Supabase (Finance avec le
    calcul copié, Bourse, Series, Menu), l'état dans `user_data`, les quatre autres
    bâtiments et leurs panneaux.
+   *Fait.* Notes : les cours viennent de la fonction `cours` de Bourse, sinon de
+   `/Bourse/data/cours.json` ; un jeton expiré à l'ouverture renvoie vers Home (comme
+   Finance), un jeton qui expire en cours de partie est renouvelé sur place ; si deux
+   appareils enregistrent au même moment, le dernier l'emporte.
 3. **M3 — Quêtes et SCI** : panneau de la mairie, paliers automatiques, quêtes libres,
    chantiers, réglages des seuils.
 4. **M4 — La vie** : jour et nuit, habitants qui parlent, le maire, le récap, la déco,

@@ -6,9 +6,14 @@ export const nombre = (n) => nombreFr.format(n);
 export const euros = (n) => eurosFr.format(n);
 export const mois = (dateIso) => moisFr.format(new Date(`${dateIso}T00:00:00Z`));
 
-// Valeur d'une mesure dans son unité (€, séries, lieux…).
+const SINGULIERS = { séries: "série", lieux: "lieu", quêtes: "quête" };
+
+// Valeur d'une mesure dans son unité (€, séries, lieux…), accordée en
+// français : 0 et 1 restent au singulier.
 export function mesure(valeur, unite) {
-  return unite === "€" ? euros(valeur) : `${nombre(valeur)} ${unite}`;
+  if (unite === "€") return euros(valeur);
+  const mot = Math.abs(valeur) < 2 ? (SINGULIERS[unite] ?? unite) : unite;
+  return `${nombre(valeur)} ${mot}`;
 }
 
 // Échappe le texte inséré dans du HTML.

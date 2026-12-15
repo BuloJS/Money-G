@@ -7,15 +7,25 @@ J'améliore ensuite les matériaux avec deux monnaies gagnées dans la vraie vie
 
 Le design complet est dans [`docs/DESIGN.md`](docs/DESIGN.md).
 
-![La Maison au niveau 3, en brique et ardoise](docs/apercu.jpg)
+![Le village en démo, cinq ans plus tard](docs/apercu.jpg)
 
 ## Jouer
 
-Site statique, sans build ni dépendance réseau : il suffit de servir le dossier.
+Site statique, sans build : il suffit de servir le dossier.
 
 ```bash
-python3 -m http.server 8000   # puis http://localhost:8000
+python3 -m http.server 8000   # puis http://localhost:8000/?demo
 ```
+
+Deux modes :
+
+- **`?demo`** : données fictives, tout reste dans le navigateur. Rien à configurer.
+- **Sans paramètre** : mes vraies données. La page n'est visible qu'avec la
+  session ouverte sur Home (même garde que Finance, 2FA exigée) ; sinon elle
+  renvoie vers `/Home/?next=…`. Il faut donc que le site soit servi sur la même
+  origine que Home (`bulojs.github.io/Money-G/`) pour partager la session.
+  Le village **lit** Finance, Bourse, Series et Menu et n'écrit que sa propre
+  ligne `user_data` (`app = 'village'`).
 
 - **Glisser** pour se déplacer, **pincer** ou **molette** pour zoomer.
 - **Toucher un bâtiment** pour ouvrir son panneau.
@@ -27,7 +37,7 @@ python3 -m http.server 8000   # puis http://localhost:8000
 | Jalon | Contenu | État |
 |---|---|---|
 | M1 | Île de démo, caméra, cœur de règles, Maison (niveaux, matériaux, achats) | ✅ |
-| M2 | Vraies données (Supabase, garde Home), Bourse, Cinéma, Bar, Mairie | à faire |
+| M2 | Vraies données (Supabase, garde Home), Bourse, Cinéma, Bar, Mairie | ✅ |
 | M3 | Quêtes, chantiers SCI, réglages des seuils | à faire |
 | M4 | Jour et nuit, habitants, maire, récap, déco, son | à faire |
 
@@ -36,10 +46,11 @@ python3 -m http.server 8000   # puis http://localhost:8000
 ```
 index.html, style.css   la page
 src/core/               règles du jeu, pures (ni Three.js, ni DOM, ni réseau)
-src/sources/            instantané de mes données (démo pour l'instant)
-src/etat/               où l'état du village est gardé
-src/rendu/              Three.js : île, caméra, bâtiments
-src/ui/                 panneaux et mise en forme
+src/acces/              config Supabase (clé publique), garde Home, session
+src/sources/            instantané de mes données : démo ou Supabase
+src/etat/               où l'état du village est gardé (navigateur ou Supabase)
+src/rendu/              Three.js : île, caméra, un fichier par bâtiment
+src/ui/                 panneaux, carte des lieux (MapLibre, chargée à la demande)
 vendor/three/           Three.js r187 minifié (MIT), voir tools/vendor-three.sh
 tests/                  node --test
 ```

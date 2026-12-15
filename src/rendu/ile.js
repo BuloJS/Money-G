@@ -2,13 +2,15 @@
 
 import * as THREE from "three";
 
-// Emplacements fixes (x, z) et orientation de la façade (radians, 0 = vers +z).
+// Emplacements fixes (x, z) et orientation de la façade (radians, 0 = vers +z,
+// c'est-à-dire vers la plage sud). Les bâtiments du sud regardent la mer et le
+// ponton plutôt que la place : depuis la caméra de départ, on voit leur façade.
 export const EMPLACEMENTS = {
   mairie: { x: 0, z: -7.5, rot: 0 },
   maison: { x: -9, z: -1, rot: Math.PI / 2 },
-  bourse: { x: 9, z: -1.5, rot: -Math.PI / 2 },
-  cinema: { x: -5.5, z: 7, rot: Math.PI * 0.85 },
-  bar: { x: 6, z: 7, rot: -Math.PI * 0.85 },
+  bourse: { x: 9, z: -1.5, rot: -0.35 },
+  cinema: { x: -5.5, z: 7, rot: 0.35 },
+  bar: { x: 6, z: 7, rot: -0.35 },
   sci1: { x: -7.5, z: -11.5, rot: 0.4 },
   sci2: { x: 0, z: -13.6, rot: 0 },
   sci3: { x: 7.5, z: -11.5, rot: -0.4 },

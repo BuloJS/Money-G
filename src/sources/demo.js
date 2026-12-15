@@ -7,6 +7,8 @@
 // Tout est déterministe : le même mois donne toujours le même instantané, ce
 // qui permet de reculer et d'avancer le curseur du temps à volonté.
 
+import { valoriserBourse } from "./normaliser.js";
+
 export const MOIS_MAX = 60;
 const DEBUT = { annee: 2026, mois: 0 }; // janvier 2026
 
@@ -55,23 +57,23 @@ export function instantaneDemo(mois) {
 }
 
 function bourseDuMois(m) {
-  // Deux lignes achetées au fil de l'eau ; le cours ondule autour d'une hausse lente.
-  const positions = [
+  // Deux lignes renforcées au fil de l'eau ; le cours ondule autour d'une hausse lente.
+  const titres = [
     { ticker: "PHARE", nom: "Phares Réunis", qte: 20 + Math.floor(m * 0.8), pru: 62 },
     { ticker: "ALIZE", nom: "Alizé Énergie", qte: 10 + Math.floor(m * 0.5), pru: 118 },
-  ].map((p, i) => {
+  ];
+  const valeurs = {};
+  titres.forEach((p, i) => {
     const prix = arrondi(p.pru * (1 + m * 0.006 + 0.07 * Math.sin(m / 3 + i)));
-    const veille = arrondi(prix * (1 - 0.01 * Math.sin(m + i)));
-    return { ...p, prix, veille };
+    valeurs[p.ticker] = { prix, veille: arrondi(prix * (1 - 0.012 * Math.sin(m + i))), devise: "EUR", nom: p.nom };
   });
-  const valeur = arrondi(positions.reduce((t, p) => t + p.qte * p.prix, 0));
-  const investi = arrondi(positions.reduce((t, p) => t + p.qte * p.pru, 0));
-  return { positions, valeur, investi };
+  return valoriserBourse(titres, { valeurs, taux: {} });
 }
 
 const TITRES = [
   "Les Phares", "Marée Haute", "Le Cartographe", "Nuit Blanche", "Station Nord",
   "La Dernière Escale", "Les Pêcheurs d'Ys", "Code Corail", "Brise-Lames", "Le Sémaphore",
+  "Vent du Large", "L'Archipel",
 ];
 
 function seriesDuMois(m) {
@@ -79,11 +81,22 @@ function seriesDuMois(m) {
   const notees = vues - 2;
   const liste = TITRES.map((titre, i) => ({
     titre,
-    note: 5 - (i % 5) * 0.5,
-    statut: i < 8 ? "vue" : "a-voir",
+    annee: 2015 + (i % 10),
+    note: i < 9 ? 5 - (i % 5) * 0.5 : null,
+    statut: i < 8 ? "vue" : i === 8 ? "en-cours" : "a-voir",
+    affiche: null,
+    favori: i < 2,
+    priorite: 1 + (i % 3),
   }));
   return { vues, notees, liste };
 }
+
+// Quelques lieux fictifs autour de villes françaises, pour la carte du bar.
+const VILLES = [
+  ["Lyon", 45.76, 4.84], ["Paris", 48.86, 2.35], ["Marseille", 43.3, 5.37],
+  ["Bordeaux", 44.84, -0.58], ["Nantes", 47.22, -1.55], ["Annecy", 45.9, 6.13],
+];
+const NOMS = ["Le Comptoir", "La Cale", "Chez Marius", "Le Phare", "L'Escale", "La Vigie", "Le Hublot", "Les Voiles"];
 
 function lieuxDuMois(m) {
   const total = 138 + Math.floor(m * 1.4);
@@ -92,7 +105,19 @@ function lieuxDuMois(m) {
   const boite = 12 + Math.floor(m / 10);
   const bar = Math.round((total - ski - stade - boite) * 0.4);
   const restaurant = total - ski - stade - boite - bar;
-  return { total, parCategorie: { restaurant, bar, boite, ski, stade }, liste: [] };
+  const liste = [];
+  for (let i = 0; i < 24; i++) {
+    const [ville, lat, lon] = VILLES[i % VILLES.length];
+    liste.push({
+      nom: NOMS[i % NOMS.length],
+      ville,
+      cat: i % 4 === 0 ? "bar" : i % 7 === 0 ? "boite" : "restaurant",
+      lat: lat + (hasard(i) - 0.5) * 0.06,
+      lon: lon + (hasard(i + 50) - 0.5) * 0.08,
+      note: 3 + Math.round(hasard(i + 9) * 4) / 2,
+    });
+  }
+  return { total, parCategorie: { restaurant, bar, boite, ski, stade }, liste };
 }
 
 export function dateDuMois(m) {

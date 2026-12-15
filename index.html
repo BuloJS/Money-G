@@ -7,6 +7,8 @@
 <meta name="description" content="Une petite île en 3D qui grandit avec mon épargne, mes séries et mes sorties.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏝️</text></svg>">
 <link rel="stylesheet" href="style.css">
+<!-- Hors démo, la page reste masquée tant que la garde de Home n'a pas vérifié la session. -->
+<script>if (!/[?&]demo(\b|=|&|$)/.test(location.search)) document.documentElement.style.visibility = "hidden";</script>
 <script type="importmap">
   { "imports": { "three": "./vendor/three/three.min.js" } }
 </script>
@@ -52,11 +54,20 @@
       <label>🪙 Pièces <input id="dotation-pieces" type="number" min="0" step="50" inputmode="numeric"></label>
       <label>🎟️ Tickets <input id="dotation-tickets" type="number" min="0" step="10" inputmode="numeric"></label>
     </div>
-    <p class="discret">Démo : les données sont fictives et restent dans ce navigateur. Fais glisser le temps
+    <p class="discret seulement-demo">Démo : les données sont fictives et restent dans ce navigateur. Fais glisser le temps
       en bas de l'écran pour voir l'île évoluer.</p>
+    <p class="discret seulement-reel">Seul ce qui arrive à partir d'aujourd'hui compte : tes prochains versements,
+      tes prochaines séries notées et tes prochains lieux.</p>
     <button class="bouton principal" value="ok">Commencer</button>
   </form>
 </dialog>
+
+<div id="chargement" class="voile" hidden>
+  <div class="carte-voile">
+    <p id="chargement-texte">Chargement de ton île…</p>
+    <button id="chargement-reessayer" class="bouton principal" hidden>Réessayer</button>
+  </div>
+</div>
 
 <div id="toasts" aria-live="polite"></div>
 
