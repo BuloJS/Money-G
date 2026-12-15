@@ -10,11 +10,12 @@ import { niveauxDuVillage } from "./core/niveaux.js";
 import { soldes as calculerSoldes } from "./core/economie.js";
 import { materiauActuel, prochainMateriau, acheterMateriau } from "./core/achats.js";
 import { nouvelEtat, validerEtat } from "./core/village.js";
+import { declarerVoiture, modeleVoiture, patrimoine, voitureDe } from "./core/possessions.js";
 import { BATIMENTS, DOTATION_PAR_DEFAUT, MATERIAUX } from "./core/reglages.js";
 import { creerMonde } from "./rendu/monde.js";
 import { titreDe, panneauBatiment, panneauParcelle } from "./ui/panneaux.js";
 import { afficherCarte, fermerCarte } from "./ui/carte.js";
-import { nombre, mois as libelleMois } from "./ui/format.js";
+import { euros, nombre, mois as libelleMois } from "./ui/format.js";
 
 const DEMO = new URLSearchParams(location.search).has("demo");
 const CLE_DEMO = "money-g:demo:v1";
@@ -41,11 +42,12 @@ function calculer() {
 function etatDesBatiments(niveaux) {
   const journal = etat?.journal ?? [];
   const base = (id) => ({ niveau: niveaux[id].niveau, materiau: materiauActuel(journal, id) });
+  const voiture = voitureDe(etat);
   const top = instantane.series.liste
     .filter((s) => s.note !== null)
     .sort((a, b) => b.note - a.note || Number(b.favori) - Number(a.favori))[0];
   return {
-    maison: base("maison"),
+    maison: { ...base("maison"), details: { voiture: voiture ? modeleVoiture(voiture.valeur).id : null } },
     mairie: base("mairie"),
     bourse: {
       ...base("bourse"),
@@ -118,6 +120,8 @@ function remplirPanneau(id, niveaux, soldes) {
       offre: prochainMateriau(id, niveaux[id].niveau, journal, soldes),
       instantane,
       liens: !DEMO,
+      voiture: voitureDe(etat),
+      patrimoine: patrimoine(instantane, etat),
     });
   } else {
     html = panneauParcelle();
@@ -158,6 +162,43 @@ $("#panneau-corps").addEventListener("click", async (e) => {
   notifier(`${m.icone} ${BATIMENTS[id].nom} : passage en ${m.nom.toLowerCase()} !`);
   rafraichir();
 });
+// Garage : la case « J'ai une voiture » montre ou cache le champ de valeur.
+$("#panneau-corps").addEventListener("change", (e) => {
+  if (e.target.id !== "voiture-oui") return;
+  $("#voiture-valeur-champ").hidden = !e.target.checked;
+  if (e.target.checked) $("#voiture-valeur").focus();
+});
+
+$("#panneau-corps").addEventListener("submit", async (e) => {
+  if (e.target.id !== "form-garage") return;
+  e.preventDefault();
+  if (!etat) return;
+  const possede = $("#voiture-oui").checked;
+  let nouveau;
+  try {
+    nouveau = declarerVoiture(etat, { possede, valeur: $("#voiture-valeur").value, date: dateAchat() });
+  } catch (err) {
+    notifier(err.message);
+    return;
+  }
+  const bouton = e.target.querySelector("button");
+  bouton.disabled = true;
+  try {
+    await sauverEtat(nouveau);
+  } catch (err) {
+    notifier(`Garage non enregistré : ${err.message}`);
+    bouton.disabled = false;
+    return;
+  }
+  const avant = voitureDe(etat);
+  etat = nouveau;
+  const v = voitureDe(etat);
+  if (!v) notifier(avant ? "🚗 Le garage est vide." : "🚗 Rien à changer.");
+  else notifier(`🚗 ${modeleVoiture(v.valeur).nom} garée devant la maison · ${euros(v.valeur)}`);
+  dernierHtml = "";
+  rafraichir();
+});
+
 $("#panneau-fermer").addEventListener("click", () => ouvrir(null));
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !panneau.hidden) ouvrir(null);

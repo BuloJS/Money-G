@@ -1,7 +1,7 @@
 // Contenu HTML des panneaux qui s'ouvrent au tap sur un bâtiment.
 // Fonctions pures : elles reçoivent ce qu'il faut afficher et renvoient du HTML.
 
-import { BATIMENTS, MATERIAUX, MONNAIES } from "../core/reglages.js";
+import { BATIMENTS, MATERIAUX, MONNAIES, VOITURES } from "../core/reglages.js";
 import { euros, mesure, nombre, texte } from "./format.js";
 
 const ENVELOPPES = [
@@ -91,7 +91,36 @@ function sectionMaison(ctx) {
       <h3>Épargne par enveloppe</h3>
       ${lignes}
     </section>
+    ${sectionGarage(ctx)}
     ${lien(ctx, "/Finance/", "Ouvrir Finance")}`;
+}
+
+// Le garage : la voiture se déclare ici (oui / non, valeur estimée).
+function sectionGarage(ctx) {
+  const v = ctx.voiture;
+  const p = ctx.patrimoine;
+  const modele = v ? VOITURES.find((m) => v.valeur < m.jusqua) ?? VOITURES.at(-1) : null;
+  const resume = v
+    ? `<div class="ligne"><span>🚗 ${modele.nom}</span><span>${euros(v.valeur)}</span></div>`
+    : `<p class="discret">Garage vide.</p>`;
+  const total = p && v
+    ? `<div class="ligne total"><span>Patrimoine (épargne + voiture)</span><strong>${euros(p.total)}</strong></div>`
+    : "";
+  return `
+    <section>
+      <h3>Garage</h3>
+      ${resume}
+      ${total}
+      <form id="form-garage" class="formulaire">
+        <label class="case"><input type="checkbox" id="voiture-oui" ${v ? "checked" : ""}> J'ai une voiture</label>
+        <label id="voiture-valeur-champ" class="champ" ${v ? "" : "hidden"}>
+          Valeur estimée (€)
+          <input id="voiture-valeur" type="number" inputmode="numeric" min="0" step="500" value="${v ? v.valeur : ""}" placeholder="ex. 12 000">
+        </label>
+        <button class="bouton" type="submit">Enregistrer</button>
+      </form>
+      <p class="discret">La voiture compte dans ton patrimoine, pas dans le niveau de la maison (qui suit ton épargne) ni dans tes 🪙.</p>
+    </section>`;
 }
 
 function sectionBourse(ctx) {

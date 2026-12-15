@@ -45,6 +45,12 @@ Une île vue en entier sur un écran de téléphone, avec des **emplacements fix
 
 - **Maison** : épargne par enveloppe (Livret, PEA, PEL, CTO), progression vers le
   niveau suivant, achats de matériaux.
+  **Garage** (dès le niveau 1, accolé à droite ; toit-terrasse au niveau 3) : je
+  déclare à la main si j'ai une voiture et sa valeur estimée. Elle est gardée dans
+  l'état du village (`possessions.voiture`), s'ajoute au **patrimoine** affiché
+  (épargne + voiture), mais ne compte ni dans le niveau de la Maison ni dans les 🪙.
+  Le modèle garé devant suit la valeur : citadine (< 10 k€), berline (< 30 k€),
+  sportive.
 - **Bourse** : positions, cours, plus-value. Ne rapporte **aucune monnaie** : elle sert
   à suivre ses investissements et à franchir des paliers.
 - **Cinéma** : podium 🥇🥈🥉, affiches TVmaze, liste « à voir » en « prochainement ».
@@ -180,6 +186,7 @@ src/core/               cœur de règles PUR : ni Three.js, ni DOM, ni réseau
   niveaux.js            niveau d'un bâtiment, progression vers le suivant
   economie.js           gains, soldes 🪙 / 🎟️, instantané de départ
   achats.js             matériaux disponibles, achat, journal
+  possessions.js        voiture du garage, patrimoine
   village.js            état du village : création, lecture, validation
 src/sources/            renvoient un INSTANTANÉ normalisé de mes données
   demo.js               données fictives + curseur du temps

@@ -219,6 +219,22 @@ dialog p { line-height: 1.45; margin: 8px 0; }
   width: 100%;
 }
 
+/* ------------------------------------------------------- garage (form) -- */
+.formulaire { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.formulaire .case { display: flex; align-items: center; gap: 8px; font-weight: 600; min-height: 32px; }
+.formulaire .case input { width: 20px; height: 20px; accent-color: var(--accent); }
+.formulaire .champ { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 600; }
+.formulaire .champ[hidden] { display: none; }
+.formulaire .champ input {
+  font: inherit;
+  font-size: 16px; /* évite le zoom automatique d'iOS */
+  padding: 9px 10px;
+  border: 1px solid var(--bord);
+  border-radius: 10px;
+  background: white;
+}
+.ligne.total { border-top: 1px solid var(--bord); margin-top: 4px; padding-top: 6px; }
+
 /* ------------------------------------------------------------- toasts -- */
 #toasts {
   position: fixed;

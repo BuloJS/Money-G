@@ -3,6 +3,7 @@
 
 import { instantaneDeDepart } from "./economie.js";
 import { DOTATION_PAR_DEFAUT } from "./reglages.js";
+import { validerPossessions } from "./possessions.js";
 
 export const VERSION = 1;
 
@@ -18,6 +19,7 @@ export function nouvelEtat(instantane, { dotation = DOTATION_PAR_DEFAUT, date })
     sci: [],
     quetes: [],
     seuils: {},
+    possessions: { voiture: null },
     derniereVisite: null,
   };
 }
@@ -40,6 +42,7 @@ export function validerEtat(brut) {
     sci: Array.isArray(brut.sci) ? brut.sci : [],
     quetes: Array.isArray(brut.quetes) ? brut.quetes : [],
     seuils: brut.seuils && typeof brut.seuils === "object" ? brut.seuils : {},
+    possessions: validerPossessions(brut.possessions), // absent des états d'avant le garage
     derniereVisite: brut.derniereVisite ?? null,
   };
 }

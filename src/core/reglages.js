@@ -86,3 +86,14 @@ export const GAINS = {
 };
 
 export const DOTATION_PAR_DEFAUT = { pieces: 1500, tickets: 200 };
+
+// 🚗 Garage de la Maison : la voiture se déclare à la main (oui / non et sa
+// valeur estimée). Elle compte dans le patrimoine affiché, pas dans le niveau
+// de la Maison (qui suit l'épargne) ni dans les pièces (ce n'est pas de
+// l'argent qui entre). Le modèle garé devant dépend de la valeur.
+export const VOITURES = [
+  { id: "citadine", nom: "Citadine", jusqua: 10000 },
+  { id: "berline", nom: "Berline", jusqua: 30000 },
+  { id: "sportive", nom: "Sportive", jusqua: Infinity },
+];
+export const VOITURE_VALEUR_MAX = 10_000_000;
