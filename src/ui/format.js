@@ -4,6 +4,9 @@ const moisFr = new Intl.DateTimeFormat("fr-FR", { month: "long", year: "numeric"
 
 export const nombre = (n) => nombreFr.format(n);
 export const euros = (n) => eurosFr.format(n);
+const centimesFr = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// Montant avec centimes s'il en a (valeur d'une carte : 12,50 €).
+export const eurosPrecis = (n) => (Number.isInteger(n) ? euros(n) : centimesFr.format(n));
 export const mois = (dateIso) => moisFr.format(new Date(`${dateIso}T00:00:00Z`));
 const jourFr = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 export const jour = (dateIso) => (dateIso ? jourFr.format(new Date(`${String(dateIso).slice(0, 10)}T00:00:00Z`)) : "");

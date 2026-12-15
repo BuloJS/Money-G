@@ -2,7 +2,8 @@
 // Fonctions pures : elles reçoivent ce qu'il faut afficher et renvoient du HTML.
 
 import { BATIMENTS, COLLECTIONS, DECOS, DOMAINES, MATERIAUX, MONNAIES, QUETES_LIBRES_MAX, VOITURES } from "../core/reglages.js";
-import { euros, jour, mesure, mois, nombre, texte } from "./format.js";
+import { euros, eurosPrecis, jour, mesure, mois, nombre, texte } from "./format.js";
+import { TYPES_CARTE, valeurLigne } from "../core/cartes.js";
 import { aTemps } from "../core/quetes.js";
 
 const ENVELOPPES = [
@@ -25,6 +26,7 @@ const ICONES_SCI = { libre: "🏗️", chantier: "🏗️", construite: "🏡", 
 
 export function titreDe(id, projet = null) {
   if (id === "deco") return "🌸 Déco de l'île";
+  if (id === "cartes") return "🃏 Cartes Pokémon";
   if (id.startsWith("sci")) {
     if (!projet) return "🏗️ Parcelle SCI";
     const statut = projet.acquise ? "acquise" : projet.construite ? "construite" : "chantier";
@@ -337,6 +339,7 @@ const SOURCES = {
   livret: "Finance",
   pel: "Finance",
   voiture: "Garage",
+  cartes: "Espace cartes · valeur saisie",
   sci: "Parcelles SCI · prix d'achat",
 };
 
@@ -521,4 +524,60 @@ export function panneauDeco(ctx) {
   return `
     <p class="discret">Chaque objet s'achète une fois et prend sa place sur l'île. ${posees} sur ${DECOS.length} posés.</p>
     ${blocs}`;
+}
+
+// ----------------------------------------------------------- espace cartes --
+// ctx : { cartes (triées, la plus précieuse d'abord), total, max (créatures) }
+
+const TYPES = Object.fromEntries(TYPES_CARTE.map((t) => [t.id, t]));
+
+function ligneCarte(c, i, max) {
+  const t = TYPES[c.type] ?? TYPES.incolore;
+  const details = [c.numero ? `n° ${texte(c.numero)}` : "", t.nom, c.quantite > 1 ? `×${c.quantite}` : ""].filter(Boolean).join(" · ");
+  return `
+    <li class="carte-ligne">
+      <i class="puce-type" style="background:${t.couleur}" title="${t.nom}"></i>
+      <span class="carte-nom"><strong>${texte(c.nom)}</strong><small>${details}${i < max ? " · sur l'île" : ""}</small></span>
+      <span class="carte-valeur">${eurosPrecis(valeurLigne(c))}${c.quantite > 1 ? `<small>${eurosPrecis(c.valeur)} l'une</small>` : ""}</span>
+      <span class="carte-actions">
+        <button class="lien-discret" data-action="modifier-carte" data-id="${texte(c.id)}">Modifier</button>
+        <button class="lien-discret" data-action="supprimer-carte" data-id="${texte(c.id)}">Retirer</button>
+      </span>
+    </li>`;
+}
+
+export function panneauCartes(ctx) {
+  const { cartes, total, max } = ctx;
+  const nb = cartes.reduce((t, c) => t + c.quantite, 0);
+  const types = TYPES_CARTE.map((t) => `<option value="${t.id}">${t.nom}</option>`).join("");
+  return `
+    <section class="collection">
+      <div class="ligne total"><span>Valeur de la collection<small>${nb} carte${nb > 1 ? "s" : ""}</small></span><strong>${eurosPrecis(total)}</strong></div>
+      <p class="discret">Chaque carte fait venir une petite créature de sa couleur dans l'enclos (les ${max} plus précieuses).
+      La collection compte dans le bilan du patrimoine à la Mairie, pas dans tes 🪙.</p>
+    </section>
+    <section>
+      <details id="det-carte" ${cartes.length ? "" : "open"}>
+        <summary>➕ Ajouter une carte</summary>
+        <form id="form-carte" class="formulaire">
+          <input type="hidden" name="carte" value="">
+          <label class="champ">Nom<input name="nom" maxlength="40" required placeholder="le nom sur la carte"></label>
+          <div class="deux">
+            <label class="champ">Numéro<input name="numero" maxlength="20" placeholder="ex. 4/102"></label>
+            <label class="champ">Quantité<input name="quantite" type="number" inputmode="numeric" min="1" max="99" value="1"></label>
+          </div>
+          <div class="deux">
+            <label class="champ">Valeur moyenne (€)<input name="valeur" inputmode="decimal" required placeholder="ex. 12,50"></label>
+            <label class="champ">Type<select name="type">${types}</select></label>
+          </div>
+          <button class="bouton principal" type="submit">Ajouter la carte</button>
+          <button class="bouton" type="button" data-action="annuler-carte" hidden>Annuler la modification</button>
+        </form>
+        <p class="discret">La valeur moyenne est celle que tu relèves (ta cote habituelle) ; tu peux la mettre à jour quand tu veux avec « Modifier ».</p>
+      </details>
+    </section>
+    ${cartes.length ? `<section>
+      <h3>Ma collection</h3>
+      <ul class="cartes">${cartes.map((c, i) => ligneCarte(c, i, max)).join("")}</ul>
+    </section>` : ""}`;
 }

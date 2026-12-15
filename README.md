@@ -33,7 +33,8 @@ Deux modes :
 - **Toucher un bâtiment** pour ouvrir son panneau. La **mairie** tient les quêtes et
   les réglages ; une **parcelle** accueille un chantier SCI.
 - **⟲ ⟳** pour tourner l'île d'un quart de tour, **🌸** pour la déco, **🔇** pour le son.
-- **Toucher un habitant** pour qu'il te donne des nouvelles de tes données.
+- **Toucher un habitant** pour qu'il te donne des nouvelles de tes données, ou une
+  **créature** de l'enclos (à côté de la Maison) pour voir sa carte.
 - L'île suit l'heure réelle ; ajoute `&heure=21` à l'adresse pour voir la nuit.
 - Elle suit aussi les saisons (neige et sapin de Noël en décembre) ; `&saison=printemps`,
   `ete`, `automne`, `hiver` ou `noel` pour les voir.
@@ -48,6 +49,7 @@ Deux modes :
 | M3 | Quêtes, chantiers SCI, réglages des seuils | ✅ |
 | M4 | Jour et nuit, habitants, maire, récap, déco, son | ✅ |
 | + | Bilan du patrimoine, objectifs datés, saisons, affiches du Cinéma, ardoise du Bar | ✅ |
+| + | Espace cartes Pokémon : collection, créatures dans l'enclos, ligne du bilan | ✅ |
 
 ## Code
 

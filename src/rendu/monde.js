@@ -10,6 +10,7 @@ import { creerCiel, heureActuelle } from "./ciel.js";
 import { creerHabitants } from "./habitants.js";
 import { creerDecos } from "./deco.js";
 import { creerSaisons } from "./saisons.js";
+import { construireEnclos, creerCreatures } from "./creatures.js";
 import { poserTexte } from "../ui/icones.js";
 
 export function creerMonde(canvas, { surChoix, bulle }) {
@@ -48,7 +49,8 @@ export function creerMonde(canvas, { surChoix, bulle }) {
 
   const habitants = creerHabitants();
   const decos = creerDecos();
-  scene.add(habitants.groupe, decos.groupe);
+  const creatures = creerCreatures(EMPLACEMENTS.cartes);
+  scene.add(habitants.groupe, decos.groupe, creatures.groupe);
 
   // Un emplacement = un groupe placé, dont le contenu est reconstruit quand
   // son niveau ou son matériau change.
@@ -64,6 +66,7 @@ export function creerMonde(canvas, { surChoix, bulle }) {
     if (id.startsWith("sci")) {
       remplir(id, construireParcelle(), null, false);
     }
+    if (id === "cartes") remplir(id, construireEnclos(), null, false);
   }
 
   // Anneau sous l'emplacement choisi.
@@ -115,8 +118,8 @@ export function creerMonde(canvas, { surChoix, bulle }) {
     const r = canvas.getBoundingClientRect();
     ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
     lanceur.setFromCamera(ndc, vue.camera);
-    // Les habitants d'abord : ils passent devant les bâtiments.
-    for (const t of lanceur.intersectObject(habitants.groupe, true)) {
+    // Les habitants et les créatures d'abord : ils passent devant les bâtiments.
+    for (const t of lanceur.intersectObjects([habitants.groupe, creatures.groupe], true)) {
       for (let o = t.object; o; o = o.parent) if (o.userData.id && o.visible !== false) return o.userData.id;
     }
     const touches = lanceur.intersectObjects(Object.values(emplacements), true);
@@ -132,7 +135,7 @@ export function creerMonde(canvas, { surChoix, bulle }) {
     if (g) {
       anneau.position.x = g.position.x;
       anneau.position.z = g.position.z;
-      anneau.scale.setScalar(id.startsWith("sci") ? 0.62 : 1);
+      anneau.scale.setScalar(id.startsWith("sci") ? 0.62 : id === "cartes" ? 0.85 : 1);
     }
   }
 
@@ -146,7 +149,7 @@ export function creerMonde(canvas, { surChoix, bulle }) {
   let finBulle = 0;
   const tete = new THREE.Vector3();
   function parler(id, texte, duree = 5) {
-    const o = habitants.parler(id, duree);
+    const o = id.startsWith("carte:") ? creatures.objet(id, duree) : habitants.parler(id, duree);
     if (!o || !bulle) return;
     parleur = o;
     finBulle = performance.now() + duree * 1000;
@@ -162,7 +165,7 @@ export function creerMonde(canvas, { surChoix, bulle }) {
       return;
     }
     parleur.getWorldPosition(tete);
-    tete.y += 1.7;
+    tete.y += parleur.userData.hauteurBulle ?? 1.7;
     tete.project(vue.camera);
     bulle.style.left = `${((tete.x + 1) / 2) * canvas.clientWidth}px`;
     bulle.style.top = `${((1 - tete.y) / 2) * canvas.clientHeight}px`;
@@ -170,6 +173,20 @@ export function creerMonde(canvas, { surChoix, bulle }) {
   function taire() {
     if (bulle) bulle.hidden = true;
     parleur = null;
+  }
+
+  // Espace cartes : la pancarte de l'enclos et une créature par carte.
+  let resumeCartes = null;
+  function afficherCartes(cartes, resume) {
+    const cle = JSON.stringify(resume);
+    if (cle !== resumeCartes) {
+      resumeCartes = cle;
+      remplir("cartes", construireEnclos(resume), null, false);
+    }
+    for (const o of creatures.afficher(cartes)) {
+      o.scale.multiplyScalar(0.01);
+      apparitions.push({ objet: o, t: 0, echelle: o.scale.x * 100 });
+    }
   }
 
   // Déco posée : ce qui vient d'être acheté pousse comme un bâtiment.
@@ -204,13 +221,14 @@ export function creerMonde(canvas, { surChoix, bulle }) {
     habitants.animer(dt, t, ciel.etat.nuit);
     decos.animer(t, ciel.etat.nuit);
     saisons.animer(dt, t, ciel.etat.nuit);
+    creatures.animer(dt, t);
     placerBulle();
     for (const tex of DEFILANTS) tex.offset.x = (t * tex.userData.vitesse) % 1;
     anneau.material.opacity = 0.55 + 0.3 * Math.sin(t * 4);
     for (let i = apparitions.length - 1; i >= 0; i--) {
       const a = apparitions[i];
       a.t = Math.min(1, a.t + dt * 1.8);
-      a.objet.scale.setScalar(rebond(a.t));
+      a.objet.scale.setScalar(rebond(a.t) * (a.echelle ?? 1));
       if (a.t >= 1) apparitions.splice(i, 1);
     }
     moteur.render(scene, vue.camera);
@@ -218,7 +236,7 @@ export function creerMonde(canvas, { surChoix, bulle }) {
 
   return {
     mettreAJour, surligner, viser, tourner: vue.tourner, zoomer: vue.zoomer, moteur,
-    parler, taire, afficherDecos,
+    parler, taire, afficherDecos, afficherCartes,
     habitantAuHasard: habitants.auHasard,
     regler: ciel.regler,
     saison: saisons.regler,

@@ -2,6 +2,7 @@
 // Elles vivent dans l'état du village, puisque aucune autre appli ne les connaît.
 
 import { VOITURES, VOITURE_VALEUR_MAX } from "./reglages.js";
+import { valeurCollection } from "./cartes.js";
 
 // La voiture déclarée, ou null.
 export function voitureDe(etat) {
@@ -32,7 +33,8 @@ export function modeleVoiture(valeur) {
 // deux fois : on garde la valeur de marché de Bourse (une ligne sans cours y
 // compte pour son prix d'achat) et, si Bourse est vide, les versements de
 // Finance. Les biens SCI acquis comptent pour leur prix, sans déduire le crédit
-// (le village ne le connaît pas).
+// (le village ne le connaît pas). Les cartes Pokémon comptent pour leur valeur
+// moyenne saisie.
 export function patrimoine(instantane, etat) {
   const env = instantane.finance?.parEnveloppe ?? {};
   const positions = instantane.bourse?.positions ?? [];
@@ -48,6 +50,7 @@ export function patrimoine(instantane, etat) {
     { id: "pel", nom: "PEL", valeur: Number(env.pel) || 0 },
     { id: "placements", nom: "PEA + CTO", valeur: placements.valeur },
     { id: "voiture", nom: "Voiture", valeur: voiture },
+    { id: "cartes", nom: "Cartes Pokémon", valeur: valeurCollection(etat) },
     { id: "sci", nom: biens.length > 1 ? "Biens SCI" : "Bien SCI", valeur: biens.reduce((t, p) => t + (Number(p.prix) || 0), 0) },
   ].map((l) => ({ ...l, valeur: Math.round(l.valeur) }));
   const total = lignes.reduce((t, l) => t + l.valeur, 0);

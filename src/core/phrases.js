@@ -4,6 +4,7 @@
 import { BATIMENTS, DOMAINES, MONNAIES } from "./reglages.js";
 import { modeleVoiture, voitureDe } from "./possessions.js";
 import { statutDe, suiviProjet } from "./sci.js";
+import { cartesTriees, valeurLigne } from "./cartes.js";
 
 const nombreFr = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });
 const nb = (v) => nombreFr.format(v);
@@ -74,6 +75,14 @@ export function phrasesHabitants(ctx) {
 
   const voiture = voitureDe(etat);
   if (voiture) p.push(`Belle ${modeleVoiture(voiture.valeur).nom.toLowerCase()} devant ta maison !`);
+
+  // Cartes
+  const cartes = cartesTriees(etat);
+  if (cartes.length) {
+    const top = cartes[0];
+    p.push(`Ta carte « ${top.nom} » vaut ${eur(Math.round(valeurLigne(top)))} : range-la bien !`);
+    if (cartes.length >= 3) p.push(`${nb(cartes.length)} cartes dans ta collection… et toutes ces petites bêtes dans l'enclos !`);
+  }
 
   // La saison
   const PHRASES_SAISON = {

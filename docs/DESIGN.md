@@ -204,6 +204,7 @@ src/core/               cœur de règles PUR : ni Three.js, ni DOM, ni réseau
   economie.js           gains, soldes 🪙 / 🎟️, instantané de départ
   achats.js             matériaux disponibles, achat, journal
   possessions.js        voiture du garage, bilan du patrimoine
+  cartes.js             collection de cartes Pokémon (ajout, modification, valeur)
   quetes.js             paliers, quêtes libres (échéance, rythme), réussites et primes
   saisons.js            saison et Noël selon la date
   sci.js                chantiers SCI : déclaration, statut, acquisition
@@ -316,6 +317,13 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
    - **Cinéma** : la série la mieux notée passe sur l'écran en plein air ; le podium défile
      sur la marquise et fait les affiches. **Bar** : une ardoise devant annonce le dernier
      lieu ajouté dans Menu (le dernier de sa liste).
+   - **Espace cartes Pokémon** (enclos à l'ouest de la Maison, emplacement `cartes`) : je
+     saisis mes cartes (nom, numéro, valeur moyenne relevée à la main, quantité, type).
+     Elles vivent dans l'état du village (`etat.cartes`, 500 au plus). Chacune des 12 plus
+     précieuses fait venir dans l'enclos une **petite créature originale** (inventée pour le
+     village, aucun personnage de la licence n'est dessiné), colorée selon son type et un
+     peu plus grande si la carte vaut cher ; la toucher montre sa carte. La valeur de la
+     collection est une ligne du bilan du patrimoine ; elle ne rapporte pas de 🪙.
 
 ## 9. Hors v1
 

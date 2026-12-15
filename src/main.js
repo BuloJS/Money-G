@@ -19,10 +19,12 @@ import { declarerProjet, marquerAcquise, projetDe, statutDe, suiviProjet, suppri
 import { creerMonde } from "./rendu/monde.js";
 import { heureActuelle } from "./rendu/ciel.js";
 import { saisonDe } from "./core/saisons.js";
-import { titreDe, panneauBatiment, panneauDeco, panneauParcelle } from "./ui/panneaux.js";
+import { ajouterCarte, cartesDe, cartesTriees, modifierCarte, supprimerCarte, valeurCollection } from "./core/cartes.js";
+import { CREATURES_MAX } from "./rendu/creatures.js";
+import { titreDe, panneauBatiment, panneauCartes, panneauDeco, panneauParcelle } from "./ui/panneaux.js";
 import { activerSon, clic, jingle, preparerSon, sonActif } from "./ui/son.js";
 import { afficherCarte, fermerCarte } from "./ui/carte.js";
-import { euros, mesure, nombre, mois as libelleMois } from "./ui/format.js";
+import { euros, eurosPrecis, mesure, nombre, mois as libelleMois } from "./ui/format.js";
 import { avecPieces, poserTexte } from "./ui/icones.js";
 
 const DEMO = new URLSearchParams(location.search).has("demo");
@@ -54,6 +56,16 @@ function choisir(id) {
   if (id === "maire" || id?.startsWith("habitant:")) {
     faireParler(id);
     clic();
+    return;
+  }
+  if (id?.startsWith("carte:")) {
+    // Une créature : elle s'arrête et montre sa carte.
+    const c = cartesDe(etat).find((x) => `carte:${x.id}` === id);
+    if (c) {
+      const n = c.quantite > 1 ? ` ×${c.quantite}` : "";
+      monde.parler(id, `🃏 ${c.nom}${c.numero ? ` · n° ${c.numero}` : ""}${n} · ${eurosPrecis(c.valeur * c.quantite)}`, 4);
+      clic();
+    }
     return;
   }
   ouvrir(id);
@@ -164,6 +176,10 @@ function rafraichir() {
   monde.mettreAJour(etatDesBatiments(niveaux));
   monde.afficherDecos(decosPosees(etat?.journal ?? []));
   monde.saison(saisonDe(dateAchat(), SAISON_FORCEE));
+  monde.afficherCartes(cartesTriees(etat), {
+    nombre: cartesDe(etat).reduce((t, c) => t + c.quantite, 0),
+    valeur: eurosPrecis(valeurCollection(etat)),
+  });
 
   if (precedents) {
     // Une seule notification, même si plusieurs niveaux montent d'un coup.
@@ -209,6 +225,8 @@ function remplirPanneau(id, niveaux, soldes) {
   if (id === "deco") {
     const journal = etat?.journal ?? [];
     html = panneauDeco({ offres: DECOS.map((d) => offreDeco(d.id, journal, soldes)) });
+  } else if (id === "cartes") {
+    html = panneauCartes({ cartes: cartesTriees(etat), total: valeurCollection(etat), max: CREATURES_MAX });
   } else if (id in BATIMENTS) {
     const journal = etat?.journal ?? [];
     html = panneauBatiment(id, {
@@ -313,7 +331,7 @@ function essayer(fabrique) {
 
 $("#panneau-corps").addEventListener("submit", async (e) => {
   const form = e.target;
-  if (!["form-quete", "form-seuils", "form-sci"].includes(form.id)) return;
+  if (!["form-quete", "form-seuils", "form-sci", "form-carte"].includes(form.id)) return;
   e.preventDefault();
   if (!etat) return;
   const bouton = form.querySelector("button[type=submit]");
@@ -324,6 +342,19 @@ $("#panneau-corps").addEventListener("submit", async (e) => {
     if (!r) return;
     const gain = r.quete.prime ? ` · prime ${nombre(r.quete.prime)} ${MONNAIES[r.quete.monnaie].icone}` : "";
     if (await enregistrer(r.etat, `📜 Nouvelle quête : ${r.quete.nom}${gain}`, bouton)) document.getElementById("det-quete")?.removeAttribute("open");
+  } else if (form.id === "form-carte") {
+    const c = champs(form);
+    // (le champ caché s'appelle « carte » : « id » masquerait form.id)
+    if (c.carte) {
+      const r = essayer(() => modifierCarte(etat, c.carte, c));
+      if (r) await enregistrer(r.etat, `🃏 ${r.carte.nom} : carte mise à jour.`, bouton);
+    } else {
+      const r = essayer(() => ajouterCarte(etat, c, { date: dateAchat() }));
+      if (!r) return;
+      const rang = cartesTriees(r.etat).findIndex((x) => x.id === r.carte.id);
+      const suite = rang < CREATURES_MAX ? " Une créature arrive dans l'enclos !" : "";
+      if (await enregistrer(r.etat, `🃏 ${r.carte.nom} rejoint ta collection.${suite}`, bouton)) jingle();
+    }
   } else if (form.id === "form-seuils") {
     const nouveau = essayer(() => Object.keys(BATIMENTS).reduce(
       (acc, id) => reglerSeuils(acc, id, [...form.querySelectorAll(`input[name="${id}"]`)].map((i) => i.value)),
@@ -359,6 +390,28 @@ $("#panneau-corps").addEventListener("click", async (e) => {
       clic();
       jingle();
     }
+  } else if (action === "modifier-carte") {
+    const c = cartesDe(etat).find((x) => x.id === bouton.dataset.id);
+    const form = $("#form-carte");
+    if (!c || !form) return;
+    for (const [k, v] of Object.entries({ carte: c.id, nom: c.nom, numero: c.numero, quantite: c.quantite, type: c.type })) form.elements[k].value = v;
+    form.elements.valeur.value = String(c.valeur).replace(".", ",");
+    form.querySelector("button[type=submit]").textContent = "Enregistrer la modification";
+    form.querySelector("[data-action=annuler-carte]").hidden = false;
+    $("#det-carte").open = true;
+    form.scrollIntoView({ block: "center", behavior: "smooth" });
+    form.elements.valeur.focus({ preventScroll: true });
+  } else if (action === "annuler-carte") {
+    const form = $("#form-carte");
+    form.reset();
+    form.elements.carte.value = "";
+    form.querySelector("button[type=submit]").textContent = "Ajouter la carte";
+    bouton.hidden = true;
+  } else if (action === "supprimer-carte") {
+    const c = cartesDe(etat).find((x) => x.id === bouton.dataset.id);
+    if (!c || !confirm(`Retirer « ${c.nom} » de ta collection ?`)) return;
+    const nouveau = essayer(() => supprimerCarte(etat, c.id));
+    if (nouveau) await enregistrer(nouveau, `🃏 ${c.nom} a quitté la collection.`, bouton);
   } else if (action === "revoir-maire") {
     visiteMaire(false);
   } else if (action === "acquerir-sci") {
