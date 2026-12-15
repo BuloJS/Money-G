@@ -136,7 +136,9 @@ function sectionBourse(ctx) {
   if (!b.positions.length) {
     return `<section><p class="discret">Aucune position pour l'instant.</p>${lien(ctx, "/Bourse/", "Ouvrir Bourse")}</section>`;
   }
-  const lignes = b.positions.map((p) => p.manquant
+  // De la plus grosse ligne à la plus petite ; celles sans cours à la fin.
+  const triees = [...b.positions].sort((x, y) => Number(x.manquant) - Number(y.manquant) || y.valo - x.valo);
+  const lignes = triees.map((p) => p.manquant
     ? `<tr><td>${texte(p.nom)}</td><td colspan="3" class="discret">pas de cours</td></tr>`
     : `<tr>
         <td><b>${texte(p.ticker)}</b><small>${texte(p.nom)}</small></td>

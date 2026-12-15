@@ -79,6 +79,7 @@ function etatDesBatiments(niveaux) {
       details: {
         lignes: instantane.bourse.positions
           .filter((p) => !p.manquant)
+          .sort((a, b) => b.valo - a.valo)
           .map((p) => ({ ticker: p.ticker, jour: Math.round(p.jour * 10) / 10 })),
       },
     },
