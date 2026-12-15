@@ -8,14 +8,18 @@
 
 import { niveauxDuVillage, reglerSeuils, retablirSeuils, seuilsDe } from "./core/niveaux.js";
 import { soldes as calculerSoldes } from "./core/economie.js";
-import { materiauActuel, prochainMateriau, acheterMateriau } from "./core/achats.js";
+import { materiauActuel, prochainMateriau, acheterMateriau, acheterDeco, decosPosees, offreDeco } from "./core/achats.js";
 import { nouvelEtat, validerEtat } from "./core/village.js";
 import { declarerVoiture, modeleVoiture, patrimoine, voitureDe } from "./core/possessions.js";
-import { BATIMENTS, DOMAINES, DOTATION_PAR_DEFAUT, MATERIAUX, MONNAIES, PARCELLES } from "./core/reglages.js";
+import { BATIMENTS, DECOS, DOMAINES, DOTATION_PAR_DEFAUT, MATERIAUX, MONNAIES, PARCELLES } from "./core/reglages.js";
+import { phraseDuMaire, phrasesHabitants } from "./core/phrases.js";
+import { depuis, recapVisite, resumeVisite } from "./core/recap.js";
 import { completerEtat, detecterReussites, historique, nouvelleQuete, quetesEnCours, supprimerQuete } from "./core/quetes.js";
 import { declarerProjet, marquerAcquise, projetDe, statutDe, suiviProjet, supprimerProjet } from "./core/sci.js";
 import { creerMonde } from "./rendu/monde.js";
-import { titreDe, panneauBatiment, panneauParcelle } from "./ui/panneaux.js";
+import { heureActuelle } from "./rendu/ciel.js";
+import { titreDe, panneauBatiment, panneauDeco, panneauParcelle } from "./ui/panneaux.js";
+import { activerSon, clic, jingle, preparerSon, sonActif } from "./ui/son.js";
 import { afficherCarte, fermerCarte } from "./ui/carte.js";
 import { euros, mesure, nombre, mois as libelleMois } from "./ui/format.js";
 
@@ -29,9 +33,28 @@ let etat = null;
 let ouvert = null; // emplacement dont le panneau est ouvert
 let precedents = null; // niveaux affichés, pour détecter une montée
 let sauverEtat = async () => {};
+
+// Les enregistrements partent l'un après l'autre : un ancien état ne peut pas
+// arriver après un plus récent et l'écraser.
+let fileSauvegarde = Promise.resolve();
+function sauver(e) {
+  const envoi = fileSauvegarde.then(() => sauverEtat(e));
+  fileSauvegarde = envoi.catch(() => {});
+  return envoi;
+}
 let dateAchat = () => new Date().toISOString().slice(0, 10);
 
-const monde = creerMonde($("#scene"), { surChoix: ouvrir });
+const monde = creerMonde($("#scene"), { surChoix: choisir, bulle: $("#bulle") });
+
+// Un tap : un habitant parle, un bâtiment ouvre son panneau, le vide ferme.
+function choisir(id) {
+  if (id === "maire" || id?.startsWith("habitant:")) {
+    faireParler(id);
+    clic();
+    return;
+  }
+  ouvrir(id);
+}
 
 // ---------------------------------------------------------------- calculs --
 function calculer() {
@@ -87,10 +110,11 @@ function verifierQuetes() {
   const r = detecterReussites(instantane, etat, dateAchat());
   if (!r.nouvelles.length) return;
   etat = r.etat;
-  sauverEtat(etat).catch((err) => notifier(`Quête non enregistrée : ${err.message}`));
+  sauver(etat).catch((err) => notifier(`Quête non enregistrée : ${err.message}`));
   const total = { pieces: 0, tickets: 0 };
   for (const q of r.nouvelles) total[q.monnaie] += q.prime || 0;
   const gains = Object.entries(total).filter(([, v]) => v > 0).map(([m, v]) => `+${nombre(v)} ${MONNAIES[m].icone}`).join(" ");
+  jingle();
   if (r.nouvelles.length === 1) {
     const q = r.nouvelles[0];
     const nom = q.type === "auto"
@@ -106,7 +130,7 @@ function verifierQuetes() {
 async function enregistrer(nouveau, message, bouton) {
   if (bouton) bouton.disabled = true;
   try {
-    await sauverEtat(nouveau);
+    await sauver(nouveau);
   } catch (err) {
     notifier(`Non enregistré : ${err.message}`);
     if (bouton) bouton.disabled = false;
@@ -127,10 +151,12 @@ function rafraichir() {
   $("#solde-pieces").textContent = nombre(soldes.pieces);
   $("#solde-tickets").textContent = nombre(soldes.tickets);
   monde.mettreAJour(etatDesBatiments(niveaux));
+  monde.afficherDecos(decosPosees(etat?.journal ?? []));
 
   if (precedents) {
     // Une seule notification, même si plusieurs niveaux montent d'un coup.
     const montees = Object.keys(BATIMENTS).filter((id) => niveaux[id].niveau > precedents[id].niveau);
+    if (montees.length) jingle();
     if (montees.length === 1) {
       const b = BATIMENTS[montees[0]];
       notifier(`${b.icone} ${b.nom} passe au niveau ${niveaux[montees[0]].niveau} !`);
@@ -151,6 +177,7 @@ function ouvrir(id) {
   if (!instantane) return;
   ouvert = id;
   monde.surligner(id);
+  if (id) monde.taire();
   dernierHtml = "";
   if (!id) {
     panneau.hidden = true;
@@ -167,7 +194,10 @@ function ouvrir(id) {
 function remplirPanneau(id, niveaux, soldes) {
   $("#panneau-titre").textContent = titreDe(id, projetDe(etat, id));
   let html;
-  if (id in BATIMENTS) {
+  if (id === "deco") {
+    const journal = etat?.journal ?? [];
+    html = panneauDeco({ offres: DECOS.map((d) => offreDeco(d.id, journal, soldes)) });
+  } else if (id in BATIMENTS) {
     const journal = etat?.journal ?? [];
     html = panneauBatiment(id, {
       progression: niveaux[id],
@@ -217,7 +247,7 @@ $("#panneau-corps").addEventListener("click", async (e) => {
   }
   bouton.disabled = true;
   try {
-    await sauverEtat(r.etat);
+    await sauver(r.etat);
   } catch (err) {
     notifier(`Achat non enregistré : ${err.message}`);
     bouton.disabled = false;
@@ -226,6 +256,7 @@ $("#panneau-corps").addEventListener("click", async (e) => {
   etat = r.etat;
   const m = MATERIAUX.find((x) => x.id === r.achat.valeur);
   notifier(`${m.icone} ${BATIMENTS[id].nom} : passage en ${m.nom.toLowerCase()} !`);
+  clic();
   rafraichir();
 });
 // Garage : la case « J'ai une voiture » montre ou cache le champ de valeur.
@@ -308,6 +339,15 @@ $("#panneau-corps").addEventListener("click", async (e) => {
     if (!confirm("Supprimer ce projet ? La parcelle redeviendra libre.")) return;
     const nouveau = essayer(() => supprimerProjet(etat, ouvert));
     if (nouveau) await enregistrer(nouveau, "La parcelle est de nouveau libre.", bouton);
+  } else if (action === "acheter-deco") {
+    const r = essayer(() => acheterDeco(etat, bouton.dataset.id, calculer().soldes, dateAchat()));
+    const deco = r && DECOS.find((d) => d.id === r.achat.valeur);
+    if (r && (await enregistrer(r.etat, `${deco.icone} ${deco.nom} : c'est installé !`, bouton))) {
+      clic();
+      jingle();
+    }
+  } else if (action === "revoir-maire") {
+    visiteMaire(false);
   } else if (action === "acquerir-sci") {
     if (!confirm("Marquer ce bien comme acheté ? Il ne sera plus modifiable.")) return;
     const nouveau = essayer(() => marquerAcquise(etat, ouvert, dateAchat()));
@@ -323,30 +363,128 @@ document.addEventListener("keydown", (e) => {
 $("#rot-g").addEventListener("click", () => monde.tourner(-1));
 $("#rot-d").addEventListener("click", () => monde.tourner(1));
 
-// ------------------------------------------------------------- accueil --
-// Premier lancement : la dotation de départ, fixée une fois pour toutes.
-// (Au jalon M4, c'est le maire qui posera la question.)
+$("#bouton-deco").addEventListener("click", () => ouvrir(ouvert === "deco" ? null : "deco"));
+
+// ------------------------------------------------------------------- son --
+const boutonSon = $("#bouton-son");
+function majBoutonSon(actif) {
+  boutonSon.textContent = actif ? "🔊" : "🔇";
+  boutonSon.setAttribute("aria-pressed", String(actif));
+  boutonSon.setAttribute("aria-label", actif ? "Couper le son" : "Activer le son");
+}
+boutonSon.addEventListener("click", () => {
+  const actif = !sonActif();
+  activerSon(actif);
+  majBoutonSon(actif);
+  if (actif) clic();
+});
+preparerSon(majBoutonSon);
+
+// ------------------------------------------------------------- le maire --
+// Au premier lancement, le maire fait visiter l'île puis demande la dotation
+// de départ (fixée une fois pour toutes). La visite peut être revue depuis la mairie.
+let etapeMaire = 1;
+let avecDotation = true;
+
+function montrerEtape(n) {
+  etapeMaire = n;
+  const fin = avecDotation ? 5 : 4;
+  for (const e of document.querySelectorAll("#bienvenue .etape")) e.hidden = Number(e.dataset.etape) !== n;
+  $("#maire-suivant").hidden = n >= fin;
+  $("#maire-passer").hidden = n >= fin;
+  $("#maire-commencer").hidden = !(avecDotation && n === fin);
+  $("#maire-fermer").hidden = avecDotation || n !== fin;
+  $("#bienvenue .points").textContent = "●".repeat(n) + "○".repeat(fin - n);
+}
+
+function visiteMaire(dotation) {
+  avecDotation = dotation;
+  montrerEtape(1);
+  if (!$("#bienvenue").open) $("#bienvenue").showModal();
+}
+
 function accueillir() {
   $("#dotation-pieces").value = DOTATION_PAR_DEFAUT.pieces;
   $("#dotation-tickets").value = DOTATION_PAR_DEFAUT.tickets;
-  $("#bienvenue").showModal();
+  visiteMaire(true);
 }
 
-$("#bienvenue form").addEventListener("submit", async () => {
+$("#maire-suivant").addEventListener("click", () => montrerEtape(etapeMaire + 1));
+$("#maire-passer").addEventListener("click", () => {
+  if (avecDotation) montrerEtape(5);
+  else $("#bienvenue").close();
+});
+$("#maire-fermer").addEventListener("click", () => $("#bienvenue").close());
+
+$("#bienvenue form").addEventListener("submit", async (e) => {
+  if (!avecDotation) {
+    e.preventDefault();
+    return;
+  }
   const nouveau = nouvelEtat(instantane, {
     dotation: { pieces: Number($("#dotation-pieces").value), tickets: Number($("#dotation-tickets").value) },
     date: dateAchat(),
   });
   try {
-    await sauverEtat(nouveau);
+    await sauver(nouveau);
   } catch (err) {
     notifier(`Village non enregistré : ${err.message}`);
   }
   etat = nouveau;
   precedents = null;
   rafraichir();
+  marquerVisite({ montrer: false });
+  setTimeout(() => faireParler("maire"), 900);
 });
-$("#bienvenue").addEventListener("cancel", (e) => e.preventDefault());
+$("#bienvenue").addEventListener("cancel", (e) => {
+  if (avecDotation) e.preventDefault();
+});
+
+// --------------------------------------------------------------- récap --
+// À chaque ouverture : ce qui a changé depuis la visite précédente, puis on
+// retient cette visite pour la prochaine fois.
+function marquerVisite({ montrer = "dialogue" } = {}) {
+  if (!etat || !instantane) return;
+  const { niveaux } = calculer();
+  const ancien = etat.derniereVisite;
+  const lignes = recapVisite(ancien, instantane, etat, niveaux);
+  if (lignes.length && montrer === "dialogue" && !$("#bienvenue").open) {
+    $("#recap-quand").textContent = `Dernière visite : ${depuis(ancien.date, dateAchat())}.`;
+    $("#recap-lignes").replaceChildren(...lignes.map((l) => Object.assign(document.createElement("li"), { textContent: l })));
+    $("#recap").showModal();
+  } else if (lignes.length && montrer === "toast") {
+    notifier(lignes.slice(0, 3).join(" · "));
+  }
+  const resume = resumeVisite(instantane, etat, niveaux, dateAchat());
+  if (JSON.stringify(resume) === JSON.stringify(ancien)) return;
+  etat = { ...etat, derniereVisite: resume };
+  sauver(etat).catch(() => {}); // sans gravité : le récap sera seulement plus long la prochaine fois
+}
+
+// ------------------------------------------------------------ habitants --
+let tour = 0;
+function faireParler(id) {
+  if (!instantane) return;
+  const { niveaux, soldes } = calculer();
+  const ctx = {
+    instantane, etat, niveaux, soldes,
+    quetes: etat ? quetesEnCours(instantane, etat) : [],
+    heure: heureActuelle(),
+    graine: tour,
+  };
+  const liste = phrasesHabitants(ctx);
+  // Parcourt les phrases dans un ordre qui change, sans répéter la précédente.
+  const texte = id === "maire" ? phraseDuMaire(ctx) : liste[(tour * 7 + 3) % liste.length];
+  tour++;
+  monde.parler(id, texte, Math.min(8, 3 + texte.length / 22));
+}
+
+// De temps en temps, un habitant donne des nouvelles tout seul.
+setInterval(() => {
+  if (document.hidden || !instantane || !panneau.hidden || document.querySelector("dialog[open]")) return;
+  const id = monde.habitantAuHasard(Math.random() * 1000);
+  if (id) faireParler(id);
+}, 22_000);
 
 // --------------------------------------------------------- notifications --
 function notifier(message) {
@@ -409,6 +547,7 @@ async function demarrerDemo() {
   majCurseur();
   rafraichir();
   if (!etat) accueillir();
+  else marquerVisite();
 }
 
 // ------------------------------------------------------------- mode réel --
@@ -440,13 +579,14 @@ async function demarrerReel() {
         const c = completerEtat(etat, instantane);
         if (c.change) {
           etat = c.etat;
-          await sauverEtat(etat);
+          await sauver(etat);
         }
       }
       charge = Date.now();
       voile(null);
       rafraichir();
       if (!etat && !$("#bienvenue").open) accueillir();
+      else marquerVisite({ montrer: silencieux ? "toast" : "dialogue" });
     } catch (err) {
       if (silencieux) return;
       voile(`Impossible de charger tes données : ${err.message}`, { reessayer: true });

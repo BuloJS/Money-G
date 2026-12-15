@@ -1,0 +1,109 @@
+// Son léger, entièrement généré par le code (Web Audio) : vagues, clic d'achat,
+// petit jingle. Coupé par défaut ; le choix est retenu dans ce navigateur.
+
+const CLE = "money-g:son";
+let ctx = null;
+let maitre = null;
+let actif = false;
+
+function lirePreference() {
+  try {
+    return localStorage.getItem(CLE) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function demarrer() {
+  if (ctx) return;
+  const Audio = window.AudioContext || window.webkitAudioContext;
+  if (!Audio) return;
+  ctx = new Audio();
+  maitre = ctx.createGain();
+  maitre.gain.value = 0;
+  maitre.connect(ctx.destination);
+  vagues();
+}
+
+// Bruit filtré dont le volume monte et descend lentement, comme le ressac.
+function vagues() {
+  const duree = 4;
+  const tampon = ctx.createBuffer(1, ctx.sampleRate * duree, ctx.sampleRate);
+  const d = tampon.getChannelData(0);
+  let brun = 0;
+  for (let i = 0; i < d.length; i++) {
+    brun = (brun + 0.02 * (Math.random() * 2 - 1)) / 1.02;
+    d[i] = brun * 3.5;
+  }
+  const source = ctx.createBufferSource();
+  source.buffer = tampon;
+  source.loop = true;
+  const filtre = ctx.createBiquadFilter();
+  filtre.type = "lowpass";
+  filtre.frequency.value = 700;
+  const volume = ctx.createGain();
+  volume.gain.value = 0.18;
+  const houle = ctx.createOscillator();
+  houle.frequency.value = 0.11;
+  const ampleur = ctx.createGain();
+  ampleur.gain.value = 0.12;
+  houle.connect(ampleur).connect(volume.gain);
+  source.connect(filtre).connect(volume).connect(maitre);
+  source.start();
+  houle.start();
+}
+
+function note(frequence, debut, duree, { type = "triangle", force = 0.25 } = {}) {
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = type;
+  o.frequency.value = frequence;
+  const t = ctx.currentTime + debut;
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(force, t + 0.015);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + duree);
+  o.connect(g).connect(maitre);
+  o.start(t);
+  o.stop(t + duree + 0.05);
+}
+
+export function sonActif() {
+  return actif;
+}
+
+export function activerSon(oui) {
+  actif = oui;
+  try {
+    localStorage.setItem(CLE, oui ? "1" : "0");
+  } catch {
+    // préférence non retenue : tant pis
+  }
+  if (oui) demarrer();
+  if (!ctx) return;
+  if (oui) ctx.resume();
+  maitre.gain.setTargetAtTime(oui ? 0.8 : 0, ctx.currentTime, 0.15);
+}
+
+// Si le son était allumé à la dernière visite, il repart au premier geste
+// (les navigateurs refusent de jouer du son avant).
+export function preparerSon(surChangement) {
+  if (!lirePreference()) return;
+  const reprendre = (e) => {
+    window.removeEventListener("pointerdown", reprendre);
+    if (e.target.closest?.("#bouton-son")) return; // le bouton fera lui-même le changement
+    activerSon(true);
+    surChangement?.(true);
+  };
+  window.addEventListener("pointerdown", reprendre);
+}
+
+export function clic() {
+  if (!actif || !ctx) return;
+  note(880, 0, 0.08, { type: "square", force: 0.08 });
+  note(1320, 0.05, 0.12, { force: 0.12 });
+}
+
+export function jingle() {
+  if (!actif || !ctx) return;
+  [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => note(f, i * 0.11, 0.35, { force: 0.18 }));
+}

@@ -5,8 +5,11 @@ import * as THREE from "three";
 import { creerCamera } from "./camera.js";
 import { construireIle, construireMer, EMPLACEMENTS } from "./ile.js";
 import { CONSTRUCTEURS, construireParcelle } from "./batiments.js";
+import { creerCiel, heureActuelle } from "./ciel.js";
+import { creerHabitants } from "./habitants.js";
+import { creerDecos } from "./deco.js";
 
-export function creerMonde(canvas, { surChoix }) {
+export function creerMonde(canvas, { surChoix, bulle }) {
   const petitEcran = Math.min(window.innerWidth, window.innerHeight) < 700;
   const moteur = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   moteur.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -17,7 +20,8 @@ export function creerMonde(canvas, { surChoix }) {
   const vue = creerCamera(canvas, { surTap: (x, y) => surChoix(choisir(x, y)) });
 
   // Lumières : ciel + soleil qui porte les ombres.
-  scene.add(new THREE.HemisphereLight(0xdff3ff, 0x6b8a4a, 1.6));
+  const hemi = new THREE.HemisphereLight(0xdff3ff, 0x6b8a4a, 1.6);
+  scene.add(hemi);
   const soleil = new THREE.DirectionalLight(0xfff1d6, 2.4);
   soleil.position.set(14, 26, 10);
   soleil.castShadow = true;
@@ -30,6 +34,15 @@ export function creerMonde(canvas, { surChoix }) {
 
   const mer = construireMer();
   scene.add(mer, construireIle());
+
+  // Jour et nuit à l'heure réelle, recalculés chaque minute.
+  const ciel = creerCiel({ hemi, soleil, mer });
+  ciel.regler(heureActuelle());
+  setInterval(() => ciel.regler(heureActuelle()), 60_000);
+
+  const habitants = creerHabitants();
+  const decos = creerDecos();
+  scene.add(habitants.groupe, decos.groupe);
 
   // Un emplacement = un groupe placé, dont le contenu est reconstruit quand
   // son niveau ou son matériau change.
@@ -96,6 +109,10 @@ export function creerMonde(canvas, { surChoix }) {
     const r = canvas.getBoundingClientRect();
     ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
     lanceur.setFromCamera(ndc, vue.camera);
+    // Les habitants d'abord : ils passent devant les bâtiments.
+    for (const t of lanceur.intersectObject(habitants.groupe, true)) {
+      for (let o = t.object; o; o = o.parent) if (o.userData.id && o.visible !== false) return o.userData.id;
+    }
     const touches = lanceur.intersectObjects(Object.values(emplacements), true);
     for (const t of touches) {
       for (let o = t.object; o; o = o.parent) if (o.userData.id) return o.userData.id;
@@ -118,6 +135,50 @@ export function creerMonde(canvas, { surChoix }) {
     if (g) vue.viser(g.position.x, g.position.z, fractionHaut);
   }
 
+  // Bulle de dialogue au-dessus d'un habitant (élément HTML suivi à chaque image).
+  let parleur = null;
+  let finBulle = 0;
+  const tete = new THREE.Vector3();
+  function parler(id, texte, duree = 5) {
+    const o = habitants.parler(id, duree);
+    if (!o || !bulle) return;
+    parleur = o;
+    finBulle = performance.now() + duree * 1000;
+    bulle.textContent = texte;
+    bulle.hidden = false;
+    placerBulle();
+  }
+  function placerBulle() {
+    if (!parleur) return;
+    if (performance.now() > finBulle || !parleur.visible) {
+      bulle.hidden = true;
+      parleur = null;
+      return;
+    }
+    parleur.getWorldPosition(tete);
+    tete.y += 1.7;
+    tete.project(vue.camera);
+    bulle.style.left = `${((tete.x + 1) / 2) * canvas.clientWidth}px`;
+    bulle.style.top = `${((1 - tete.y) / 2) * canvas.clientHeight}px`;
+  }
+  function taire() {
+    if (bulle) bulle.hidden = true;
+    parleur = null;
+  }
+
+  // Déco posée : ce qui vient d'être acheté pousse comme un bâtiment.
+  let decosVues = false;
+  function afficherDecos(ids) {
+    const nouveaux = decos.afficher(ids);
+    if (decosVues) {
+      for (const o of nouveaux) {
+        o.scale.setScalar(0.01);
+        apparitions.push({ objet: o, t: 0 });
+      }
+    }
+    decosVues = true;
+  }
+
   function redimensionner() {
     const l = canvas.clientWidth;
     const h = canvas.clientHeight;
@@ -134,6 +195,9 @@ export function creerMonde(canvas, { surChoix }) {
     const t = horloge.getElapsed();
     vue.animer(dt);
     mer.userData.onduler(t);
+    habitants.animer(dt, t, ciel.etat.nuit);
+    decos.animer(t, ciel.etat.nuit);
+    placerBulle();
     anneau.material.opacity = 0.55 + 0.3 * Math.sin(t * 4);
     for (let i = apparitions.length - 1; i >= 0; i--) {
       const a = apparitions[i];
@@ -144,7 +208,13 @@ export function creerMonde(canvas, { surChoix }) {
     moteur.render(scene, vue.camera);
   });
 
-  return { mettreAJour, surligner, viser, tourner: vue.tourner, zoomer: vue.zoomer, moteur };
+  return {
+    mettreAJour, surligner, viser, tourner: vue.tourner, zoomer: vue.zoomer, moteur,
+    parler, taire, afficherDecos,
+    habitantAuHasard: habitants.auHasard,
+    regler: ciel.regler,
+    nuit: () => ciel.etat.nuit,
+  };
 }
 
 function rebond(t) {

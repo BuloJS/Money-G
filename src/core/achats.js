@@ -1,7 +1,7 @@
 // Matériaux des bâtiments. Tout se déduit du journal des achats : il n'y a pas
 // de champ « matériau actuel » à tenir à jour.
 
-import { BATIMENTS, MATERIAUX, PRIX_MATERIAUX, MONNAIES } from "./reglages.js";
+import { BATIMENTS, COLLECTIONS, DECOS, MATERIAUX, PRIX_MATERIAUX, MONNAIES } from "./reglages.js";
 
 export function materiauActuel(journal, batiment) {
   let actuel = MATERIAUX[0].id;
@@ -44,5 +44,31 @@ export function acheterMateriau(etat, batiment, niveau, soldes, date) {
     monnaie: offre.monnaie,
     date,
   };
+  return { etat: { ...etat, journal: [...etat.journal, achat] }, achat };
+}
+
+// ------------------------------------------------------------------- déco --
+
+export function decosPosees(journal) {
+  return new Set(journal.filter((a) => a.quoi === "deco").map((a) => a.valeur));
+}
+
+// Ce que montre la boutique pour un objet : déjà posé, possible, ou ce qui manque.
+export function offreDeco(id, journal, soldes) {
+  const deco = DECOS.find((d) => d.id === id);
+  if (!deco) return null;
+  const monnaie = COLLECTIONS[deco.collection].monnaie;
+  const posee = decosPosees(journal).has(id);
+  let raison = null;
+  if (!posee && soldes[monnaie] < deco.prix) raison = `Il te manque ${deco.prix - soldes[monnaie]} ${MONNAIES[monnaie].icone}`;
+  return { deco, monnaie, posee, possible: !posee && raison === null, raison };
+}
+
+export function acheterDeco(etat, id, soldes, date) {
+  const offre = offreDeco(id, etat.journal, soldes);
+  if (!offre) throw new Error("Décoration inconnue.");
+  if (offre.posee) throw new Error("Déjà posée sur l'île.");
+  if (!offre.possible) throw new Error(offre.raison);
+  const achat = { quoi: "deco", valeur: id, prix: offre.deco.prix, monnaie: offre.monnaie, date };
   return { etat: { ...etat, journal: [...etat.journal, achat] }, achat };
 }

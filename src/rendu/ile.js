@@ -1,6 +1,7 @@
 // L'île : terre, plage, mer, place, chemins et décor low-poly.
 
 import * as THREE from "three";
+import { ZONES_DECO } from "./deco.js";
 
 // Emplacements fixes (x, z) et orientation de la façade (radians, 0 = vers +z,
 // c'est-à-dire vers la plage sud). Les bâtiments du sud regardent la mer et le
@@ -111,6 +112,7 @@ function positionsArbres() {
     Object.values(EMPLACEMENTS).some((e) => Math.hypot(x - e.x, z - e.z) < 4.2) ||
     Math.hypot(x, z) < 4.5 ||
     Math.hypot(x + 7.6, z + 5.1) < 2.8 || // garage et allée de la Maison
+    ZONES_DECO.some((d) => Math.hypot(x - d.x, z - d.z) < d.r) ||
     (Math.abs(x) < 1.6 && z > 3);
   let k = 0;
   for (let anneau = 0; anneau < 3; anneau++) {

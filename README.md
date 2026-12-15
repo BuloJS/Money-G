@@ -9,6 +9,8 @@ Le design complet est dans [`docs/DESIGN.md`](docs/DESIGN.md).
 
 ![Le village en démo, cinq ans plus tard](docs/apercu.jpg)
 
+![Le même village la nuit](docs/apercu-nuit.jpg)
+
 ## Jouer
 
 Site statique, sans build : il suffit de servir le dossier.
@@ -30,7 +32,9 @@ Deux modes :
 - **Glisser** pour se déplacer, **pincer** ou **molette** pour zoomer.
 - **Toucher un bâtiment** pour ouvrir son panneau. La **mairie** tient les quêtes et
   les réglages ; une **parcelle** accueille un chantier SCI.
-- **⟲ ⟳** pour tourner l'île d'un quart de tour.
+- **⟲ ⟳** pour tourner l'île d'un quart de tour, **🌸** pour la déco, **🔇** pour le son.
+- **Toucher un habitant** pour qu'il te donne des nouvelles de tes données.
+- L'île suit l'heure réelle ; ajoute `&heure=21` à l'adresse pour voir la nuit.
 - En démo, le curseur **« Le temps passe »** fait défiler cinq ans de vie fictive.
 
 ## Avancement
@@ -40,7 +44,7 @@ Deux modes :
 | M1 | Île de démo, caméra, cœur de règles, Maison (niveaux, matériaux, achats) | ✅ |
 | M2 | Vraies données (Supabase, garde Home), Bourse, Cinéma, Bar, Mairie | ✅ |
 | M3 | Quêtes, chantiers SCI, réglages des seuils | ✅ |
-| M4 | Jour et nuit, habitants, maire, récap, déco, son | à faire |
+| M4 | Jour et nuit, habitants, maire, récap, déco, son | ✅ |
 
 ## Code
 

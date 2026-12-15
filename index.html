@@ -25,6 +25,8 @@
 </header>
 
 <div class="rotation">
+  <button id="bouton-deco" class="rond" aria-label="Boutique de déco" title="Déco">🌸</button>
+  <button id="bouton-son" class="rond" aria-label="Activer le son" aria-pressed="false" title="Son">🔇</button>
   <button id="rot-g" class="rond" aria-label="Tourner à gauche">⟲</button>
   <button id="rot-d" class="rond" aria-label="Tourner à droite">⟳</button>
 </div>
@@ -44,23 +46,72 @@
   <div id="panneau-corps"></div>
 </aside>
 
-<dialog id="bienvenue">
+<dialog id="bienvenue" class="maire">
   <form method="dialog">
-    <h2>🏝️ Bienvenue à Money-G</h2>
-    <p>Ton île grandit avec ta vraie vie. Chaque euro épargné te donne une <b>🪙 pièce</b>,
-      chaque série notée ou lieu ajouté des <b>🎟️ tickets</b>.</p>
-    <p>Avec combien démarres-tu ? C'est fixé une fois pour toutes.</p>
-    <div class="champs">
-      <label>🪙 Pièces <input id="dotation-pieces" type="number" min="0" step="50" inputmode="numeric"></label>
-      <label>🎟️ Tickets <input id="dotation-tickets" type="number" min="0" step="10" inputmode="numeric"></label>
+    <div class="maire-tete" aria-hidden="true">🎩</div>
+    <section class="etape" data-etape="1">
+      <h2>Bienvenue à Money-G !</h2>
+      <p>Je suis le maire de cette petite île. Ici, tout grandit avec <b>ta vraie vie</b> :
+        ton épargne, tes placements, tes séries et tes sorties.</p>
+      <p>Laisse-moi te faire visiter, ce sera rapide.</p>
+    </section>
+    <section class="etape" data-etape="2" hidden>
+      <h2>Les bâtiments</h2>
+      <ul class="liste-maire">
+        <li>🏠 <b>Maison</b> : ton épargne dans Finance</li>
+        <li>📈 <b>Bourse</b> : la valeur de ton portefeuille</li>
+        <li>🎬 <b>Cinéma</b> : les séries que tu as vues</li>
+        <li>🍺 <b>Bar</b> : tes restaurants, bars et sorties</li>
+        <li>🏛️ <b>Mairie</b> : les quêtes que tu réussis</li>
+        <li>🏗️ <b>Parcelles</b> : les projets de ta SCI</li>
+      </ul>
+      <p>Leur taille suit tes données : on ne l'achète pas. Touche un bâtiment pour tout voir.</p>
+    </section>
+    <section class="etape" data-etape="3" hidden>
+      <h2>Deux monnaies</h2>
+      <p><b>🪙 Pièces</b> : 1 € épargné = 1 pièce. Pour la Maison, la Bourse, la Mairie et la déco « Port et nature ».</p>
+      <p><b>🎟️ Tickets</b> : +10 par série notée, +10 par lieu ajouté. Pour le Cinéma, le Bar et la déco « Fête ».</p>
+      <p>Avec elles, tu passes tes bâtiments en pierre, puis en brique, et tu décores l'île (bouton 🌸).</p>
+    </section>
+    <section class="etape" data-etape="4" hidden>
+      <h2>Les quêtes</h2>
+      <p>À la mairie, des <b>paliers</b> t'attendent et tu peux créer tes propres <b>quêtes</b> :
+        « 10 000 € sur le Livret », « 20 bars visités »…</p>
+      <p>Elles ne se valident qu'avec tes vraies données, et rapportent une prime. Les habitants te
+        donneront des nouvelles en chemin : touche-les pour les écouter !</p>
+    </section>
+    <section class="etape" data-etape="5" hidden>
+      <h2>Avec combien démarres-tu ?</h2>
+      <p>C'est fixé une fois pour toutes.</p>
+      <div class="champs">
+        <label>🪙 Pièces <input id="dotation-pieces" type="number" min="0" step="50" inputmode="numeric"></label>
+        <label>🎟️ Tickets <input id="dotation-tickets" type="number" min="0" step="10" inputmode="numeric"></label>
+      </div>
+      <p class="discret seulement-demo">Démo : les données sont fictives et restent dans ce navigateur. Fais glisser le temps
+        en bas de l'écran pour voir l'île évoluer.</p>
+      <p class="discret seulement-reel">Seul ce qui arrive à partir d'aujourd'hui compte : tes prochains versements,
+        tes prochaines séries notées et tes prochains lieux.</p>
+    </section>
+    <div class="maire-actions">
+      <span class="points" aria-hidden="true"></span>
+      <button type="button" class="bouton" id="maire-passer">Passer</button>
+      <button type="button" class="bouton principal" id="maire-suivant">Suivant →</button>
+      <button class="bouton principal" id="maire-commencer" value="ok" hidden>Commencer</button>
+      <button type="button" class="bouton principal" id="maire-fermer" hidden>C'est parti !</button>
     </div>
-    <p class="discret seulement-demo">Démo : les données sont fictives et restent dans ce navigateur. Fais glisser le temps
-      en bas de l'écran pour voir l'île évoluer.</p>
-    <p class="discret seulement-reel">Seul ce qui arrive à partir d'aujourd'hui compte : tes prochains versements,
-      tes prochaines séries notées et tes prochains lieux.</p>
-    <button class="bouton principal" value="ok">Commencer</button>
   </form>
 </dialog>
+
+<dialog id="recap">
+  <form method="dialog">
+    <h2>Depuis ta dernière visite</h2>
+    <p id="recap-quand" class="discret"></p>
+    <ul id="recap-lignes" class="recap"></ul>
+    <button class="bouton principal" value="ok">Super !</button>
+  </form>
+</dialog>
+
+<div id="bulle" class="bulle" hidden></div>
 
 <div id="chargement" class="voile" hidden>
   <div class="carte-voile">

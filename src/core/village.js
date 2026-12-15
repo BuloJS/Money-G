@@ -43,7 +43,7 @@ export function validerEtat(brut) {
     quetes: Array.isArray(brut.quetes) ? brut.quetes.filter(queteLisible) : [],
     seuils: brut.seuils && typeof brut.seuils === "object" ? brut.seuils : {},
     possessions: validerPossessions(brut.possessions), // absent des états d'avant le garage
-    derniereVisite: brut.derniereVisite ?? null,
+    derniereVisite: brut.derniereVisite && typeof brut.derniereVisite.date === "string" ? brut.derniereVisite : null,
   };
 }
 

@@ -19,7 +19,7 @@ html, body {
   margin: 0;
   height: 100%;
   overflow: hidden;
-  background: linear-gradient(#bfe6f5, #8fd0ea 60%, #5fb7d8);
+  background: linear-gradient(var(--ciel-haut, #bfe6f5), var(--ciel-milieu, #8fd0ea) 60%, var(--ciel-bas, #5fb7d8));
 }
 
 #scene {
@@ -265,6 +265,46 @@ dialog p { line-height: 1.45; margin: 8px 0; }
   border-radius: 8px; background: white; width: 100%; min-width: 0; text-align: right;
 }
 .bouton.danger { color: #b42318; border-color: #f1c4bf; margin-top: 10px; width: 100%; }
+
+/* -------------------------------------------------------- maire, récap -- */
+dialog.maire { max-width: 430px; }
+.maire-tete {
+  width: 64px; height: 64px; margin: -6px auto 4px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 38px;
+  background: var(--papier-2); border: 2px solid var(--bord);
+}
+dialog.maire h2 { text-align: center; }
+.liste-maire { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 6px; }
+.maire-actions { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+.maire-actions .points { flex: 1; color: var(--accent); letter-spacing: 3px; font-size: 11px; }
+.recap { list-style: none; padding: 0; margin: 10px 0 16px; display: grid; gap: 8px; }
+.recap li { background: var(--papier-2); border-radius: 10px; padding: 8px 10px; line-height: 1.35; }
+#recap .bouton { width: 100%; }
+
+/* Bulle de dialogue au-dessus d'un habitant. */
+.bulle {
+  position: fixed; z-index: 5; max-width: min(260px, 70vw);
+  transform: translate(-50%, calc(-100% - 10px));
+  background: var(--papier); color: var(--encre); border-radius: 14px;
+  padding: 9px 12px; font-size: 14px; line-height: 1.35; box-shadow: var(--ombre);
+  pointer-events: none; animation: bulle 0.25s ease-out;
+}
+.bulle::after {
+  content: ""; position: absolute; left: 50%; bottom: -7px; transform: translateX(-50%);
+  border: 8px solid transparent; border-bottom: 0; border-top-color: var(--papier);
+}
+.bulle[hidden] { display: none; }
+@keyframes bulle { from { opacity: 0; transform: translate(-50%, calc(-100% + 2px)); } }
+
+/* Boutique de déco. */
+.decos { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.deco { display: flex; align-items: center; gap: 10px; background: var(--papier-2); border-radius: 12px; padding: 8px 10px; }
+.deco-icone { font-size: 24px; width: 32px; text-align: center; }
+.deco-nom { flex: 1; font-weight: 600; font-size: 14px; }
+.deco-nom small { display: block; font-weight: 500; color: var(--encre-2); font-size: 12px; }
+.deco .bouton { white-space: nowrap; padding: 7px 10px; width: auto; flex: none; min-width: 84px; }
+.deco.posee { opacity: 0.75; }
+.pose { color: var(--ok); font-weight: 700; font-size: 13px; white-space: nowrap; }
 
 /* ------------------------------------------------------------- toasts -- */
 #toasts {

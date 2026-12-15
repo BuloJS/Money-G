@@ -103,7 +103,11 @@ export function historique(etat) {
   const sci = sciConstruits(etat).map((p) => ({
     id: `sci:${p.parcelle}`, type: "sci", nom: p.nom, reussie: p.construite, prime: p.prime, monnaie: "pieces",
   }));
-  return [...reussies(etat), ...sci].sort((a, b) => String(b.reussie).localeCompare(String(a.reussie)));
+  // À date égale, la dernière inscrite d'abord (le plus haut palier franchi).
+  return [...reussies(etat), ...sci]
+    .map((q, i) => ({ q, i }))
+    .sort((a, b) => String(b.q.reussie).localeCompare(String(a.q.reussie)) || b.i - a.i)
+    .map(({ q }) => q);
 }
 
 // Crée une quête libre. L'objectif doit être au-dessus de la valeur actuelle.

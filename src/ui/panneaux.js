@@ -1,7 +1,7 @@
 // Contenu HTML des panneaux qui s'ouvrent au tap sur un bâtiment.
 // Fonctions pures : elles reçoivent ce qu'il faut afficher et renvoient du HTML.
 
-import { BATIMENTS, DOMAINES, MATERIAUX, MONNAIES, QUETES_LIBRES_MAX, VOITURES } from "../core/reglages.js";
+import { BATIMENTS, COLLECTIONS, DECOS, DOMAINES, MATERIAUX, MONNAIES, QUETES_LIBRES_MAX, VOITURES } from "../core/reglages.js";
 import { euros, jour, mesure, nombre, texte } from "./format.js";
 
 const ENVELOPPES = [
@@ -23,6 +23,7 @@ const APPLIS = [
 const ICONES_SCI = { libre: "🏗️", chantier: "🏗️", construite: "🏡", acquise: "🔑" };
 
 export function titreDe(id, projet = null) {
+  if (id === "deco") return "🌸 Déco de l'île";
   if (id.startsWith("sci")) {
     if (!projet) return "🏗️ Parcelle SCI";
     const statut = projet.acquise ? "acquise" : projet.construite ? "construite" : "chantier";
@@ -287,6 +288,7 @@ function sectionMairie(ctx) {
       ${histo}
     </section>
     ${sectionReglages(ctx)}
+    <section><button class="bouton" data-action="revoir-maire">🎩 Revoir la visite du maire</button></section>
     ${liens}`;
 }
 
@@ -409,4 +411,34 @@ export function panneauParcelle(ctx) {
     <section>${infosBien(p, s)}</section>
     ${edition}
     ${simu}`;
+}
+
+// ------------------------------------------------------------------- déco --
+
+// ctx : { offres: [offreDeco…], soldes }
+export function panneauDeco(ctx) {
+  const blocs = Object.entries(COLLECTIONS).map(([cle, col]) => {
+    const m = MONNAIES[col.monnaie];
+    const items = ctx.offres.filter((o) => o.deco.collection === cle).map((o) => {
+      const d = o.deco;
+      const action = o.posee
+        ? `<span class="pose">✓ Posée</span>`
+        : `<button class="bouton ${o.possible ? "principal" : ""}" data-action="acheter-deco" data-id="${d.id}" ${o.possible ? "" : "disabled"}>${nombre(d.prix)} ${m.icone}</button>`;
+      return `
+        <li class="deco ${o.posee ? "posee" : ""}">
+          <span class="deco-icone" aria-hidden="true">${d.icone}</span>
+          <span class="deco-nom">${d.nom}${d.detail ? `<small>${d.detail}</small>` : ""}</span>
+          ${action}
+        </li>`;
+    }).join("");
+    return `
+      <section>
+        <h3>${col.nom} <small>· en ${m.icone} ${m.nom}</small></h3>
+        <ul class="decos">${items}</ul>
+      </section>`;
+  }).join("");
+  const posees = ctx.offres.filter((o) => o.posee).length;
+  return `
+    <p class="discret">Chaque objet s'achète une fois et prend sa place sur l'île. ${posees} sur ${DECOS.length} posés.</p>
+    ${blocs}`;
 }

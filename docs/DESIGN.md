@@ -206,6 +206,8 @@ src/core/               cœur de règles PUR : ni Three.js, ni DOM, ni réseau
   possessions.js        voiture du garage, patrimoine
   quetes.js             paliers, quêtes libres, réussites et primes
   sci.js                chantiers SCI : déclaration, statut, acquisition
+  phrases.js            ce que disent les habitants et le maire
+  recap.js              « depuis ta dernière visite »
   village.js            état du village : création, lecture, validation
 src/sources/            renvoient un INSTANTANÉ normalisé de mes données
   demo.js               données fictives + curseur du temps
@@ -214,8 +216,8 @@ src/sources/            renvoient un INSTANTANÉ normalisé de mes données
 src/etat/               où l'état du village est gardé
   local.js              localStorage (démo)
   supabase.js           user_data, app = 'village'
-src/rendu/              Three.js : scène, île, caméra, bâtiments, décor
-src/ui/                 HUD, panneaux, barre de démo
+src/rendu/              Three.js : scène, île, caméra, bâtiments, déco, habitants, ciel
+src/ui/                 HUD, panneaux, carte, son
 tests/                  node --test, sur src/core et les calculs copiés
 ```
 
@@ -281,6 +283,21 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
    grande mairie du niveau 3 les cachait.
 4. **M4 — La vie** : jour et nuit, habitants qui parlent, le maire, le récap, la déco,
    le son.
+   *Fait.* Notes :
+   - Jour et nuit à l'heure du téléphone ; `?heure=21` force une heure (pour voir la nuit).
+   - 4 habitants + le maire devant la mairie ; la nuit, deux habitants rentrent chez eux.
+     Toucher un habitant le fait parler ; de temps en temps, l'un d'eux parle tout seul.
+   - Le maire fait la visite en 4 étapes puis demande la dotation ; « Revoir la visite du
+     maire » depuis la mairie.
+   - Récap à chaque ouverture (fenêtre), et en petit message quand on revient sur l'onglet.
+     L'état garde un résumé de la visite précédente (`derniereVisite`).
+   - Déco (bouton 🌸) : Port et nature en 🪙 (fleurs 50, bancs 100, lampadaires 150, voilier
+     300, fontaine 400, phare 500) ; Fête en 🎟️ (fanions 20, lampions 50, feu de camp 80,
+     kiosque 150). Chacune s'achète une fois, à un endroit fixe ; elle est inscrite au journal.
+   - Son : vagues, clic, jingle (niveau, quête, déco). Coupé par défaut, bouton 🔇 / 🔊,
+     choix retenu dans le navigateur.
+   - Les enregistrements de l'état partent l'un après l'autre (aucun ancien état ne peut
+     écraser un plus récent).
 
 ## 9. Hors v1
 

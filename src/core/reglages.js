@@ -138,3 +138,23 @@ export const QUETES_LIBRES_MAX = 6;
 
 // --------------------------------------------------------------------- SCI --
 export const PARCELLES = ["sci1", "sci2", "sci3"];
+
+// -------------------------------------------------------------------- déco --
+// Achetée une fois, posée à un endroit fixe de l'île (rien à placer).
+export const COLLECTIONS = {
+  port: { nom: "Port et nature", monnaie: "pieces" },
+  fete: { nom: "Fête", monnaie: "tickets" },
+};
+
+export const DECOS = [
+  { id: "fleurs", nom: "Massifs de fleurs", icone: "🌷", collection: "port", prix: 50 },
+  { id: "bancs", nom: "Bancs sur la place", icone: "🪑", collection: "port", prix: 100 },
+  { id: "lampadaires", nom: "Lampadaires", icone: "💡", collection: "port", prix: 150, detail: "s'allument le soir" },
+  { id: "voilier", nom: "Voilier au ponton", icone: "⛵", collection: "port", prix: 300 },
+  { id: "fontaine", nom: "Fontaine", icone: "⛲", collection: "port", prix: 400 },
+  { id: "phare", nom: "Phare", icone: "🗼", collection: "port", prix: 500, detail: "tourne la nuit" },
+  { id: "fanions", nom: "Fanions", icone: "🎏", collection: "fete", prix: 20 },
+  { id: "lampions", nom: "Lampions", icone: "🏮", collection: "fete", prix: 50, detail: "brillent le soir" },
+  { id: "feu", nom: "Feu de camp sur la plage", icone: "🔥", collection: "fete", prix: 80 },
+  { id: "kiosque", nom: "Kiosque à musique", icone: "🎺", collection: "fete", prix: 150 },
+];
