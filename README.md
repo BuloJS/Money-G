@@ -35,6 +35,8 @@ Deux modes :
 - **⟲ ⟳** pour tourner l'île d'un quart de tour, **🌸** pour la déco, **🔇** pour le son.
 - **Toucher un habitant** pour qu'il te donne des nouvelles de tes données.
 - L'île suit l'heure réelle ; ajoute `&heure=21` à l'adresse pour voir la nuit.
+- Elle suit aussi les saisons (neige et sapin de Noël en décembre) ; `&saison=printemps`,
+  `ete`, `automne`, `hiver` ou `noel` pour les voir.
 - En démo, le curseur **« Le temps passe »** fait défiler cinq ans de vie fictive.
 
 ## Avancement
@@ -45,6 +47,7 @@ Deux modes :
 | M2 | Vraies données (Supabase, garde Home), Bourse, Cinéma, Bar, Mairie | ✅ |
 | M3 | Quêtes, chantiers SCI, réglages des seuils | ✅ |
 | M4 | Jour et nuit, habitants, maire, récap, déco, son | ✅ |
+| + | Bilan du patrimoine, objectifs datés, saisons, affiches du Cinéma, ardoise du Bar | ✅ |
 
 ## Code
 

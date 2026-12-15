@@ -25,11 +25,33 @@ export function modeleVoiture(valeur) {
   return VOITURES.find((m) => valeur < m.jusqua) ?? VOITURES[VOITURES.length - 1];
 }
 
-// Patrimoine affiché dans la Maison : épargne Finance + possessions.
+// Bilan du patrimoine, sans compter deux fois le même argent.
+//
+// Finance suit l'argent VERSÉ sur le PEA et le CTO ; Bourse suit ce que ces
+// placements VALENT aujourd'hui. Additionner les deux compterait le même argent
+// deux fois : on garde la valeur de marché de Bourse (une ligne sans cours y
+// compte pour son prix d'achat) et, si Bourse est vide, les versements de
+// Finance. Les biens SCI acquis comptent pour leur prix, sans déduire le crédit
+// (le village ne le connaît pas).
 export function patrimoine(instantane, etat) {
-  const epargne = instantane.finance.total;
+  const env = instantane.finance?.parEnveloppe ?? {};
+  const positions = instantane.bourse?.positions ?? [];
+  const sansCours = positions.filter((p) => p.manquant).reduce((t, p) => t + (Number(p.investi) || 0), 0);
+  const parBourse = positions.length > 0;
+  const placements = parBourse
+    ? { valeur: (Number(instantane.bourse.valeur) || 0) + sansCours, source: "bourse", plusValue: Number(instantane.bourse.plusValue) || 0, sansCours }
+    : { valeur: (Number(env.pea) || 0) + (Number(env.cto) || 0), source: "finance", plusValue: 0, sansCours: 0 };
   const voiture = voitureDe(etat)?.valeur ?? 0;
-  return { epargne, voiture, total: epargne + voiture };
+  const biens = (etat?.sci ?? []).filter((p) => p.acquise);
+  const lignes = [
+    { id: "livret", nom: "Livret", valeur: Number(env.livret) || 0 },
+    { id: "pel", nom: "PEL", valeur: Number(env.pel) || 0 },
+    { id: "placements", nom: "PEA + CTO", valeur: placements.valeur },
+    { id: "voiture", nom: "Voiture", valeur: voiture },
+    { id: "sci", nom: biens.length > 1 ? "Biens SCI" : "Bien SCI", valeur: biens.reduce((t, p) => t + (Number(p.prix) || 0), 0) },
+  ].map((l) => ({ ...l, valeur: Math.round(l.valeur) }));
+  const total = lignes.reduce((t, l) => t + l.valeur, 0);
+  return { lignes, total, placements, biens: biens.length, voiture };
 }
 
 // Lecture tolérante depuis le stockage : une entrée abîmée est ignorée.

@@ -106,3 +106,41 @@ test("réglage des seuils : validé, enregistré, rétabli", () => {
   assert.deepEqual(reglerSeuils(e, "maison", [5000, 10000, 20000]).seuils, {}, "revenir aux valeurs d'origine efface la surcharge");
   assert.deepEqual(retablirSeuils(e).seuils, {});
 });
+
+test("objectif daté : rythme mensuel, avance ou retard", async () => {
+  const { rythme, aTemps } = await import("../src/core/quetes.js");
+  const { etat } = nouvelleQuete(depart(), instant(), {
+    domaine: "epargne", cible: "livret", objectif: 8000, echeance: "2026-12", date: "2026-01-01", id: "libre:d",
+  });
+  assert.equal(etat.quetes[0].echeance, "2026-12");
+
+  // Mi-parcours (1er juillet) : il faudrait être à ~4 975 € (181 jours sur 365). 6 000 € → en avance.
+  const enJuillet = { ...instant(), date: "2026-07-01", finance: { ...instant().finance, parEnveloppe: { livret: 6000 } } };
+  const q = quetesEnCours(enJuillet, etat, "2026-07-01").find((x) => x.id === "libre:d");
+  assert.equal(q.rythme.moisRestants, 5);
+  assert.equal(q.rythme.parMois, 2000 / 6, "juillet à décembre compris");
+  assert.ok(Math.abs(q.rythme.attendu - 4975) < 5, `attendu ≈ 4 975 € (${q.rythme.attendu})`);
+  assert.ok(q.rythme.ecart > 0);
+  assert.equal(q.rythme.depassee, false);
+
+  // Échéance dépassée.
+  const tard = rythme({ ...q, valeur: 7000 }, "2027-01-01");
+  assert.equal(tard.depassee, true);
+  assert.equal(tard.parMois, 1000);
+
+  // Sans échéance : pas de rythme. Réussite à temps ou non.
+  assert.equal(rythme({ ...q, echeance: undefined }, "2026-07-01"), null);
+  assert.equal(aTemps({ echeance: "2026-12", reussie: "2026-12-31" }), true);
+  assert.equal(aTemps({ echeance: "2026-12", reussie: "2027-01-01" }), false);
+});
+
+test("objectif daté : une échéance passée ou mal écrite est refusée", () => {
+  const base = { domaine: "epargne", cible: "livret", objectif: 8000, date: "2026-03-10" };
+  assert.throws(() => nouvelleQuete(depart(), instant(), { ...base, echeance: "2026-02" }), /échéance/);
+  assert.throws(() => nouvelleQuete(depart(), instant(), { ...base, echeance: "2026-13" }), /échéance/);
+  assert.equal(nouvelleQuete(depart(), instant(), { ...base, echeance: "2026-03" }).quete.echeance, "2026-03");
+  assert.equal(nouvelleQuete(depart(), instant(), { ...base, echeance: "" }).quete.echeance, undefined);
+  // Elle survit au stockage.
+  const { etat } = nouvelleQuete(depart(), instant(), { ...base, echeance: "2027-06" });
+  assert.equal(validerEtat(JSON.parse(JSON.stringify(etat))).quetes[0].echeance, "2027-06");
+});

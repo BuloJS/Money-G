@@ -96,7 +96,10 @@ const VILLES = [
   ["Lyon", 45.76, 4.84], ["Paris", 48.86, 2.35], ["Marseille", 43.3, 5.37],
   ["Bordeaux", 44.84, -0.58], ["Nantes", 47.22, -1.55], ["Annecy", 45.9, 6.13],
 ];
-const NOMS = ["Le Comptoir", "La Cale", "Chez Marius", "Le Phare", "L'Escale", "La Vigie", "Le Hublot", "Les Voiles"];
+const NOMS = [
+  "Le Comptoir", "La Cale", "Chez Marius", "Le Phare", "L'Escale", "La Vigie", "Le Hublot", "Les Voiles",
+  "La Boussole", "Le Mascaret", "Chez Josette", "L'Ancre d'Or", "Le Cabestan",
+];
 
 function lieuxDuMois(m) {
   const total = 138 + Math.floor(m * 1.4);
@@ -105,8 +108,9 @@ function lieuxDuMois(m) {
   const boite = 12 + Math.floor(m / 10);
   const bar = Math.round((total - ski - stade - boite) * 0.4);
   const restaurant = total - ski - stade - boite - bar;
+  // Un nouveau lieu tous les deux mois : l'ardoise du bar change.
   const liste = [];
-  for (let i = 0; i < 24; i++) {
+  for (let i = 0; i < 16 + Math.floor(m / 2); i++) {
     const [ville, lat, lon] = VILLES[i % VILLES.length];
     liste.push({
       nom: NOMS[i % NOMS.length],

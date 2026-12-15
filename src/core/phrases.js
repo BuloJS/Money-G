@@ -14,7 +14,7 @@ const unite = (q, v) => (DOMAINES[q.domaine].unite === "€" ? eur(v) : `${nb(v)
 // Choix stable d'un élément d'une liste à partir d'une graine.
 const piocher = (liste, graine) => liste[Math.abs(Math.floor(graine)) % liste.length];
 
-// ctx : { instantane, etat, niveaux, soldes, quetes (en cours), heure, graine }
+// ctx : { instantane, etat, niveaux, soldes, quetes (en cours), heure, graine, saison }
 export function phrasesHabitants(ctx) {
   const { instantane: s, etat, niveaux, soldes, quetes = [], heure = 12, graine = 0 } = ctx;
   const p = [];
@@ -75,6 +75,16 @@ export function phrasesHabitants(ctx) {
   const voiture = voitureDe(etat);
   if (voiture) p.push(`Belle ${modeleVoiture(voiture.valeur).nom.toLowerCase()} devant ta maison !`);
 
+  // La saison
+  const PHRASES_SAISON = {
+    hiver: "Brr… couvre-toi, il neige sur l'île !",
+    printemps: "Les arbres sont en fleurs, c'est le printemps !",
+    ete: "Quel soleil ! Un petit tour au ponton ?",
+    automne: "Les feuilles tombent… c'est la saison des séries au chaud.",
+  };
+  if (ctx.saison?.noel) p.push("Joyeux Noël ! Tu as vu le sapin à côté de la mairie ?");
+  else if (PHRASES_SAISON[ctx.saison?.saison]) p.push(PHRASES_SAISON[ctx.saison.saison]);
+
   // L'heure
   if (heure >= 21 || heure < 6) p.push("Il se fait tard… les lumières de l'île sont jolies, non ?");
   else if (heure < 10) p.push("Bonjour ! Belle journée pour épargner un peu.");
@@ -85,10 +95,25 @@ export function phrasesHabitants(ctx) {
 
 // Le maire, lui, parle de la suite : la quête la plus proche ou un conseil.
 export function phraseDuMaire(ctx) {
+  // D'abord l'objectif daté le plus pressant.
+  const datee = (ctx.quetes ?? []).filter((q) => q.rythme && q.manque > 0)
+    .sort((a, b) => a.rythme.echeance.localeCompare(b.rythme.echeance))[0];
+  if (datee) {
+    const r = datee.rythme;
+    const nom = `« ${datee.nom} »`;
+    if (r.depassee) return `Monsieur le maire : « L'échéance de ${nom} est passée… il manque ${unite(datee, datee.manque)}. On s'y remet ? »`;
+    if (r.ecart >= 0) return `Monsieur le maire : « ${nom} a ${unite(datee, Math.round(r.ecart))} d'avance sur le calendrier. Bravo ! »`;
+    return `Monsieur le maire : « Pour ${nom} d'ici ${moisLong(r.echeance)}, il faudrait ${unite(datee, Math.ceil(r.parMois))} par mois. »`;
+  }
   const proche = [...(ctx.quetes ?? [])].sort((a, b) => b.ratio - a.ratio)[0];
   if (proche) {
     const nom = proche.type === "auto" ? `du palier ${unite(proche, proche.objectif)}` : `de la quête « ${proche.nom} »`;
     return `Monsieur le maire : « Vous êtes à ${Math.floor(proche.ratio * 100)} % ${nom}. Courage ! »`;
   }
   return "Monsieur le maire : « Passez à la mairie, on vous trouvera une quête à votre mesure ! »";
+}
+
+const MOIS_LONG = new Intl.DateTimeFormat("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" });
+function moisLong(aaaaMm) {
+  return MOIS_LONG.format(new Date(`${aaaaMm}-01T00:00:00Z`));
 }

@@ -18,6 +18,7 @@ import { completerEtat, detecterReussites, historique, nouvelleQuete, quetesEnCo
 import { declarerProjet, marquerAcquise, projetDe, statutDe, suiviProjet, supprimerProjet } from "./core/sci.js";
 import { creerMonde } from "./rendu/monde.js";
 import { heureActuelle } from "./rendu/ciel.js";
+import { saisonDe } from "./core/saisons.js";
 import { titreDe, panneauBatiment, panneauDeco, panneauParcelle } from "./ui/panneaux.js";
 import { activerSon, clic, jingle, preparerSon, sonActif } from "./ui/son.js";
 import { afficherCarte, fermerCarte } from "./ui/carte.js";
@@ -25,6 +26,7 @@ import { euros, mesure, nombre, mois as libelleMois } from "./ui/format.js";
 import { avecPieces, poserTexte } from "./ui/icones.js";
 
 const DEMO = new URLSearchParams(location.search).has("demo");
+const SAISON_FORCEE = new URLSearchParams(location.search).get("saison");
 const CLE_DEMO = "money-g:demo:v1";
 const $ = (s) => document.querySelector(s);
 document.body.dataset.mode = DEMO ? "demo" : "reel";
@@ -71,7 +73,11 @@ function etatDesBatiments(niveaux) {
   const voiture = voitureDe(etat);
   const top = instantane.series.liste
     .filter((s) => s.note !== null)
-    .sort((a, b) => b.note - a.note || Number(b.favori) - Number(a.favori))[0];
+    .sort((a, b) => b.note - a.note || Number(b.favori) - Number(a.favori) || a.titre.localeCompare(b.titre, "fr"))
+    .slice(0, 3)
+    .map((s) => ({ titre: s.titre, note: s.note }));
+  // Menu ajoute les lieux à la fin de sa liste : le dernier est le plus récent.
+  const dernier = instantane.lieux.liste.at(-1);
   return {
     maison: { ...base("maison"), details: { voiture: voiture ? modeleVoiture(voiture.valeur).id : null } },
     mairie: base("mairie"),
@@ -84,10 +90,13 @@ function etatDesBatiments(niveaux) {
           .map((p) => ({ ticker: p.ticker, jour: Math.round(p.jour * 10) / 10 })),
       },
     },
-    cinema: { ...base("cinema"), details: { titre: top?.titre ?? null } },
+    cinema: { ...base("cinema"), details: { top } },
     bar: {
       ...base("bar"),
-      details: { trophees: { ski: instantane.lieux.parCategorie.ski || 0, stade: instantane.lieux.parCategorie.stade || 0 } },
+      details: {
+        trophees: { ski: instantane.lieux.parCategorie.ski || 0, stade: instantane.lieux.parCategorie.stade || 0 },
+        dernier: dernier ? { nom: dernier.nom, ville: dernier.ville, cat: dernier.cat } : null,
+      },
     },
     ...Object.fromEntries(PARCELLES.map((id) => [id, etatParcelle(id)])),
   };
@@ -154,6 +163,7 @@ function rafraichir() {
   $("#solde-tickets").textContent = nombre(soldes.tickets);
   monde.mettreAJour(etatDesBatiments(niveaux));
   monde.afficherDecos(decosPosees(etat?.journal ?? []));
+  monde.saison(saisonDe(dateAchat(), SAISON_FORCEE));
 
   if (precedents) {
     // Une seule notification, même si plusieurs niveaux montent d'un coup.
@@ -210,12 +220,13 @@ function remplirPanneau(id, niveaux, soldes) {
       voiture: voitureDe(etat),
       patrimoine: patrimoine(instantane, etat),
       quetes: {
-        enCours: quetesEnCours(instantane, etat),
+        enCours: quetesEnCours(instantane, etat, dateAchat()),
         historique: historique(etat),
         libresOuvertes: (etat?.quetes ?? []).filter((q) => q.type === "libre" && !q.reussie).length,
       },
       seuils: Object.fromEntries(Object.keys(BATIMENTS).map((b) => [b, seuilsDe(b, etat)])),
       seuilsModifies: Object.keys(etat?.seuils ?? {}).length > 0,
+      date: dateAchat(),
     });
   } else {
     const projet = projetDe(etat, id);
@@ -309,7 +320,7 @@ $("#panneau-corps").addEventListener("submit", async (e) => {
   if (form.id === "form-quete") {
     const c = champs(form);
     const [domaine, cible] = String(c.cible).split(":");
-    const r = essayer(() => nouvelleQuete(etat, instantane, { nom: c.nom, domaine, cible, objectif: c.objectif, date: dateAchat() }));
+    const r = essayer(() => nouvelleQuete(etat, instantane, { nom: c.nom, domaine, cible, objectif: c.objectif, echeance: c.echeance, date: dateAchat() }));
     if (!r) return;
     const gain = r.quete.prime ? ` · prime ${nombre(r.quete.prime)} ${MONNAIES[r.quete.monnaie].icone}` : "";
     if (await enregistrer(r.etat, `📜 Nouvelle quête : ${r.quete.nom}${gain}`, bouton)) document.getElementById("det-quete")?.removeAttribute("open");
@@ -470,9 +481,10 @@ function faireParler(id) {
   const { niveaux, soldes } = calculer();
   const ctx = {
     instantane, etat, niveaux, soldes,
-    quetes: etat ? quetesEnCours(instantane, etat) : [],
+    quetes: etat ? quetesEnCours(instantane, etat, dateAchat()) : [],
     heure: heureActuelle(),
     graine: tour,
+    saison: saisonDe(dateAchat(), SAISON_FORCEE),
   };
   const liste = phrasesHabitants(ctx);
   // Parcourt les phrases dans un ordre qui change, sans répéter la précédente.

@@ -48,7 +48,7 @@ Une île vue en entier sur un écran de téléphone, avec des **emplacements fix
   **Garage** (dès le niveau 1, accolé à droite ; toit-terrasse au niveau 3) : je
   déclare à la main si j'ai une voiture et sa valeur estimée. Elle est gardée dans
   l'état du village (`possessions.voiture`), s'ajoute au **patrimoine** affiché
-  (épargne + voiture), mais ne compte ni dans le niveau de la Maison ni dans les 🪙.
+  (bilan à la mairie), mais ne compte ni dans le niveau de la Maison ni dans les 🪙.
   Le modèle garé devant suit la valeur : citadine (< 10 k€), berline (< 30 k€),
   sportive.
 - **Bourse** : positions, cours, plus-value. Ne rapporte **aucune monnaie** : elle sert
@@ -203,8 +203,9 @@ src/core/               cœur de règles PUR : ni Three.js, ni DOM, ni réseau
   niveaux.js            niveau d'un bâtiment, progression vers le suivant
   economie.js           gains, soldes 🪙 / 🎟️, instantané de départ
   achats.js             matériaux disponibles, achat, journal
-  possessions.js        voiture du garage, patrimoine
-  quetes.js             paliers, quêtes libres, réussites et primes
+  possessions.js        voiture du garage, bilan du patrimoine
+  quetes.js             paliers, quêtes libres (échéance, rythme), réussites et primes
+  saisons.js            saison et Noël selon la date
   sci.js                chantiers SCI : déclaration, statut, acquisition
   phrases.js            ce que disent les habitants et le maire
   recap.js              « depuis ta dernière visite »
@@ -216,8 +217,8 @@ src/sources/            renvoient un INSTANTANÉ normalisé de mes données
 src/etat/               où l'état du village est gardé
   local.js              localStorage (démo)
   supabase.js           user_data, app = 'village'
-src/rendu/              Three.js : scène, île, caméra, bâtiments, déco, habitants, ciel
-src/ui/                 HUD, panneaux, carte, son
+src/rendu/              Three.js : scène, île, caméra, bâtiments, déco, habitants, ciel, saisons
+src/ui/                 HUD, panneaux, carte, son, pièce dessinée (icones.js)
 tests/                  node --test, sur src/core et les calculs copiés
 ```
 
@@ -298,6 +299,23 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      choix retenu dans le navigateur.
    - Les enregistrements de l'état partent l'un après l'autre (aucun ancien état ne peut
      écraser un plus récent).
+
+5. **Après M4** :
+   - **Bilan du patrimoine** (mairie) : Livret + PEL (Finance), PEA + CTO à leur valeur de
+     marché (Bourse ; une ligne sans cours compte pour son prix d'achat ; les versements de
+     Finance seulement si Bourse est vide), voiture, biens SCI **acquis** à leur prix (crédit
+     non déduit). Le même argent n'est jamais compté deux fois.
+   - **Objectifs datés** : une quête libre peut avoir une échéance (`echeance: "AAAA-MM"`,
+     fin de ce mois). La mairie montre le rythme à tenir par mois (mois en cours compris),
+     l'avance ou le retard sur une progression régulière depuis la création, et un repère
+     sur la jauge. Le maire en parle en priorité. Réussie avant la fin du mois : « dans les
+     temps ».
+   - **Saisons** selon la date (celle du curseur en démo) : printemps fleuri, été, automne
+     roux avec feuilles au sol, hiver enneigé avec flocons ; **sapin de Noël** illuminé à
+     côté de la mairie en décembre. `?saison=hiver|printemps|ete|automne|noel` force l'apparence.
+   - **Cinéma** : la série la mieux notée passe sur l'écran en plein air ; le podium défile
+     sur la marquise et fait les affiches. **Bar** : une ardoise devant annonce le dernier
+     lieu ajouté dans Menu (le dernier de sa liste).
 
 ## 9. Hors v1
 

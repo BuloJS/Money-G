@@ -45,7 +45,8 @@ export function construireIle() {
   const ile = new THREE.Group();
   const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 1, flatShading: true, ...extra });
 
-  const herbe = galette(RAYON, RAYON + 0.6, 2, mat(0x86c35e));
+  const matHerbe = mat(0x86c35e);
+  const herbe = galette(RAYON, RAYON + 0.6, 2, matHerbe);
   herbe.position.y = -1;
   const sable = galette(RAYON + 2, RAYON + 3.5, 3, mat(0xe8d39c));
   sable.position.y = -1.65;
@@ -73,7 +74,10 @@ export function construireIle() {
   versPonton.receiveShadow = true;
   ile.add(versPonton);
 
-  ile.add(construirePonton(), construireArbres(), construireRochers());
+  const arbres = construireArbres();
+  ile.add(construirePonton(), arbres, construireRochers());
+  // Ce que les saisons repeignent (voir saisons.js).
+  ile.userData.saison = { herbe: matHerbe, ...arbres.userData };
   return ile;
 }
 
@@ -142,16 +146,22 @@ function construireArbres() {
   );
   const feuillus = arbres.filter((a) => a.sorte !== 0);
   const sapins = arbres.filter((a) => a.sorte === 0);
+  // Feuillage blanc teinté arbre par arbre (couleur d'instance) : les saisons
+  // n'ont qu'à changer ces couleurs.
   const boules = new THREE.InstancedMesh(
     new THREE.IcosahedronGeometry(0.85, 0),
-    new THREE.MeshStandardMaterial({ color: 0x4f9a3d, roughness: 1, flatShading: true }),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }),
     feuillus.length,
   );
   const cones = new THREE.InstancedMesh(
     new THREE.ConeGeometry(0.75, 1.9, 7),
-    new THREE.MeshStandardMaterial({ color: 0x3c7f44, roughness: 1, flatShading: true }),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }),
     sapins.length,
   );
+  const vert = new THREE.Color(0x4f9a3d);
+  feuillus.forEach((_, i) => boules.setColorAt(i, vert));
+  const sapin = new THREE.Color(0x3c7f44);
+  sapins.forEach((_, i) => cones.setColorAt(i, sapin));
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const s = new THREE.Vector3();
@@ -175,6 +185,7 @@ function construireArbres() {
     im.receiveShadow = true;
     g.add(im);
   }
+  g.userData = { boules, cones, feuillus, sapins };
   return g;
 }
 

@@ -9,6 +9,7 @@ import { DEFILANTS } from "./textures.js";
 import { creerCiel, heureActuelle } from "./ciel.js";
 import { creerHabitants } from "./habitants.js";
 import { creerDecos } from "./deco.js";
+import { creerSaisons } from "./saisons.js";
 import { poserTexte } from "../ui/icones.js";
 
 export function creerMonde(canvas, { surChoix, bulle }) {
@@ -35,7 +36,10 @@ export function creerMonde(canvas, { surChoix, bulle }) {
   scene.add(soleil);
 
   const mer = construireMer();
-  scene.add(mer, construireIle());
+  const ile = construireIle();
+  scene.add(mer, ile);
+  const saisons = creerSaisons(ile, { petitEcran });
+  scene.add(saisons.groupe);
 
   // Jour et nuit à l'heure réelle, recalculés chaque minute.
   const ciel = creerCiel({ hemi, soleil, mer });
@@ -199,6 +203,7 @@ export function creerMonde(canvas, { surChoix, bulle }) {
     mer.userData.onduler(t);
     habitants.animer(dt, t, ciel.etat.nuit);
     decos.animer(t, ciel.etat.nuit);
+    saisons.animer(dt, t, ciel.etat.nuit);
     placerBulle();
     for (const tex of DEFILANTS) tex.offset.x = (t * tex.userData.vitesse) % 1;
     anneau.material.opacity = 0.55 + 0.3 * Math.sin(t * 4);
@@ -216,6 +221,7 @@ export function creerMonde(canvas, { surChoix, bulle }) {
     parler, taire, afficherDecos,
     habitantAuHasard: habitants.auHasard,
     regler: ciel.regler,
+    saison: saisons.regler,
     nuit: () => ciel.etat.nuit,
   };
 }

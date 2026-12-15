@@ -77,8 +77,62 @@ function paliersOuverts(etat, cle) {
   return PALIERS[cle].filter((o) => o > depart && !faits.has(`auto:${cle}:${o}`));
 }
 
+// --------------------------------------------------------- objectifs datés --
+// Une quête libre peut avoir une échéance (« AAAA-MM » : fin de ce mois-là).
+// On en déduit le rythme à tenir et si l'on est en avance ou en retard sur une
+// progression régulière depuis la création de la quête.
+
+const MOIS_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
+const indexMois = (aaaaMm) => {
+  const [a, m] = aaaaMm.split("-").map(Number);
+  return a * 12 + (m - 1);
+};
+const jourUtc = (iso) => Date.parse(`${String(iso).slice(0, 10)}T00:00:00Z`);
+
+export function echeanceValide(echeance, dateIso) {
+  if (!MOIS_RE.test(echeance ?? "")) return false;
+  const ecart = indexMois(echeance) - indexMois(dateIso.slice(0, 7));
+  return ecart >= 0 && ecart <= 600;
+}
+
+/** Fin de l'échéance : le 1er du mois suivant, en millisecondes UTC. */
+function finEcheance(echeance) {
+  const i = indexMois(echeance) + 1;
+  return Date.UTC(Math.floor(i / 12), i % 12, 1);
+}
+
+export function aTemps(q) {
+  return !!(q.echeance && q.reussie) && jourUtc(q.reussie) < finEcheance(q.echeance);
+}
+
+// q : quête libre avec valeur actuelle (voir quetesEnCours). null sans échéance.
+export function rythme(q, dateIso) {
+  if (!q?.echeance || !MOIS_RE.test(q.echeance) || !dateIso) return null;
+  const restants = indexMois(q.echeance) - indexMois(dateIso.slice(0, 7));
+  const maintenant = jourUtc(dateIso);
+  const fin = finEcheance(q.echeance);
+  const debut = Number.isFinite(jourUtc(q.creee)) ? jourUtc(q.creee) : maintenant;
+  const depassee = maintenant >= fin;
+  const part = fin > debut ? Math.min(1, Math.max(0, (maintenant - debut) / (fin - debut))) : 1;
+  const depart = Number.isFinite(q.depart) ? q.depart : 0;
+  const attendu = depart + (q.objectif - depart) * part;
+  const manque = Math.max(0, q.objectif - q.valeur);
+  // Mois où l'on peut encore épargner, celui-ci compris.
+  const mois = Math.max(1, restants + 1);
+  return {
+    echeance: q.echeance,
+    moisRestants: Math.max(0, restants),
+    depassee,
+    parMois: depassee ? manque : manque / mois,
+    attendu,
+    ratioAttendu: q.objectif > 0 ? Math.min(1, Math.max(0, attendu / q.objectif)) : 1,
+    ecart: q.valeur - attendu,
+  };
+}
+
 // Ce qui est en cours : le prochain palier de chaque cible, puis les quêtes libres.
-export function quetesEnCours(instantane, etat) {
+// Avec `date`, les quêtes à échéance reçoivent leur rythme.
+export function quetesEnCours(instantane, etat, date = null) {
   const liste = [];
   for (const cle of Object.keys(PALIERS)) {
     const objectif = paliersOuverts(etat, cle)[0];
@@ -93,7 +147,8 @@ export function quetesEnCours(instantane, etat) {
   }
   for (const q of etat?.quetes ?? []) {
     if (q.type !== "libre" || q.reussie) continue;
-    liste.push({ ...q, ...avancement(mesure(instantane, q.domaine, q.cible), q.objectif) });
+    const enCours = { ...q, ...avancement(mesure(instantane, q.domaine, q.cible), q.objectif) };
+    liste.push(date && q.echeance ? { ...enCours, rythme: rythme(enCours, date) } : enCours);
   }
   return liste;
 }
@@ -111,7 +166,7 @@ export function historique(etat) {
 }
 
 // Crée une quête libre. L'objectif doit être au-dessus de la valeur actuelle.
-export function nouvelleQuete(etat, instantane, { nom, domaine, cible, objectif, date, id }) {
+export function nouvelleQuete(etat, instantane, { nom, domaine, cible, objectif, echeance, date, id }) {
   if (!cibleValide(domaine, cible)) throw new Error("Choisis ce que la quête doit suivre.");
   const o = Math.round(Number(objectif));
   if (!Number.isFinite(o) || o <= 0) throw new Error("Indique un objectif (un nombre positif).");
@@ -119,6 +174,8 @@ export function nouvelleQuete(etat, instantane, { nom, domaine, cible, objectif,
   if (o <= depart) throw new Error("Cet objectif est déjà atteint : vise plus haut !");
   const ouvertes = (etat.quetes ?? []).filter((q) => q.type === "libre" && !q.reussie).length;
   if (ouvertes >= QUETES_LIBRES_MAX) throw new Error(`${QUETES_LIBRES_MAX} quêtes en cours au maximum.`);
+  const ech = String(echeance ?? "").trim();
+  if (ech && !echeanceValide(ech, date)) throw new Error("Choisis une échéance à partir de ce mois-ci.");
   const monnaie = DOMAINES[domaine].monnaie;
   const quete = {
     id: id ?? `libre:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
@@ -127,6 +184,7 @@ export function nouvelleQuete(etat, instantane, { nom, domaine, cible, objectif,
     domaine, cible, objectif: o, depart, monnaie,
     prime: primeLibre(monnaie, o - depart),
     creee: date,
+    ...(ech ? { echeance: ech } : {}),
     reussie: null,
   };
   return { etat: { ...etat, quetes: [...(etat.quetes ?? []), quete] }, quete };

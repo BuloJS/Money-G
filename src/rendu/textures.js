@@ -176,6 +176,92 @@ export function textureEtiquette(lignes) {
   });
 }
 
+// Coupe un texte en lignes qui tiennent dans `largeur`, en réduisant la police
+// jusqu'à ce que tout tienne dans `maxLignes` lignes.
+function couper(g, texte, largeur, taille, maxLignes, min = 14) {
+  for (let t = taille; ; t--) {
+    g.font = `bold ${t}px system-ui, sans-serif`;
+    const lignes = [];
+    let ligne = "";
+    for (const mot of String(texte).split(/\s+/)) {
+      const essai = ligne ? `${ligne} ${mot}` : mot;
+      if (g.measureText(essai).width <= largeur || !ligne) ligne = essai;
+      else {
+        lignes.push(ligne);
+        ligne = mot;
+      }
+    }
+    if (ligne) lignes.push(ligne);
+    const tient = lignes.length <= maxLignes && lignes.every((l) => g.measureText(l).width <= largeur);
+    if (tient || t <= min) return { lignes: lignes.slice(0, maxLignes), taille: t };
+  }
+}
+
+function texturePropre(c) {
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+// Affiche de cinéma : le titre de la série et sa note en étoiles.
+export function textureAffiche(titre, note, teinte, { largeur = 256, hauteur = 384 } = {}) {
+  const c = document.createElement("canvas");
+  c.width = largeur;
+  c.height = hauteur;
+  const g = c.getContext("2d");
+  const fond = g.createLinearGradient(0, 0, 0, c.height);
+  fond.addColorStop(0, teinte);
+  fond.addColorStop(1, "#10151c");
+  g.fillStyle = fond;
+  g.fillRect(0, 0, c.width, c.height);
+  g.strokeStyle = "rgba(255,245,214,0.8)";
+  g.lineWidth = 6;
+  g.strokeRect(10, 10, c.width - 20, c.height - 20);
+  g.fillStyle = "#fff5d6";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  const paysage = largeur > hauteur;
+  const { lignes, taille } = couper(g, titre.toUpperCase(), c.width - 44, paysage ? 64 : 54, paysage ? 2 : 4, 22);
+  const haut = c.height * (paysage ? 0.4 : 0.42) - ((lignes.length - 1) * taille * 1.1) / 2;
+  lignes.forEach((l, i) => g.fillText(l, c.width / 2, haut + i * taille * 1.1));
+  if (note) {
+    const pleines = Math.floor(note);
+    const etoiles = "★".repeat(pleines) + (note % 1 ? "½" : "");
+    g.font = "bold 40px system-ui, sans-serif";
+    g.fillStyle = "#ffd34d";
+    g.fillText(etoiles, c.width / 2, c.height * 0.82);
+  }
+  return texturePropre(c);
+}
+
+// Ardoise de bar : un titre à la craie, un nom, une ville.
+export function textureArdoise(titre, nom, sous) {
+  const c = document.createElement("canvas");
+  c.width = 384;
+  c.height = 288;
+  const g = c.getContext("2d");
+  g.fillStyle = "#26312c";
+  g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = "rgba(255,255,255,0.05)";
+  for (let i = 0; i < 40; i++) g.fillRect((i * 97) % c.width, (i * 53) % c.height, 30, 2);
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillStyle = "#f2c14e";
+  g.font = "bold 30px system-ui, sans-serif";
+  g.fillText(titre, c.width / 2, 44);
+  g.fillStyle = "#f4f1e8";
+  const { lignes, taille } = couper(g, nom, c.width - 40, 58, 2, 24);
+  const haut = (sous ? 138 : 158) - ((lignes.length - 1) * taille * 1.1) / 2;
+  lignes.forEach((l, i) => g.fillText(l, c.width / 2, haut + i * taille * 1.1));
+  if (sous) {
+    g.fillStyle = "#b8c4bd";
+    g.font = "32px system-ui, sans-serif";
+    g.fillText(sous, c.width / 2, c.height - 50);
+  }
+  return texturePropre(c);
+}
+
 // Texte sur fond uni (enseignes, bandeau des cours). `segments` est une liste
 // de { texte, couleur } posés bout à bout, centrés.
 export function textureTexte(segments, { largeur = 512, hauteur = 128, fond = "#1d2630", police = 0.55 } = {}) {

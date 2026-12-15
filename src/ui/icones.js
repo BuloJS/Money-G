@@ -10,7 +10,8 @@ export const echapper = (texte) => String(texte).replace(/[&<>"']/g, (c) => ECHA
 /** HTML déjà construit (pas d'emoji dans les attributs) → pièces dessinées. */
 export const avecPieces = (html) => html.replaceAll("🪙", PIECE);
 
-/** Pose un texte brut dans un élément, avec la pièce dessinée. */
+/** Pose un texte brut dans un élément, avec la pièce dessinée. Renvoie l'élément. */
 export function poserTexte(element, texte) {
   element.innerHTML = avecPieces(echapper(texte));
+  return element;
 }

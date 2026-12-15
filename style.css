@@ -409,3 +409,29 @@ body[data-mode="reel"] .panneau { bottom: max(10px, env(safe-area-inset-bottom))
   vertical-align: -0.16em;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14.5' fill='%23e0a526' stroke='%23a8730f' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='10' fill='%23f6c945' stroke='%23c88d1a' stroke-width='1.6'/%3E%3Cpath d='M16 9.5l1.9 4 4.3.5-3.2 2.9.9 4.3-3.9-2.2-3.9 2.2.9-4.3-3.2-2.9 4.3-.5z' fill='%23fff1b8' stroke='%23c88d1a' stroke-width='.8' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
 }
+
+/* ------------------------------------------------- bilan et échéances -- */
+.bilan .ligne { align-items: center; }
+.bilan .ligne > span:last-child { text-align: right; }
+.bilan .ligne small, .ligne.total small { display: block; color: var(--encre-2); font-size: 12px; font-weight: 500; }
+.bilan .ligne.total strong { font-size: 20px; }
+.barre-bilan { display: flex; height: 14px; border-radius: 999px; overflow: hidden; margin: 8px 0 10px; background: var(--papier-2); }
+.barre-bilan span { display: block; height: 100%; }
+.barre-bilan span + span { box-shadow: inset 2px 0 0 var(--papier); }
+.puce-bilan { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 7px; vertical-align: 0; }
+.part-livret { background: #4c9be8; }
+.part-pel { background: #6cc3a6; }
+.part-placements { background: #e0a526; }
+.part-voiture { background: #d9674f; }
+.part-sci { background: #8e6bbf; }
+
+.jauge { position: relative; }
+.jauge .repere { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; background: var(--encre); opacity: 0.55; border-radius: 2px; }
+.quete .echeance { font-size: 12px; gap: 8px; margin-top: 2px; align-items: baseline; }
+.quete .echeance > span:first-child { color: var(--encre-2); }
+.avance, .retard { white-space: nowrap; font-weight: 700; }
+.avance { color: var(--ok); }
+.retard { color: #c0392b; }
+.formulaire .champ small { font-weight: 500; color: var(--encre-2); }
+.dernier-lieu .ligne { align-items: center; }
+.dernier-lieu small { display: block; color: var(--encre-2); font-size: 12px; margin-left: 1.6em; }

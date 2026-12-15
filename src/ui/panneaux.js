@@ -2,7 +2,8 @@
 // Fonctions pures : elles reçoivent ce qu'il faut afficher et renvoient du HTML.
 
 import { BATIMENTS, COLLECTIONS, DECOS, DOMAINES, MATERIAUX, MONNAIES, QUETES_LIBRES_MAX, VOITURES } from "../core/reglages.js";
-import { euros, jour, mesure, nombre, texte } from "./format.js";
+import { euros, jour, mesure, mois, nombre, texte } from "./format.js";
+import { aTemps } from "../core/quetes.js";
 
 const ENVELOPPES = [
   ["livret", "Livret"],
@@ -112,7 +113,7 @@ function sectionGarage(ctx) {
     ? `<div class="ligne"><span>🚗 ${modele.nom}</span><span>${euros(v.valeur)}</span></div>`
     : `<p class="discret">Garage vide.</p>`;
   const total = p && v
-    ? `<div class="ligne total"><span>Patrimoine (épargne + voiture)</span><strong>${euros(p.total)}</strong></div>`
+    ? `<div class="ligne total"><span>Patrimoine total<small>détail à la Mairie</small></span><strong>${euros(p.total)}</strong></div>`
     : "";
   return `
     <section>
@@ -127,7 +128,7 @@ function sectionGarage(ctx) {
         </label>
         <button class="bouton" type="submit">Enregistrer</button>
       </form>
-      <p class="discret">La voiture compte dans ton patrimoine, pas dans le niveau de la maison (qui suit ton épargne) ni dans tes 🪙.</p>
+      <p class="discret">La voiture compte dans ton patrimoine (bilan à la Mairie), pas dans le niveau de la maison (qui suit ton épargne) ni dans tes 🪙.</p>
     </section>`;
 }
 
@@ -203,10 +204,17 @@ function sectionBar(ctx) {
   const l = ctx.instantane.lieux;
   const c = l.parCategorie;
   const puces = CATEGORIES.map(([k, nom]) => `<span class="puce">${nom} <b>${nombre(c[k] || 0)}</b></span>`).join("");
+  const dernier = l.liste.at(-1);
+  const icone = { restaurant: "🍽️", bar: "🍺", boite: "🪩", ski: "⛷️", stade: "⚽" };
   return `
     <section>
       <div class="puces-ligne">${puces}</div>
     </section>
+    ${dernier ? `<section class="dernier-lieu">
+      <h3>Sur l'ardoise : dernier lieu ajouté</h3>
+      <div class="ligne"><span>${icone[dernier.cat] ?? "📍"} <strong>${texte(dernier.nom)}</strong>${dernier.ville ? `<small>${texte(dernier.ville)}</small>` : ""}</span>
+        ${dernier.note ? `<span>★ ${String(dernier.note).replace(".", ",")}</span>` : ""}</div>
+    </section>` : ""}
     <section>
       <h3>Trophées sur l'étagère</h3>
       <div class="ligne"><span>⛷️ Stations de ski</span><b>${nombre(c.ski || 0)}</b></div>
@@ -231,16 +239,43 @@ function titreQuete(q) {
   return texte(q.nom);
 }
 
+// Rythme à tenir : « ≈ 420 €/mois », ou « 1 série tous les 3 mois ».
+function parMois(q, v) {
+  const u = uniteDe(q);
+  if (u === "€") return `≈ ${euros(Math.ceil(v))}/mois`;
+  if (v >= 1) return `≈ ${mesure(Math.ceil(v), u)}/mois`;
+  return `${mesure(1, u)} tous les ${Math.max(2, Math.floor(1 / v))} mois`;
+}
+
+function blocEcheance(q) {
+  const r = q.rythme;
+  if (!r) return "";
+  const u = uniteDe(q);
+  const quand = `📅 d'ici ${mois(`${r.echeance}-01`)}`;
+  let etat;
+  if (r.depassee) etat = `<span class="retard">Échéance passée</span>`;
+  else if (Math.abs(r.ecart) < Math.max(1, q.objectif * 0.005)) etat = `<span class="avance">Pile dans les temps</span>`;
+  else if (r.ecart > 0) etat = `<span class="avance">En avance de ${mesure(Math.round(r.ecart), u)}</span>`;
+  else etat = `<span class="retard">En retard de ${mesure(Math.round(-r.ecart), u)}</span>`;
+  const rythmeTexte = r.depassee ? `il manque ${mesure(q.manque, u)}` : parMois(q, r.parMois);
+  return `<div class="ligne echeance"><span>${quand} · ${rythmeTexte}</span>${etat}</div>`;
+}
+
 function carteQuete(q) {
   const sous = q.type === "auto" ? "Palier" : nomCible(q);
   const abandon = q.type === "libre"
     ? `<button class="lien-discret" data-action="supprimer-quete" data-id="${texte(q.id)}">Abandonner</button>`
     : "";
+  // Repère sur la jauge : où il faudrait être aujourd'hui pour tenir l'échéance.
+  const repere = q.rythme && !q.rythme.depassee
+    ? `<i class="repere" style="left:${(q.rythme.ratioAttendu * 100).toFixed(1)}%" title="Où il faudrait être aujourd'hui"></i>`
+    : "";
   return `
     <li class="quete">
       <div class="ligne"><span><strong>${titreQuete(q)}</strong><small>${texte(sous)}</small></span>${prime(q)}</div>
-      <div class="jauge"><span style="width:${(q.ratio * 100).toFixed(1)}%"></span></div>
+      <div class="jauge"><span style="width:${(q.ratio * 100).toFixed(1)}%"></span>${repere}</div>
       <div class="ligne discret"><span>${mesure(q.valeur, uniteDe(q))} / ${mesure(q.objectif, uniteDe(q))}</span><span>encore ${mesure(q.manque, uniteDe(q))}</span></div>
+      ${blocEcheance(q)}
       ${abandon}
     </li>`;
 }
@@ -266,16 +301,18 @@ function sectionMairie(ctx) {
         <label class="champ">Nom<input name="nom" maxlength="60" placeholder="ex. Matelas de sécurité"></label>
         <label class="champ">Ce qu'elle suit<select name="cible">${optionsCibles()}</select></label>
         <label class="champ">Objectif<input name="objectif" type="number" inputmode="numeric" min="1" required placeholder="ex. 10 000"></label>
+        <label class="champ">Échéance <small>(facultatif)</small><input name="echeance" type="month" min="${(ctx.date ?? "").slice(0, 7)}" placeholder="AAAA-MM"></label>
         <button class="bouton principal" type="submit">Créer la quête</button>
       </form>
       <p class="discret">La prime dépend du chemin qu'il reste à parcourir : un objectif lointain rapporte plus.
-      Elle est versée quand tes vraies données atteignent l'objectif.</p>`}
+      Elle est versée quand tes vraies données atteignent l'objectif.
+      Avec une échéance, la mairie te dit combien mettre de côté chaque mois et si tu es en avance.</p>`}
     </details>`;
   const histo = faites.length
     ? `<details id="det-histo">
         <summary>🏅 Réussies (${faites.length})</summary>
         <ul class="historique">${faites.slice(0, 20).map((q) => `
-          <li><span>${titreQuete(q)}<small>${jour(q.reussie)}</small></span>${prime(q)}</li>`).join("")}
+          <li><span>${titreQuete(q)}<small>${jour(q.reussie)}${q.echeance ? (aTemps(q) ? " · ⏱️ dans les temps" : " · après l'échéance") : ""}</small></span>${prime(q)}</li>`).join("")}
         </ul>
       </details>`
     : "";
@@ -283,6 +320,7 @@ function sectionMairie(ctx) {
     ? `<section><h3>Mes applications</h3><div class="grille-liens">${APPLIS.map(([h, n]) => `<a class="bouton" href="${h}">${n}</a>`).join("")}</div></section>`
     : "";
   return `
+    ${sectionBilan(ctx.patrimoine)}
     <section>
       <h3>Quêtes en cours</h3>
       ${liste}
@@ -292,6 +330,46 @@ function sectionMairie(ctx) {
     ${sectionReglages(ctx)}
     <section><button class="bouton" data-action="revoir-maire">🎩 Revoir la visite du maire</button></section>
     ${liens}`;
+}
+
+// Bilan du patrimoine : une barre répartie, le détail, et d'où viennent les chiffres.
+const SOURCES = {
+  livret: "Finance",
+  pel: "Finance",
+  voiture: "Garage",
+  sci: "Parcelles SCI · prix d'achat",
+};
+
+function sectionBilan(b) {
+  if (!b) return "";
+  const visibles = b.lignes.filter((l) => l.valeur > 0);
+  if (!visibles.length) {
+    return `<section><h3>📊 Bilan du patrimoine</h3><p class="discret">Rien à additionner pour l'instant.</p></section>`;
+  }
+  const part = (v) => (b.total > 0 ? (v / b.total) * 100 : 0);
+  const source = (l) => {
+    if (l.id !== "placements") return SOURCES[l.id];
+    return b.placements.source === "bourse" ? "Bourse · valeur de marché" : "Finance · versements";
+  };
+  const barre = visibles.map((l) => `<span class="part-${l.id}" style="width:${part(l.valeur).toFixed(2)}%"></span>`).join("");
+  const lignes = visibles.map((l) => `
+      <div class="ligne"><span><i class="puce-bilan part-${l.id}"></i>${l.nom}<small>${source(l)}</small></span>
+        <span>${euros(l.valeur)}<small>${Math.round(part(l.valeur))} %</small></span></div>`).join("");
+  const notes = [];
+  if (b.placements.source === "bourse") {
+    notes.push(`PEA et CTO comptent à leur valeur dans Bourse, pas à ce que tu as versé dans Finance : le même argent n'est pas compté deux fois.${
+      b.placements.plusValue ? ` Plus-value latente : ${b.placements.plusValue > 0 ? "+" : "−"}${euros(Math.abs(b.placements.plusValue))}.` : ""}`);
+    if (b.placements.sansCours) notes.push(`${euros(b.placements.sansCours)} de lignes sans cours, comptées à leur prix d'achat.`);
+  }
+  if (b.biens) notes.push("Les biens SCI comptent pour leur prix d'achat, sans déduire le crédit.");
+  return `
+    <section class="bilan">
+      <h3>📊 Bilan du patrimoine</h3>
+      <div class="ligne total"><span>Total</span><strong>${euros(b.total)}</strong></div>
+      <div class="barre-bilan" role="img" aria-label="Répartition du patrimoine">${barre}</div>
+      ${lignes}
+      ${notes.map((n) => `<p class="discret">${n}</p>`).join("")}
+    </section>`;
 }
 
 function sectionReglages(ctx) {

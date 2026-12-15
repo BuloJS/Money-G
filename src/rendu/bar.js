@@ -1,9 +1,34 @@
 // 🍺 Bar — niveau 0 : buvette. 1 : petit bar et terrasse. 2 : deux étages et
 // guirlande. 3 : toit-terrasse et néon. Les stations de ski ⛷ et les stades ⚽
-// deviennent des trophées sur l'étagère.
+// deviennent des trophées sur l'étagère. Une ardoise devant annonce le dernier
+// lieu ajouté dans Menu.
 
 import * as THREE from "three";
 import { materiaux, couleurs, bloc, cylindre, corps, toit, enseigne, texteEnseigne, parasol, table, auvent } from "./blocs.js";
+import { textureArdoise } from "./textures.js";
+
+const TITRES_ARDOISE = { restaurant: "DERNIÈRE TABLE", bar: "DERNIER BAR", boite: "DERNIÈRE SOIRÉE", ski: "DERNIÈRE STATION", stade: "DERNIER STADE" };
+
+// Ardoise sur chevalet, posée devant le bar.
+function ardoise(lieu, x, z, rot = 0) {
+  const g = new THREE.Group();
+  const titre = TITRES_ARDOISE[lieu.cat] ?? "DERNIÈRE SORTIE";
+  const face = enseigne(textureArdoise(titre, lieu.nom, lieu.ville), 1.2, 0.9, { profondeur: 0.06, cadre: couleurs.piquet });
+  face.position.set(0, 1.05, 0);
+  face.rotation.x = -0.12;
+  g.add(face);
+  for (const sx of [-0.5, 0.5]) {
+    const pied = bloc(0.07, 1.5, 0.07, couleurs.piquet, sx, 0, 0.05);
+    pied.rotation.x = -0.12;
+    g.add(pied);
+  }
+  const arriere = bloc(0.07, 1.4, 0.07, couleurs.piquet, 0, 0, -0.35);
+  arriere.rotation.x = 0.3;
+  g.add(arriere);
+  g.position.set(x, 0, z);
+  g.rotation.y = rot;
+  return g;
+}
 
 const MAX_TROPHEES = 6;
 
@@ -59,7 +84,7 @@ function enseigneBar(w, y, z, neon = false) {
   return e;
 }
 
-export function construireBar(niveau, materiau, { trophees = {} } = {}) {
+export function construireBar(niveau, materiau, { trophees = {}, dernier = null } = {}) {
   const m = materiaux(materiau);
   const g = new THREE.Group();
 
@@ -76,6 +101,7 @@ export function construireBar(niveau, materiau, { trophees = {} } = {}) {
     const e = etagere(trophees, 2.2);
     e.position.set(-0.3, 1.18, -0.75);
     g.add(e);
+    if (dernier) g.add(ardoise(dernier, -1.35, 1.45, 0.8));
     return g;
   }
 
@@ -94,6 +120,7 @@ export function construireBar(niveau, materiau, { trophees = {} } = {}) {
     g.add(table(x, z, m.planche));
     g.add(parasol(x, z, niveau >= 2 ? couleurs.rouge : couleurs.orange));
   }
+  if (dernier) g.add(ardoise(dernier, -w / 2 + 0.15, 3.15, 0.8));
   // Étagère à trophées sur le mur latéral.
   const e = etagere(trophees, 2.4);
   e.rotation.y = Math.PI / 2;
