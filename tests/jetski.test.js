@@ -4,6 +4,7 @@ import {
   BOSSES, DEPART, LIMITE, VITESSE_MAX, hauteurMer, messageSaut, noterBalade, nouveauJetski, pas, rivage, rivageCircuit, validerJeux,
 } from "../src/core/jetski.js";
 import { DECOS } from "../src/core/reglages.js";
+import { VERSION_PISTE } from "../src/core/geographie.js";
 import { validerEtat } from "../src/core/village.js";
 import { acheterDeco } from "../src/core/achats.js";
 
@@ -117,7 +118,7 @@ test("jet ski : s'achète une fois à la boutique, en pièces", () => {
 });
 
 test("jet ski : les records restent dans l'état du village", () => {
-  const vide = { jetski: { record: 0, sauts: 0, figures: 0 }, circuit: { tour: 0, tours: 0 } };
+  const vide = { jetski: { record: 0, sauts: 0, figures: 0 }, circuit: { tour: 0, tours: 0, piste: VERSION_PISTE } };
   assert.deepEqual(validerJeux(undefined), vide);
   assert.deepEqual(validerJeux({ jetski: { record: -2, sauts: "x" } }), vide);
   const base = { version: 1, depart: { entreesCumulees: 0, seriesNotees: 0, lieux: 0 }, dotation: { pieces: 0, tickets: 0 } };
@@ -173,4 +174,26 @@ test("jet ski : l'île du circuit et les piles du pont arrêtent l'engin", () =>
   const cx = s.x - (-50 * Math.SQRT1_2);
   const cz = s.z - (-50 * Math.SQRT1_2);
   assert.ok(Math.hypot(cx, cz) >= rivageCircuit(Math.atan2(cz, cx)) - 1e-6);
+});
+
+test("jet ski : le guidon se tourne progressivement (pas de coup de guidon)", () => {
+  const depart = { ...nouveauJetski(), v: 10 };
+  const un = pas(depart, { ...rien, droite: true }, DT, 0).etat;
+  assert.ok(un.guidon > 0 && un.guidon < 0.2, `guidon ${un.guidon}`);
+  const tenu = rouler(depart, { ...rien, droite: true }, 0.4).s;
+  assert.ok(tenu.guidon > 0.95);
+  const lache = rouler(tenu, rien, 0.3).s;
+  assert.ok(Math.abs(lache.guidon) < 0.01, "il se redresse tout seul");
+});
+
+test("jet ski : guidon lâché, l'aimant cale l'engin sur le tremplin droit devant", () => {
+  // 14 m avant un tremplin, décalé de côté et un peu de travers : sans aimant, on le raterait.
+  const b = BOSSES[1];
+  const ax = Math.sin(b.rot);
+  const az = Math.cos(b.rot);
+  const x = b.x - ax * 14 + az * 2.4;
+  const z = b.z - az * 14 - ax * 2.4;
+  const s0 = { ...nouveauJetski(), x, z, cap: b.rot + 0.08, v: 10 };
+  const { evenements } = rouler(s0, rien, 2);
+  assert.ok(evenements.some((e) => e.type === "bosse"), "il a décollé du tremplin");
 });

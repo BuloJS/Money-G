@@ -413,6 +413,18 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
   window.addEventListener("resize", redimensionner);
   redimensionner();
 
+  // Les ombres ne couvrent qu'une vingtaine de mètres autour de la cible du
+  // soleil : pendant une balade, le soleil suit l'engin (même direction).
+  function suivreSoleil(suivi) {
+    const base = soleil.userData.base;
+    if (!base) return;
+    const x = suivi ? suivi.x : 0;
+    const z = suivi ? suivi.z : 0;
+    soleil.target.position.set(x, 0, z);
+    soleil.target.updateMatrixWorld();
+    soleil.position.set(base.x + x, base.y, base.z + z);
+  }
+
   const horloge = new THREE.Timer();
   moteur.setAnimationLoop((temps) => {
     horloge.update(temps);
@@ -432,6 +444,7 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
         const e = engins[engin];
         for (const ev of e.animer(dt, t, commandes(), ciel.etat.nuit, obstacles)) surEvenement?.(ev, e.etat());
       }
+      suivreSoleil(engin && !enTransition ? engins[engin].etat() : null);
     }
     placerBulle();
     for (const tex of DEFILANTS) tex.offset.x = (t * tex.userData.vitesse) % 1;

@@ -1,24 +1,93 @@
-// L'île du circuit au nord-ouest et le pont qui y mène : île, piste goudronnée
-// à vibreurs rouges et blancs, ligne de départ en damier sous une arche,
-// tribune, piles de pneus, et le pont en arc. Tout vient de core/geographie.js.
+// L'île du circuit au nord-ouest et le pont qui y mène : grande île, piste
+// en serpentin (goudron grainé, lignes blanches, vibreurs dans les virages),
+// portique de départ à feux, damier, grille, tribune pleine, tour de
+// contrôle, panneaux, lampadaires, piles de pneus, arbres, et le pont en arc.
+// La géographie vient de core/geographie.js, le décor de core/decorCircuit.js.
 
 import * as THREE from "three";
 import {
   ILE_CIRCUIT, NIVEAU_MER, PISTE, PONT, contourCircuit, hauteurPont, piste, routeAcces,
 } from "../core/geographie.js";
+import { courbure, decorCircuit } from "../core/decorCircuit.js";
 import { pointilles, segmentRoute } from "./ile.js";
-import { panneau } from "./blocs.js";
+import { couleurs, panneau } from "./blocs.js";
 
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, flatShading: true, ...extra });
-const goudron = mat(0x3f444c, { flatShading: false });
 const blanc = mat(0xf4f1ea);
 const rouge = mat(0xd8413a);
-const bois = mat(0x9a6a3c);
-const metal = mat(0x8b939c, { roughness: 0.5 });
-const pneu = mat(0x23262b);
+const metal = mat(0x8b939c, { roughness: 0.45, metalness: 0.5 });
+const DEMI = PISTE.largeur / 2;
+
+// Goudron grainé : un bruit gris qui se répète le long de la piste.
+function textureGoudron() {
+  const toile = document.createElement("canvas");
+  toile.width = toile.height = 128;
+  const c = toile.getContext("2d");
+  c.fillStyle = "#4a4f57";
+  c.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 2600; i++) {
+    const v = 60 + Math.floor(Math.random() * 50);
+    c.fillStyle = `rgb(${v},${v + 2},${v + 6})`;
+    c.fillRect(Math.random() * 128, Math.random() * 128, 1 + Math.random() * 1.5, 1 + Math.random() * 1.5);
+  }
+  const t = new THREE.CanvasTexture(toile);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+const goudron = new THREE.MeshStandardMaterial({ map: textureGoudron(), roughness: 0.85 });
+const goudronRoute = mat(0x4a4f57, { flatShading: false });
+
+// Normale à gauche du sens de la piste, au point i.
+function normale(pts, i) {
+  const n = pts.length;
+  const a = pts[(i + n - 1) % n];
+  const b = pts[(i + 1) % n];
+  const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+  return { x: (b.z - a.z) / l, z: -(b.x - a.x) / l };
+}
+
+// Un ruban le long de la piste, du point i0 au point i1 (i1 peut dépasser n),
+// entre deux décalages latéraux d0 et d1, à la hauteur y. Chaque tronçon a ses
+// propres sommets : les couleurs (vibreurs) restent nettes.
+function ruban(pts, i0, i1, d0, d1, y, materiau, couleur = null) {
+  const n = pts.length;
+  const pos = [];
+  const uv = [];
+  const col = [];
+  for (let i = i0; i < i1; i++) {
+    const p = pts[i % n];
+    const q = pts[(i + 1) % n];
+    const np = normale(pts, i % n);
+    const nq = normale(pts, (i + 1) % n);
+    const v0 = (i * PISTE.pas) / 6;
+    const v1 = ((i + 1) * PISTE.pas) / 6;
+    const A = [p.x + np.x * d0, y, p.z + np.z * d0];
+    const B = [p.x + np.x * d1, y, p.z + np.z * d1];
+    const C = [q.x + nq.x * d0, y, q.z + nq.z * d0];
+    const D = [q.x + nq.x * d1, y, q.z + nq.z * d1];
+    pos.push(...A, ...C, ...B, ...B, ...C, ...D);
+    uv.push(0, v0, 0, v1, 1, v0, 1, v0, 0, v1, 1, v1);
+    if (couleur) {
+      const c = couleur(i);
+      for (let k = 0; k < 6; k++) col.push(c.r, c.g, c.b);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  if (couleur) geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  geo.computeVertexNormals();
+  // Selon le sens de la boucle, le dessus peut être à l'envers : on garde les deux faces.
+  materiau.side = THREE.DoubleSide;
+  const m = new THREE.Mesh(geo, materiau);
+  m.receiveShadow = true;
+  return m;
+}
 
 function galette(rayonHaut, rayonBas, hauteur, materiau) {
-  const geo = new THREE.CylinderGeometry(rayonHaut, rayonBas, hauteur, 48, 1);
+  const geo = new THREE.CylinderGeometry(rayonHaut, rayonBas, hauteur, 72, 1);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const f = contourCircuit(Math.atan2(pos.getZ(i), pos.getX(i)));
@@ -31,140 +100,282 @@ function galette(rayonHaut, rayonBas, hauteur, materiau) {
   return m;
 }
 
-// Un ruban le long d'une boucle de points, entre deux décalages latéraux
-// (gauche et droite de l'axe), posé à la hauteur y.
-function ruban(pts, d0, d1, y, materiau, { couleurs = null } = {}) {
-  const n = pts.length;
-  const pos = [];
-  const col = [];
-  const index = [];
-  for (let i = 0; i <= n; i++) {
-    const p = pts[i % n];
-    const a = pts[(i + n - 1) % n];
-    const b = pts[(i + 1) % n];
-    let tx = b.x - a.x;
-    let tz = b.z - a.z;
-    const l = Math.hypot(tx, tz) || 1;
-    tx /= l;
-    tz /= l;
-    // Normale à gauche du sens de la piste.
-    const nx = tz;
-    const nz = -tx;
-    pos.push(p.x + nx * d0, y, p.z + nz * d0, p.x + nx * d1, y, p.z + nz * d1);
-    if (couleurs) {
-      const c = couleurs[Math.floor(i / 2) % couleurs.length];
-      col.push(c.r, c.g, c.b, c.r, c.g, c.b);
-    }
-    if (i < n) {
-      const k = i * 2;
-      index.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
-    }
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  if (couleurs) geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-  geo.setIndex(index);
-  geo.computeVertexNormals();
-  // Selon le sens de la boucle, le dessus peut être à l'envers : on garde les deux faces.
-  const m = new THREE.Mesh(geo, materiau);
-  m.material.side = THREE.DoubleSide;
-  m.receiveShadow = true;
-  return m;
-}
-
-// L'arche de départ, un damier au sol et un bandeau « MONEY-G GP ».
-function arche(p, q) {
-  const g = new THREE.Group();
-  const l = PISTE.largeur + 1.6;
-  for (const s of [-1, 1]) {
-    const poteau = new THREE.Mesh(new THREE.BoxGeometry(0.35, 3.4, 0.35), rouge);
-    poteau.position.set((s * l) / 2, 1.7, 0);
-    poteau.castShadow = true;
-    g.add(poteau);
-  }
+function texteToile(texte, { largeur = 512, hauteur = 96, fond = "#d8413a", encre = "#fff", taille = 54 } = {}) {
   const toile = document.createElement("canvas");
-  toile.width = 512;
-  toile.height = 64;
+  toile.width = largeur;
+  toile.height = hauteur;
   const c = toile.getContext("2d");
-  c.fillStyle = "#d8413a";
-  c.fillRect(0, 0, 512, 64);
-  c.fillStyle = "#fff";
-  c.font = "bold 40px system-ui, sans-serif";
+  c.fillStyle = fond;
+  c.fillRect(0, 0, largeur, hauteur);
+  c.fillStyle = encre;
+  c.font = `bold ${taille}px system-ui, sans-serif`;
   c.textAlign = "center";
   c.textBaseline = "middle";
-  c.fillText("🏁  MONEY-G  GP  🏁", 256, 34);
-  const texture = new THREE.CanvasTexture(toile);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  const bandeau = new THREE.Mesh(new THREE.BoxGeometry(l + 0.4, 0.7, 0.2), [rouge, rouge, rouge, rouge,
-    new THREE.MeshStandardMaterial({ map: texture }), new THREE.MeshStandardMaterial({ map: texture })]);
-  bandeau.position.y = 3.3;
-  bandeau.castShadow = true;
-  g.add(bandeau);
-  // Damier au sol.
-  const cases = 8;
-  for (let i = 0; i < cases; i++) {
-    for (let j = 0; j < 2; j++) {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(PISTE.largeur / cases, 0.02, 0.4), (i + j) % 2 ? blanc : pneu);
-      m.position.set(-PISTE.largeur / 2 + (i + 0.5) * (PISTE.largeur / cases), 0.06, (j - 0.5) * 0.4);
-      g.add(m);
+  c.fillText(texte, largeur / 2, hauteur / 2 + 3);
+  const t = new THREE.CanvasTexture(toile);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function damier(colonnes, lignes, case_ = 16) {
+  const toile = document.createElement("canvas");
+  toile.width = colonnes * case_;
+  toile.height = lignes * case_;
+  const c = toile.getContext("2d");
+  for (let x = 0; x < colonnes; x++) {
+    for (let y = 0; y < lignes; y++) {
+      c.fillStyle = (x + y) % 2 ? "#f4f1ea" : "#1b1d22";
+      c.fillRect(x * case_, y * case_, case_, case_);
+    }
+  }
+  const t = new THREE.CanvasTexture(toile);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+// ------------------------------------------------------------- la piste --
+function construirePiste(g) {
+  const pts = piste();
+  const n = pts.length;
+  g.add(ruban(pts, 0, n, -DEMI, DEMI, 0.04, goudron));
+  // Lignes blanches de bord.
+  const ligne = mat(0xf4f1ea, { flatShading: false });
+  g.add(ruban(pts, 0, n, DEMI - 0.32, DEMI - 0.17, 0.05, ligne));
+  g.add(ruban(pts, 0, n, -DEMI + 0.17, -DEMI + 0.32, 0.05, ligne.clone()));
+  // Vibreurs rouge et blanc dans les virages, un peu en relief.
+  const rougeV = new THREE.Color(0xd8413a);
+  const blancV = new THREE.Color(0xf4f1ea);
+  const vibre = new Array(n).fill(false);
+  for (let i = 0; i < n; i++) {
+    if (courbure(i, pts).rayon < 18) for (let k = -4; k <= 4; k++) vibre[(i + k + n) % n] = true;
+  }
+  const couleur = (k) => (k % 2 ? blancV : rougeV);
+  let i = 0;
+  while (i < n) {
+    if (!vibre[i]) {
+      i++;
+      continue;
+    }
+    let j = i;
+    while (j < n && vibre[j]) j++;
+    g.add(ruban(pts, i, j, DEMI, DEMI + 0.75, 0.07, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), couleur));
+    g.add(ruban(pts, i, j, -DEMI - 0.75, -DEMI, 0.07, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), couleur));
+    i = j;
+  }
+  // Damier de la ligne et marques de la grille de départ.
+  const ligneDepart = new THREE.Mesh(new THREE.PlaneGeometry(PISTE.largeur, 0.75), new THREE.MeshStandardMaterial({ map: damier(16, 2), roughness: 0.8 }));
+  ligneDepart.rotation.order = "YXZ";
+  ligneDepart.rotation.set(-Math.PI / 2, Math.atan2(pts[1].x - pts[n - 1].x, pts[1].z - pts[n - 1].z), 0);
+  ligneDepart.position.set(pts[0].x, 0.06, pts[0].z);
+  g.add(ligneDepart);
+  for (let k = 1; k <= 4; k++) {
+    const i0 = (n + 3 - k * 5) % n;
+    const p = pts[i0];
+    const nn = normale(pts, i0);
+    const cote = k % 2 ? 1 : -1;
+    const marque = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.02, 0.12), blanc);
+    marque.position.set(p.x + nn.x * cote * DEMI * 0.45, 0.06, p.z + nn.z * cote * DEMI * 0.45);
+    marque.rotation.y = Math.atan2(nn.x, nn.z) + Math.PI / 2;
+    g.add(marque);
+  }
+}
+
+// Le portique de départ : deux piliers, une poutre avec le bandeau et cinq feux.
+function construirePortique(p) {
+  const g = new THREE.Group();
+  const l = p.demi * 2;
+  for (const s of [-1, 1]) {
+    const pilier = new THREE.Mesh(new THREE.BoxGeometry(0.45, 4.2, 0.45), metal);
+    pilier.position.set(s * p.demi, 2.1, 0);
+    pilier.castShadow = true;
+    g.add(pilier);
+  }
+  const face = new THREE.MeshStandardMaterial({ map: texteToile("🏁  MONEY-G  GRAND PRIX  🏁", { taille: 46 }) });
+  const poutre = new THREE.Mesh(new THREE.BoxGeometry(l + 0.6, 0.9, 0.35), [rouge, rouge, rouge, rouge, face, face]);
+  poutre.position.y = 4.1;
+  poutre.castShadow = true;
+  g.add(poutre);
+  const feu = new THREE.MeshStandardMaterial({ color: 0x2a0d0d, emissive: 0xff3b2f, emissiveIntensity: 1.2 });
+  for (let k = 0; k < 5; k++) {
+    for (const s of [-1, 1]) {
+      const f = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), feu);
+      f.position.set((k - 2) * 0.42, 3.45, s * 0.2);
+      g.add(f);
     }
   }
   g.position.set(p.x, 0, p.z);
-  g.rotation.y = Math.atan2(q.x - p.x, q.z - p.z);
+  g.rotation.y = p.cap; // la poutre (selon x) en travers de la piste
   return g;
 }
 
-// Tribune : des gradins colorés, un toit, face à la ligne droite.
-function tribune() {
+// La tribune : gradins, spectateurs de toutes les couleurs, toit sur pylônes.
+function construireTribune(t) {
   const g = new THREE.Group();
-  const teintes = [0x3d7fd8, 0xf2c94c, 0xd8413a, 0x3f8f4f];
-  for (let r = 0; r < 4; r++) {
-    const gradin = new THREE.Mesh(new THREE.BoxGeometry(7, 0.45, 0.8), mat(0xcfd3d8));
-    gradin.position.set(0, 0.22 + r * 0.45, -r * 0.8);
+  const rangs = 5;
+  const largeur = 10;
+  const gris = mat(0xd5d9de);
+  for (let r = 0; r < rangs; r++) {
+    const gradin = new THREE.Mesh(new THREE.BoxGeometry(largeur, 0.45 * (r + 1), 0.8), gris);
+    gradin.position.set(0, 0.225 * (r + 1), -r * 0.8);
     gradin.castShadow = gradin.receiveShadow = true;
     g.add(gradin);
-    // Des spectateurs : des boules de couleur.
-    for (let k = 0; k < 9; k++) {
-      if ((k * 7 + r * 3) % 4 === 0) continue;
-      const tete = new THREE.Mesh(new THREE.IcosahedronGeometry(0.16, 0), mat(teintes[(k + r) % 4]));
-      tete.position.set(-3.1 + k * 0.78, 0.62 + r * 0.45, -r * 0.8);
-      g.add(tete);
-    }
   }
-  for (const x of [-3.4, 3.4]) {
-    const pied = new THREE.Mesh(new THREE.BoxGeometry(0.15, 3.4, 0.15), metal);
-    pied.position.set(x, 1.7, -2.8);
-    g.add(pied);
+  const teintes = [0x3d7fd8, 0xf2c94c, 0xd8413a, 0x3f8f4f, 0xff8a3d, 0xffffff, 0x8e5bd8];
+  const places = [];
+  for (let r = 0; r < rangs; r++) {
+    for (let k = 0; k < 14; k++) if ((k * 7 + r * 5) % 5 !== 0) places.push([r, k]);
   }
-  const toit = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.12, 3.6), mat(0xd8413a));
-  toit.position.set(0, 3.4, -1.3);
-  toit.rotation.x = -0.12;
+  const corps = new THREE.InstancedMesh(new THREE.BoxGeometry(0.34, 0.42, 0.26), mat(0xffffff), places.length);
+  const tetes = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.15, 0), mat(0xf1c7a0), places.length);
+  const m = new THREE.Matrix4();
+  places.forEach(([r, k], i) => {
+    const x = -largeur / 2 + 0.55 + k * 0.68;
+    const y = 0.45 * (r + 1);
+    m.makeTranslation(x, y + 0.21, -r * 0.8);
+    corps.setMatrixAt(i, m);
+    corps.setColorAt(i, new THREE.Color(teintes[(k * 3 + r) % teintes.length]));
+    m.makeTranslation(x, y + 0.55, -r * 0.8);
+    tetes.setMatrixAt(i, m);
+  });
+  g.add(corps, tetes);
+  for (const x of [-largeur / 2 + 0.3, 0, largeur / 2 - 0.3]) {
+    const pylone = new THREE.Mesh(new THREE.BoxGeometry(0.18, 4.6, 0.18), metal);
+    pylone.position.set(x, 2.3, -(rangs - 1) * 0.8 - 0.3);
+    g.add(pylone);
+  }
+  const toit = new THREE.Mesh(new THREE.BoxGeometry(largeur + 0.6, 0.14, rangs * 0.8 + 1.2), rouge);
+  toit.position.set(0, 4.6, -(rangs - 1) * 0.4 + 0.2);
+  toit.rotation.x = -0.1;
   toit.castShadow = true;
   g.add(toit);
+  g.position.set(t.x, 0, t.z);
+  g.rotation.y = t.cap;
   return g;
 }
 
-function pilePneus(x, z) {
+// La tour de contrôle : un fût blanc, une cabine vitrée, un drapeau à damier.
+function construireTour(t) {
   const g = new THREE.Group();
-  for (let i = 0; i < 3; i++) {
-    const t = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.14, 6, 12), i === 1 ? rouge : pneu);
-    t.rotation.x = Math.PI / 2;
-    t.position.y = 0.14 + i * 0.26;
-    g.add(t);
+  const fut = new THREE.Mesh(new THREE.BoxGeometry(3, 3.2, 3), blanc);
+  fut.position.y = 1.6;
+  const cabine = new THREE.Mesh(new THREE.BoxGeometry(3.5, 1.4, 3.5), couleurs.vitre);
+  cabine.position.y = 3.9;
+  const toit = new THREE.Mesh(new THREE.BoxGeometry(4, 0.25, 4), rouge);
+  toit.position.y = 4.72;
+  const bande = new THREE.Mesh(new THREE.BoxGeometry(3.06, 0.35, 3.06), rouge);
+  bande.position.y = 2.6;
+  for (const o of [fut, cabine, toit, bande]) {
+    o.castShadow = o.receiveShadow = true;
+    g.add(o);
   }
-  g.position.set(x, 0, z);
+  const mat2 = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.2, 6), metal);
+  mat2.position.set(1.4, 5.9, 1.4);
+  const drapeau = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.7), new THREE.MeshStandardMaterial({ map: damier(8, 5, 8), side: THREE.DoubleSide }));
+  drapeau.position.set(1.95, 6.6, 1.4);
+  g.add(mat2, drapeau);
+  g.position.set(t.x, 0, t.z);
+  g.rotation.y = t.cap;
   return g;
 }
 
+function construirePanneauPub(p) {
+  const g = new THREE.Group();
+  for (const s of [-1, 1]) {
+    const pied = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.6, 0.16), metal);
+    pied.position.set(s * 1.6, 0.8, 0);
+    g.add(pied);
+  }
+  const face = new THREE.MeshStandardMaterial({ map: texteToile(p.texte, { fond: "#13a3b5", taille: 50 }) });
+  const dos = mat(0xe9e5dc);
+  const toile = new THREE.Mesh(new THREE.BoxGeometry(4, 1.1, 0.12), [dos, dos, dos, dos, face, dos]);
+  toile.position.y = 2;
+  toile.castShadow = true;
+  g.add(toile);
+  g.position.set(p.x, 0, p.z);
+  g.rotation.y = p.cap;
+  return g;
+}
+
+function construireLampadaire(l) {
+  const g = new THREE.Group();
+  const fut = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 4, 8), metal);
+  fut.position.y = 2;
+  const bras = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 1.2), metal);
+  bras.position.set(0, 3.95, 0.55);
+  const lampe = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.12, 0.5), couleurs.ampoule);
+  lampe.position.set(0, 3.86, 1.05);
+  g.add(fut, bras, lampe);
+  g.position.set(l.x, 0, l.z);
+  g.rotation.y = l.cap;
+  return g;
+}
+
+// Piles de pneus et arbres : instanciés (peu d'appels de dessin).
+function construirePneus(liste) {
+  const geo = new THREE.TorusGeometry(0.36, 0.15, 7, 14).rotateX(Math.PI / 2);
+  const tas = new THREE.InstancedMesh(geo, mat(0xffffff, { roughness: 0.95 }), liste.length * 3);
+  const m = new THREE.Matrix4();
+  const noir = new THREE.Color(0x24272c);
+  liste.forEach((p, i) => {
+    for (let k = 0; k < 3; k++) {
+      m.makeTranslation(p.x, 0.15 + k * 0.28, p.z);
+      tas.setMatrixAt(i * 3 + k, m);
+      tas.setColorAt(i * 3 + k, k === 1 ? new THREE.Color(p.rouge ? 0xd8413a : 0xf4f1ea) : noir);
+    }
+  });
+  tas.castShadow = true;
+  return tas;
+}
+
+function construireArbres(liste) {
+  const g = new THREE.Group();
+  const feuillus = liste.filter((a) => !a.sapin);
+  const sapins = liste.filter((a) => a.sapin);
+  const troncs = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.13, 0.2, 1.2, 6), mat(0x8a6038, { roughness: 1 }), liste.length);
+  const boules = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), mat(0xffffff, { roughness: 1 }), Math.max(1, feuillus.length));
+  const cones = new THREE.InstancedMesh(new THREE.ConeGeometry(0.95, 2.6, 7), mat(0xffffff, { roughness: 1 }), Math.max(1, sapins.length * 2));
+  boules.count = feuillus.length;
+  cones.count = sapins.length * 2;
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const s = new THREE.Vector3();
+  const p = new THREE.Vector3();
+  const haut = new THREE.Vector3(0, 1, 0);
+  liste.forEach((a, i) => {
+    m.compose(p.set(a.x, 0.6 * a.taille, a.z), q.identity(), s.setScalar(a.taille));
+    troncs.setMatrixAt(i, m);
+  });
+  feuillus.forEach((a, i) => {
+    q.setFromAxisAngle(haut, a.teinte * 6);
+    m.compose(p.set(a.x, 1.9 * a.taille, a.z), q, s.set(a.taille * 1.15, a.taille * 1.05, a.taille * 1.15));
+    boules.setMatrixAt(i, m);
+    boules.setColorAt(i, new THREE.Color().setHSL(0.27 + a.teinte * 0.06, 0.5, 0.36 + a.teinte * 0.1));
+  });
+  sapins.forEach((a, i) => {
+    for (let k = 0; k < 2; k++) {
+      m.compose(p.set(a.x, (1.6 + k * 0.9) * a.taille, a.z), q.identity(), s.setScalar(a.taille * (1 - k * 0.28)));
+      cones.setMatrixAt(i * 2 + k, m);
+      cones.setColorAt(i * 2 + k, new THREE.Color().setHSL(0.36 + a.teinte * 0.04, 0.42, 0.27 + a.teinte * 0.06));
+    }
+  });
+  for (const o of [troncs, boules, cones]) {
+    o.castShadow = true;
+    g.add(o);
+  }
+  return g;
+}
+
+// ------------------------------------------------------------------ pont --
 // Le pont : un tablier en arc fait de tronçons, des garde-corps, des piles
-// qui plongent dans l'eau, et des lanternes aux deux bouts.
+// qui plongent dans l'eau, et des lampadaires sur les piles.
 function construirePont() {
   const g = new THREE.Group();
-  const n = 16;
+  const n = 24;
   const dx = (PONT.x1 - PONT.x0) / PONT.longueur;
   const dz = (PONT.z1 - PONT.z0) / PONT.longueur;
   const point = (u) => ({ x: PONT.x0 + dx * u * PONT.longueur, y: hauteurPont(u), z: PONT.z0 + dz * u * PONT.longueur });
   const ligne = mat(0xf2efe4);
+  const pierre = mat(0xc8bfae);
   for (let i = 0; i < n; i++) {
     const a = point(i / n);
     const b = point((i + 1) / n);
@@ -174,10 +385,14 @@ function construirePont() {
     t.rotation.order = "YXZ";
     t.rotation.y = PONT.cap;
     t.rotation.x = -Math.atan2(b.y - a.y, Math.hypot(b.x - a.x, b.z - a.z));
-    const tablier = new THREE.Mesh(new THREE.BoxGeometry(PONT.largeur, 0.3, l + 0.05), goudron);
+    const tablier = new THREE.Mesh(new THREE.BoxGeometry(PONT.largeur, 0.3, l + 0.05), goudronRoute);
     tablier.position.y = -0.12;
     tablier.castShadow = tablier.receiveShadow = true;
     t.add(tablier);
+    // Le bord du tablier, en pierre claire.
+    const bord = new THREE.Mesh(new THREE.BoxGeometry(PONT.largeur + 0.3, 0.32, l + 0.05), pierre);
+    bord.position.y = -0.42;
+    t.add(bord);
     if (i % 2 === 0) {
       const tiret = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.02, l * 0.6), ligne);
       tiret.position.y = 0.04;
@@ -185,11 +400,12 @@ function construirePont() {
     }
     for (const s of [-1, 1]) {
       const rambarde = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, l + 0.05), blanc);
-      rambarde.position.set((s * PONT.largeur) / 2, 0.75, 0);
-      t.add(rambarde);
-      const montant = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.75, 0.1), blanc);
-      montant.position.set((s * PONT.largeur) / 2, 0.37, 0);
-      t.add(montant);
+      rambarde.position.set((s * PONT.largeur) / 2, 0.8, 0);
+      const lisse = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, l + 0.05), blanc);
+      lisse.position.set((s * PONT.largeur) / 2, 0.45, 0);
+      const montant = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.8, 0.1), blanc);
+      montant.position.set((s * PONT.largeur) / 2, 0.4, 0);
+      t.add(rambarde, lisse, montant);
     }
     g.add(t);
   }
@@ -197,10 +413,17 @@ function construirePont() {
     const p = point(f);
     for (const s of [-1, 1]) {
       const h = p.y - NIVEAU_MER + 1.5;
-      const pile = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.5, h, 8), mat(0xb9b1a3));
-      pile.position.set(p.x + dz * s * (PONT.largeur / 2 - 0.3), p.y - 0.25 - h / 2, p.z - dx * s * (PONT.largeur / 2 - 0.3));
+      const x = p.x + dz * s * (PONT.largeur / 2 - 0.3);
+      const z = p.z - dx * s * (PONT.largeur / 2 - 0.3);
+      const pile = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.55, h, 10), pierre);
+      pile.position.set(x, p.y - 0.4 - h / 2, z);
       pile.castShadow = true;
       g.add(pile);
+      const fut = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 2.2, 6), metal);
+      fut.position.set(x + dz * s * 0.3, p.y + 1.1, z - dx * s * 0.3);
+      const lampe = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), couleurs.ampoule);
+      lampe.position.set(fut.position.x, p.y + 2.25, fut.position.z);
+      g.add(fut, lampe);
     }
   }
   return g;
@@ -211,18 +434,18 @@ function panneauCircuit() {
   const p = panneau("Circuit", "🏁 par le pont");
   const dx = (PONT.x1 - PONT.x0) / PONT.longueur;
   const dz = (PONT.z1 - PONT.z0) / PONT.longueur;
-  p.position.set(PONT.x0 + dz * 2.9 + dx * 0.6, 0, PONT.z0 - dx * 2.9 + dz * 0.6);
+  p.position.set(PONT.x0 + dz * 3 + dx * 0.6, 0, PONT.z0 - dx * 3 + dz * 0.6);
   p.rotation.y = Math.PI / 4; // face à la caméra de départ
   p.userData.id = "circuit";
   return p;
 }
 
-// Renvoie le groupe et les obstacles que la voiture doit éviter sur l'île.
+// Renvoie le groupe ; ses obstacles (pour la voiture) sont dans userData.
 export function construireArchipel() {
   const g = new THREE.Group();
   const ile = new THREE.Group();
   ile.position.set(ILE_CIRCUIT.x, 0, ILE_CIRCUIT.z);
-  const herbe = galette(ILE_CIRCUIT.rayon, ILE_CIRCUIT.rayon + 0.6, 2, mat(0x8fc965, { flatShading: true, roughness: 1 }));
+  const herbe = galette(ILE_CIRCUIT.rayon, ILE_CIRCUIT.rayon + 0.6, 2, mat(0x8cc762, { roughness: 1 }));
   herbe.position.y = -1;
   const sable = galette(ILE_CIRCUIT.plage, ILE_CIRCUIT.plage + 1.5, 3, mat(0xe8d39c, { roughness: 1 }));
   sable.position.y = -1.65;
@@ -231,83 +454,32 @@ export function construireArchipel() {
   ile.add(herbe, sable, fond);
   g.add(ile);
 
-  const pts = piste();
-  const n = pts.length;
-  const demi = PISTE.largeur / 2;
-  g.add(ruban(pts, -demi, demi, 0.04, goudron));
-  // Vibreurs : rouge et blanc en alternance, de chaque côté.
-  const vibreur = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
-  const alternance = [new THREE.Color(0xd8413a), new THREE.Color(0xf4f1ea)];
-  g.add(ruban(pts, demi, demi + 0.55, 0.05, vibreur, { couleurs: alternance }));
-  g.add(ruban(pts, -demi - 0.55, -demi, 0.05, vibreur.clone(), { couleurs: alternance }));
-  // Ligne blanche au milieu, en tirets.
-  for (let i = 0; i < n; i += 4) {
-    const a = pts[i];
-    const b = pts[(i + 1) % n];
-    const t = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.02, 0.9), blanc);
-    t.position.set(a.x, 0.06, a.z);
-    t.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
-    g.add(t);
-  }
-
+  construirePiste(g);
   const acces = routeAcces();
-  g.add(segmentRoute(acces, goudron, 0.035));
-  g.add(pointilles(acces, mat(0xf2efe4), 0.045));
-  g.add(arche(pts[0], pts[1]));
+  g.add(segmentRoute(acces, goudronRoute, 0.03));
+  g.add(pointilles(acces, mat(0xf2efe4), 0.06));
 
-  // Tribune en face de la ligne de départ, de l'autre côté de la piste.
-  const obstacles = [];
-  const p0 = pts[0];
-  const p1 = pts[1];
-  const tx = p1.x - p0.x;
-  const tz = p1.z - p0.z;
-  const lt = Math.hypot(tx, tz);
-  const vx = ILE_CIRCUIT.x - p0.x;
-  const vz = ILE_CIRCUIT.z - p0.z;
-  // Côté intérieur de la boucle (vers le centre de l'île).
-  let nx = tz / lt;
-  let nz = -tx / lt;
-  if (nx * vx + nz * vz < 0) {
-    nx = -nx;
-    nz = -nz;
-  }
-  const t = tribune();
-  const tribX = p0.x + nx * (demi + 3.4);
-  const tribZ = p0.z + nz * (demi + 3.4);
-  t.position.set(tribX, 0, tribZ);
-  t.rotation.y = Math.atan2(-nx, -nz); // gradins tournés vers la piste
-  g.add(t);
-  obstacles.push({ x: tribX + nx * 1.2, z: tribZ + nz * 1.2, rot: t.rotation.y, hx: 3.6, hz: 1.9, h: 99 });
-  // Poteaux de l'arche.
-  for (const s of [-1, 1]) {
-    obstacles.push({ x: p0.x + nx * s * (demi + 0.8), z: p0.z + nz * s * (demi + 0.8), r: 0.3, h: 99 });
-  }
-  // Piles de pneus à l'extérieur des virages serrés.
-  for (const i of [18, 42, 66, 90, 108]) {
-    const p = pts[i];
-    const dxc = p.x - ILE_CIRCUIT.x;
-    const dzc = p.z - ILE_CIRCUIT.z;
-    const l = Math.hypot(dxc, dzc) || 1;
-    const x = p.x + (dxc / l) * (demi + 1.4);
-    const z = p.z + (dzc / l) * (demi + 1.4);
-    g.add(pilePneus(x, z));
-    obstacles.push({ x, z, r: 0.5, h: 99 });
-  }
-  // Fanions autour.
+  const d = decorCircuit();
+  g.add(construirePortique(d.portique), construireTribune(d.tribune), construireTour(d.tour));
+  for (const p of d.panneaux) g.add(construirePanneauPub(p));
+  for (const l of d.lampadaires) g.add(construireLampadaire(l));
+  g.add(construirePneus(d.pneus), construireArbres(d.arbres));
+
+  // Fanions sur la plage.
   const teintes = [0xd8413a, 0xf2c94c, 0x3d7fd8];
-  for (let k = 0; k < 10; k++) {
-    const a = (k / 10) * Math.PI * 2 + 0.3;
-    const r = (ILE_CIRCUIT.rayon - 0.6) * contourCircuit(a);
+  for (let k = 0; k < 16; k++) {
+    const a = (k / 16) * Math.PI * 2 + 0.3;
+    const r = (ILE_CIRCUIT.rayon + 0.8) * contourCircuit(a);
     const x = ILE_CIRCUIT.x + Math.cos(a) * r;
     const z = ILE_CIRCUIT.z + Math.sin(a) * r;
     const mat2 = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.4, 5), metal);
-    mat2.position.set(x, 1.2, z);
+    mat2.position.set(x, 1, z);
     const fanion = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.5), mat(teintes[k % 3], { side: THREE.DoubleSide }));
-    fanion.position.set(x + 0.4, 2.1, z);
+    fanion.position.set(x + 0.4, 1.9, z);
     g.add(mat2, fanion);
   }
 
   g.add(construirePont(), panneauCircuit());
-  g.userData.obstacles = obstacles;
+  g.userData.obstacles = d.obstacles;
   return g;
 }

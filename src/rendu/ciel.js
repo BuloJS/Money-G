@@ -67,6 +67,7 @@ export function creerCiel({ hemi, soleil, mer }) {
     const jour = Math.min(1, Math.max(0, (heure - 6) / 14));
     const angle = x.nuit > 0.9 ? 0.6 : -0.4 + jour * 1.8;
     soleil.position.set(Math.cos(angle) * 18, 26 - Math.abs(jour - 0.5) * 12, Math.sin(angle) * 14 + 4);
+    soleil.userData.base = soleil.position.clone(); // vu de l'île ; le monde le décale pendant une balade
     mer.material.color.setHex(x.mer);
     couleurs.verre.emissive.copy(FENETRE_JOUR).lerp(FENETRE_NUIT, x.nuit);
     couleurs.verre.emissiveIntensity = 1 + x.nuit * 0.4;

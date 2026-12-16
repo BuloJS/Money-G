@@ -550,8 +550,9 @@ export function panneauDeco(ctx) {
 export function panneauJetski(ctx) {
   const record = ctx.record > 0 ? `${String(ctx.record).replace(".", ",")} s` : "—";
   return `
-    <p>Balade libre autour de l'île. Des bosses orange flottent au large :
-      prends-les bien dans l'axe pour décoller.</p>
+    <p>Balade libre autour de l'île. Des tremplins orange flottent au large, et
+      trois grands violets plus loin : suis les flèches pour décoller. Lâche les
+      commandes face à un tremplin, le jet ski s'y cale tout seul.</p>
     <p><button class="bouton principal large" data-action="piloter">🌊 Piloter</button></p>
     <ul class="commandes">
       <li><b>Tourner</b> : maintiens le côté gauche ou droit de l'écran (← → au clavier)</li>
@@ -576,13 +577,15 @@ export function panneauCircuit(ctx) {
     ? `<p><button class="bouton principal large" data-action="conduire">🏎️ Conduire jusqu'au circuit</button></p>`
     : `<p class="discret">Déclare ta voiture dans le garage (panneau de la Maison 🏠) pour venir rouler ici.</p>`;
   return `
-    <p>Une piste sur l'île d'à côté, par le pont. Pars du garage, suis la route
-      goudronnée, traverse le pont et boucle des tours : chacun est chronométré.</p>
+    <p>Une grande piste de 240 m sur l'île d'à côté, par le pont : ligne droite,
+      grandes courbes et épingles. Pars du garage, traverse le pont et boucle des
+      tours : chacun est chronométré.</p>
     ${action}
     <ul class="commandes">
       <li><b>Tourner</b> : maintiens le côté gauche ou droit de l'écran (← →)</li>
       <li><b>Freiner, reculer</b> : les deux côtés à la fois (↓)</li>
       <li><b>Turbo</b> : bouton 🚀 (Espace), puis il se recharge</li>
+      <li><b>Aide</b> : volant lâché, la voiture revient doucement au milieu de la piste ; les virages serrés, c'est à toi.</li>
       <li>Plus vite sur le goudron, plus lent dans l'herbe et le sable.</li>
     </ul>
     <h3>Records</h3>

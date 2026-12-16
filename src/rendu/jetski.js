@@ -12,22 +12,37 @@ const sombre = mat(0x23262d);
 const chrome = mat(0xb9c2cc, { metalness: 0.6, roughness: 0.35 });
 const PEINTURE = 0x13a3b5;
 
-// Coque : une boîte dont l'avant s'affine et remonte, au fond en V.
+// Vue de dessus : arrière carré aux coins arrondis, flancs, nez effilé.
+function contourCoque(echelle = 1) {
+  const f = new THREE.Shape();
+  const k = echelle;
+  f.moveTo(-0.34 * k, -1.02 * k);
+  f.lineTo(0.34 * k, -1.02 * k);
+  f.quadraticCurveTo(0.45 * k, -1.02 * k, 0.45 * k, -0.85 * k);
+  f.lineTo(0.45 * k, 0.15 * k);
+  f.quadraticCurveTo(0.42 * k, 0.8 * k, 0, 1.18 * k);
+  f.quadraticCurveTo(-0.42 * k, 0.8 * k, -0.45 * k, 0.15 * k);
+  f.lineTo(-0.45 * k, -0.85 * k);
+  f.quadraticCurveTo(-0.45 * k, -1.02 * k, -0.34 * k, -1.02 * k);
+  return f;
+}
+
+// La coque : le contour extrudé vers le haut, arrondi, au fond en V, le nez
+// qui remonte.
 function geometrieCoque() {
-  const geo = new THREE.BoxGeometry(0.84, 0.34, 2.1, 1, 1, 3);
+  const geo = new THREE.ExtrudeGeometry(contourCoque(), {
+    depth: 0.26, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.06, bevelSegments: 3, curveSegments: 10,
+  });
+  geo.rotateX(Math.PI / 2); // le contour (x, y) passe dans le plan (x, z), nez vers +z, l'épaisseur vers le bas
+  geo.translate(0, 0.32, 0);
   const p = geo.attributes.position;
   for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i);
-    const y = p.getY(i);
+    let x = p.getX(i);
+    let y = p.getY(i);
     const z = p.getZ(i);
-    let nx = x;
-    let ny = y;
-    if (z > 1) {
-      nx *= 0.2;
-      if (y < 0) ny += 0.26;
-    }
-    if (y < 0) nx *= 0.72;
-    p.setXYZ(i, nx, ny, z);
+    if (y < 0.15) x *= 0.62 + y * 1.6; // fond en V
+    if (z > 0.45 && y < 0.2) y += (z - 0.45) * 0.32; // le nez remonte
+    p.setXYZ(i, x, y, z);
   }
   geo.computeVertexNormals();
   return geo;
@@ -35,39 +50,62 @@ function geometrieCoque() {
 
 export function construireJetski({ pilote = false, couleur = PEINTURE } = {}) {
   const g = new THREE.Group();
-  const peinture = mat(couleur);
-  const coque = new THREE.Mesh(geometrieCoque(), blanc);
-  coque.position.y = 0.17;
-  const pont = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.1, 1.4), peinture);
-  pont.position.set(0, 0.36, -0.15);
-  const capot = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.16, 0.55), peinture);
-  capot.position.set(0, 0.42, 0.62);
-  capot.rotation.x = 0.25;
-  const selle = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.14, 0.8), sombre);
-  selle.position.set(0, 0.48, -0.35);
-  const colonne = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.3, 0.12), sombre);
-  colonne.position.set(0, 0.6, 0.3);
+  const peinture = new THREE.MeshStandardMaterial({ color: couleur, roughness: 0.35, metalness: 0.2 });
+  const coque = new THREE.Mesh(geometrieCoque(), mat(0xf7f7f2, { flatShading: false, roughness: 0.4 }));
+  // Le pont coloré, un peu plus petit que la coque.
+  const geoPont = new THREE.ExtrudeGeometry(contourCoque(0.9), { depth: 0.08, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 2, curveSegments: 10 });
+  geoPont.rotateX(Math.PI / 2);
+  const pont = new THREE.Mesh(geoPont, peinture);
+  pont.position.y = 0.44;
+  // Capot avant arrondi et petit pare-brise fumé.
+  const capot = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), peinture);
+  capot.scale.set(1.15, 0.6, 1.5);
+  capot.position.set(0, 0.44, 0.55);
+  const parebrise = new THREE.Mesh(
+    new THREE.BoxGeometry(0.42, 0.14, 0.03),
+    new THREE.MeshStandardMaterial({ color: 0x1f3442, roughness: 0.1, metalness: 0.5, transparent: true, opacity: 0.8 }),
+  );
+  parebrise.position.set(0, 0.66, 0.36);
+  parebrise.rotation.x = -0.6;
+  // Selle longue et rembourrée.
+  const selle = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.62, 4, 10), sombre);
+  selle.rotation.x = Math.PI / 2;
+  selle.scale.set(1.15, 1, 0.75);
+  selle.position.set(0, 0.6, -0.35);
+  // Colonne, guidon chromé et poignées.
+  const colonne = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.3, 8), sombre);
+  colonne.position.set(0, 0.7, 0.2);
   colonne.rotation.x = -0.4;
-  const guidon = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.7, 6), chrome);
+  const guidon = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.62, 8), chrome);
   guidon.rotation.z = Math.PI / 2;
-  guidon.position.set(0, 0.76, 0.24);
-  const bande = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.06, 1.7), peinture);
-  bande.position.set(0, 0.12, -0.12);
+  guidon.position.set(0, 0.84, 0.15);
+  for (const s of [-1, 1]) {
+    const poignee = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.12, 8), sombre);
+    poignee.rotation.z = Math.PI / 2;
+    poignee.position.set(s * 0.3, 0.84, 0.15);
+    g.add(poignee);
+  }
+  // Liseré sur les flancs.
+  for (const s of [-1, 1]) {
+    const lisere = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.05, 1.3), peinture);
+    lisere.position.set(s * 0.49, 0.24, -0.3);
+    g.add(lisere);
+  }
   const phare = new THREE.Mesh(
-    new THREE.BoxGeometry(0.22, 0.07, 0.04),
+    new THREE.SphereGeometry(0.06, 10, 8),
     new THREE.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xffe9a8, emissiveIntensity: 0.3 }),
   );
-  phare.position.set(0, 0.46, 0.92);
-  phare.rotation.x = 0.25;
-  for (const m of [coque, pont, capot, selle, colonne, guidon, bande]) m.castShadow = true;
-  g.add(coque, pont, capot, selle, colonne, guidon, bande, phare);
+  phare.scale.set(1.6, 0.7, 1);
+  phare.position.set(0, 0.56, 1.0);
+  for (const m of [coque, pont, capot, selle, colonne, guidon]) m.castShadow = true;
+  g.add(coque, pont, capot, parebrise, selle, colonne, guidon, phare);
   g.userData.phare = phare.material;
   if (pilote) {
-    // Debout sur le pont, gilet orange, penché vers le guidon.
+    // Accroupi sur la selle, gilet orange, penché vers le guidon.
     const p = silhouette(0xf1c7a0, { haut: 0xff7a1a, bas: 0x2b3a55, cheveux: 0x4a2c1a });
-    p.scale.setScalar(0.9);
-    p.position.set(0, 0.4, -0.3);
-    p.rotation.x = 0.28;
+    p.scale.setScalar(0.85);
+    p.position.set(0, 0.42, -0.32);
+    p.rotation.x = 0.5;
     g.add(p);
     g.userData.pilote = p;
   }
@@ -91,6 +129,22 @@ function construireBosse(b) {
   const rampe = new THREE.Mesh(geo, [mat(b.mega ? 0x7b4bd8 : 0xff8a3d), mat(b.mega ? 0xf3ecff : 0xfff1d0)]);
   rampe.castShadow = true;
   g.add(rampe);
+  // Des flèches sur chaque pente, vers le sommet : on voit de loin par où monter.
+  const fleches = new THREE.MeshBasicMaterial({ map: textureFleches(b.mega ? "#ffd23f" : "#e8452c"), transparent: true, depthWrite: false });
+  const pente = Math.atan2(H, L / 2 - plateau);
+  const longueurPente = Math.hypot(H, L / 2 - plateau);
+  for (const sens of [0, Math.PI]) {
+    const cote = new THREE.Group();
+    cote.rotation.y = sens;
+    const support = new THREE.Group();
+    support.position.set(0, H / 2 + 0.02, -(L / 2 + plateau) / 2);
+    support.rotation.x = -pente;
+    const plan = new THREE.Mesh(new THREE.PlaneGeometry(W * 0.7, longueurPente * 0.8), fleches);
+    plan.rotation.x = -Math.PI / 2;
+    support.add(plan);
+    cote.add(support);
+    g.add(cote);
+  }
   const jaune = mat(0xffd23f);
   const rf = b.mega ? 0.32 : 0.2;
   for (const s of [-1, 1]) {
@@ -113,6 +167,31 @@ function construireBosse(b) {
     g.add(mat2, fanion);
   }
   return g;
+}
+
+// Trois chevrons qui pointent vers le bas de la toile (le haut de la pente).
+let FLECHES = {};
+function textureFleches(couleur) {
+  if (FLECHES[couleur]) return FLECHES[couleur];
+  const toile = document.createElement("canvas");
+  toile.width = 64;
+  toile.height = 128;
+  const c = toile.getContext("2d");
+  c.strokeStyle = couleur;
+  c.lineWidth = 11;
+  c.lineCap = "round";
+  c.lineJoin = "round";
+  for (let k = 0; k < 3; k++) {
+    const y = 22 + k * 38;
+    c.beginPath();
+    c.moveTo(10, y);
+    c.lineTo(32, y + 20);
+    c.lineTo(54, y);
+    c.stroke();
+  }
+  const t = new THREE.CanvasTexture(toile);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return (FLECHES[couleur] = t);
 }
 
 // Un îlot : sable, rocher et un palmier penché.
@@ -215,7 +294,7 @@ export function creerBalade(scene) {
     new THREE.CircleGeometry(0.35, 8).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.42, depthWrite: false }),
   );
-  const gouttes = creerParticules(60, new THREE.IcosahedronGeometry(0.09, 0), new THREE.MeshBasicMaterial({ color: 0xeaf8ff }));
+  const gouttes = creerParticules(90, new THREE.IcosahedronGeometry(0.09, 0), new THREE.MeshBasicMaterial({ color: 0xeaf8ff }));
   groupe.add(sillage.mesh, gouttes.mesh);
 
   const bosses = BOSSES.map((b) => {
@@ -235,6 +314,7 @@ export function creerBalade(scene) {
   const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 500);
   const vise = new THREE.Vector3();
   let capCamera = 0;
+  let fovBase = 58;
   let s = null;
   let inclinaison = 0;
   let tangage = 0;
@@ -253,6 +333,10 @@ export function creerBalade(scene) {
     else camera.position.lerp(but, Math.min(1, dt * 6));
     vise.set(s.x + fx * 4, s.y + 0.5, s.z + fz * 4);
     camera.lookAt(vise);
+    // Un peu plus large quand on file : la vitesse se sent.
+    const fov = fovBase + Math.max(0, s.v - 7) * 0.7;
+    camera.fov += (fov - camera.fov) * (dt === null ? 1 : Math.min(1, dt * 3));
+    camera.updateProjectionMatrix();
   }
 
   function demarrer(t) {
@@ -300,8 +384,8 @@ export function creerBalade(scene) {
     // Position et attitude : penché dans les virages, nez qui suit la houle
     // ou la trajectoire en l'air ; les figures ajoutent leurs tours complets
     // (vrille autour de la verticale, tonneau sur le côté, salto en arrière).
-    const sens = s.enLair ? 0 : (entrees.droite ? 1 : 0) - (entrees.gauche ? 1 : 0);
-    inclinaison += (sens * 0.38 * Math.min(1, s.v / 6) - inclinaison) * Math.min(1, dt * 6);
+    const sens = s.enLair ? 0 : s.guidon ?? 0;
+    inclinaison += (sens * 0.4 * Math.min(1, s.v / 6) - inclinaison) * Math.min(1, dt * 6);
     engin.position.set(s.x, s.y, s.z);
     const fx = Math.sin(s.cap);
     const fz = Math.cos(s.cap);
@@ -314,7 +398,7 @@ export function creerBalade(scene) {
     engin.rotation.y = s.cap + f.vrille * Math.PI * 2;
     engin.rotation.z = inclinaison + f.tonneau * f.sensTonneau * Math.PI * 2;
     const p = engin.userData.pilote;
-    p.position.y = 0.4 + (s.enLair ? 0.05 : Math.sin(t * 9) * 0.015 * (s.v / 13));
+    p.position.y = 0.42 + (s.enLair ? 0.05 : Math.sin(t * 9) * 0.015 * (s.v / 13));
 
     const mer = hauteurMer(s.x, s.z, t);
     const hauteur = Math.max(0, s.y - mer);
@@ -335,11 +419,14 @@ export function creerBalade(scene) {
         sillage.lancer({ x, z, y: mer + 0.04, vx: dx * c * 2.2, vz: dz * c * 2.2, vie: 1.8, taille: 0.45 + 0.5 * (s.v / 13), echelle: ecume });
       }
       if (s.v > 7) {
-        gouttes.lancer({
-          x: s.x - fx * 1.1, y: mer + 0.2, z: s.z - fz * 1.1,
-          vx: -fx * 1.5 + (Math.random() - 0.5), vz: -fz * 1.5 + (Math.random() - 0.5), vy: 2.4 + Math.random(),
-          vie: 0.5, taille: 1, echelle: goutte,
-        });
+        // La gerbe du jet d'eau, à l'arrière : plus haute quand on file.
+        for (let k = 0; k < 2; k++) {
+          gouttes.lancer({
+            x: s.x - fx * 1.1, y: mer + 0.25, z: s.z - fz * 1.1,
+            vx: -fx * (2 + Math.random()) + (Math.random() - 0.5) * 0.8, vz: -fz * (2 + Math.random()) + (Math.random() - 0.5) * 0.8,
+            vy: 2.2 + (s.v / 13) * 1.6 + Math.random(), vie: 0.6, taille: 0.9 + Math.random() * 0.6, echelle: goutte,
+          });
+        }
       }
     }
     sillage.animer(dt, (q, d) => {
@@ -368,7 +455,8 @@ export function creerBalade(scene) {
 
   function redimensionner(l, h) {
     camera.aspect = l / h;
-    camera.fov = camera.aspect < 0.8 ? 72 : 58;
+    fovBase = camera.aspect < 0.8 ? 72 : 58;
+    camera.fov = fovBase;
     camera.updateProjectionMatrix();
   }
 

@@ -28,23 +28,36 @@ export function contourIle(angle) {
 }
 
 // ------------------------------------------------------- île du circuit --
-// À 50 m au nord-ouest. Herbe jusqu'à `rayon`, plage jusqu'à `plage`.
+// Une grande île à 76 m au nord-ouest. Herbe jusqu'à `rayon`, plage jusqu'à `plage`.
 const DIAG = Math.SQRT1_2;
-export const ILE_CIRCUIT = { x: -50 * DIAG, z: -50 * DIAG, rayon: 15.5, plage: 18 };
+export const ILE_CIRCUIT = { x: -76 * DIAG, z: -76 * DIAG, rayon: 37, plage: 40 };
 
 export function contourCircuit(angle) {
   return 1 + 0.05 * Math.sin(2 * angle + 0.7) + 0.035 * Math.cos(5 * angle);
 }
 
+// Repère local de l'île du circuit : b vers le pont (vers le village), a en travers.
+const AXE_A = { x: DIAG, z: -DIAG };
+const AXE_B = { x: DIAG, z: DIAG };
+export function depuisCircuit(a, b) {
+  return { x: ILE_CIRCUIT.x + a * AXE_A.x + b * AXE_B.x, z: ILE_CIRCUIT.z + a * AXE_A.z + b * AXE_B.z };
+}
+export function versCircuit(x, z) {
+  const dx = x - ILE_CIRCUIT.x;
+  const dz = z - ILE_CIRCUIT.z;
+  return { a: dx * AXE_A.x + dz * AXE_A.z, b: dx * AXE_B.x + dz * AXE_B.z };
+}
+
 // ----------------------------------------------------------------- pont --
 // Un pont en arc, de l'herbe du village à l'herbe du circuit, assez haut au
 // milieu pour qu'un jet ski passe dessous.
+const BOUT_PONT = depuisCircuit(0, 35.5);
 export const PONT = {
   x0: -15.2 * DIAG, z0: -15.2 * DIAG, // tête côté village
-  x1: ILE_CIRCUIT.x + 14.5 * DIAG, z1: ILE_CIRCUIT.z + 14.5 * DIAG, // tête côté circuit
-  largeur: 4.4,
-  fleche: 2.6, // hauteur du tablier au milieu
-  piles: [0.3, 0.7], // fractions de la longueur où le pont porte sur des piles
+  x1: BOUT_PONT.x, z1: BOUT_PONT.z, // tête côté circuit
+  largeur: 4.6,
+  fleche: 3, // hauteur du tablier au milieu
+  piles: [0.25, 0.5, 0.75], // fractions de la longueur où le pont porte sur des piles
 };
 PONT.longueur = Math.hypot(PONT.x1 - PONT.x0, PONT.z1 - PONT.z0);
 PONT.cap = Math.atan2(PONT.x1 - PONT.x0, PONT.z1 - PONT.z0); // direction village → circuit
@@ -108,41 +121,78 @@ export function distanceSegment(x, z, s) {
 }
 
 // ---------------------------------------------------------------- piste --
-// Une boucle fermée autour du centre de l'île du circuit, échantillonnée en
-// N points. L'indice 0 (ligne de départ) est du côté du pont.
-export const PISTE = { largeur: 5.2, points: 120, portes: 4 };
+// Un serpentin d'environ 240 m : la ligne droite du départ face au pont, un
+// grand virage, le retour par le bas, puis deux épingles qui remontent. Des
+// points de passage (repère local a, b) lissés en courbe, puis rééchantillonnés
+// tous les `pas` mètres. L'indice 0 est la ligne de départ ; les indices
+// croissants vont dans le sens de la course.
+export const PISTE = { largeur: 6, pas: 0.8, portes: 6 };
+// Le tracé change parfois : le meilleur tour n'est gardé que pour ce tracé-ci.
+export const VERSION_PISTE = 2;
+export const TRACE = [
+  [14, 24], [0, 24.5], [-14, 24], [-22.5, 17.5], [-27, 5.5], [-26.5, -7], [-21, -18], [-10, -25], [4, -26],
+  [16, -24], [23, -20], [24.5, -15.5], [23, -11], [16, -7.5], [6, -7], [-6, -8], [-13, -6], [-16.5, -0.5],
+  [-14, 5], [-8, 7.5], [0, 7.5], [9, 7.5], [17, 9.5], [22, 15.5], [20, 21.5],
+];
+const LIGNE = [-8, 24.3]; // la ligne de départ, sur la droite face au pont
+
+// Catmull-Rom centripète : passe par les points sans faire de boucles.
+function catmullRom(p0, p1, p2, p3, t) {
+  const d = (a, b) => Math.sqrt(Math.hypot(b[0] - a[0], b[1] - a[1])) || 1e-3;
+  const t1 = d(p0, p1);
+  const t2 = t1 + d(p1, p2);
+  const t3 = t2 + d(p2, p3);
+  const tt = t1 + (t2 - t1) * t;
+  const mix = (a, b, ta, tb) => [0, 1].map((k) => ((tb - tt) * a[k] + (tt - ta) * b[k]) / (tb - ta));
+  const a1 = mix(p0, p1, 0, t1);
+  const a2 = mix(p1, p2, t1, t2);
+  const a3 = mix(p2, p3, t2, t3);
+  return mix(mix(a1, a2, 0, t2), mix(a2, a3, t1, t3), t1, t2);
+}
 
 export function tracePiste() {
-  const n = PISTE.points;
-  const vers = Math.atan2(PONT.z1 - ILE_CIRCUIT.z, PONT.x1 - ILE_CIRCUIT.x); // direction du pont vu du centre
-  const pts = [];
+  const n = TRACE.length;
+  const dense = [];
   for (let i = 0; i < n; i++) {
-    const th = (i / n) * Math.PI * 2;
-    // Un haricot : une ellipse cabossée, deux lignes droites et des virages variés.
-    const r = 1 + 0.14 * Math.sin(3 * th + 0.4);
-    const lx = 10.2 * Math.cos(th) * r;
-    const lz = 7.2 * Math.sin(th) * r + 1.6 * Math.sin(2 * th);
-    // L'axe long en travers du pont : lz pointe vers le pont, lx le long de la
-    // perpendiculaire ; la ligne droite du départ passe devant l'arrivée du pont.
-    const ca = Math.cos(vers);
-    const sa = Math.sin(vers);
-    pts.push({ x: ILE_CIRCUIT.x - lx * sa + lz * ca, z: ILE_CIRCUIT.z + lx * ca + lz * sa });
+    for (let k = 0; k < 40; k++) dense.push(catmullRom(TRACE[(i + n - 1) % n], TRACE[i], TRACE[(i + 1) % n], TRACE[(i + 2) % n], k / 40));
   }
-  // Ligne de départ : le point le plus proche du pont.
-  let meilleur = 0;
-  let dmin = Infinity;
-  pts.forEach((p, i) => {
-    const d = Math.hypot(p.x - PONT.x1, p.z - PONT.z1);
-    if (d < dmin) {
-      dmin = d;
-      meilleur = i;
-    }
+  const cumul = [0];
+  for (let i = 1; i <= dense.length; i++) {
+    const a = dense[i - 1];
+    const b = dense[i % dense.length];
+    cumul.push(cumul[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1]));
+  }
+  const longueur = cumul[dense.length];
+  const total = Math.round(longueur / PISTE.pas);
+  const local = [];
+  let j = 0;
+  for (let i = 0; i < total; i++) {
+    const s = (i * longueur) / total;
+    while (cumul[j + 1] < s) j++;
+    const f = (s - cumul[j]) / (cumul[j + 1] - cumul[j]);
+    const a = dense[j];
+    const b = dense[(j + 1) % dense.length];
+    local.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]);
+  }
+  // On commence à la ligne de départ.
+  let depart = 0;
+  local.forEach((p, i) => {
+    if (Math.hypot(p[0] - LIGNE[0], p[1] - LIGNE[1]) < Math.hypot(local[depart][0] - LIGNE[0], local[depart][1] - LIGNE[1])) depart = i;
   });
-  return [...pts.slice(meilleur), ...pts.slice(0, meilleur)];
+  return [...local.slice(depart), ...local.slice(0, depart)].map(([a, b]) => depuisCircuit(a, b));
 }
 
 let PISTE_CACHE = null;
 export const piste = () => (PISTE_CACHE ??= tracePiste());
+export const longueurPiste = () => piste().length * PISTE.pas;
+
+// La direction de la course au point i (cap, comme la voiture).
+export function capPiste(i, pts = piste()) {
+  const n = pts.length;
+  const a = pts[(i + n - 1) % n];
+  const b = pts[(i + 1) % n];
+  return Math.atan2(b.x - a.x, b.z - a.z);
+}
 
 // Le point de la piste le plus proche : son indice et la distance à l'axe.
 export function surLaPiste(x, z, pts = piste()) {
@@ -168,18 +218,52 @@ export function surLaPiste(x, z, pts = piste()) {
   return { indice: i0, distance: d };
 }
 
-// Accès : du bout du pont jusqu'à la piste, un peu avant la ligne de départ
-// (pas dans les poteaux de l'arche) : on rejoint la piste, puis on passe la ligne.
+// Accès : du bout du pont tout droit jusqu'à la ligne droite du départ.
+export function jonction() {
+  return surLaPiste(PONT.x1, PONT.z1).indice;
+}
 export function routeAcces() {
-  const pts = piste();
-  const d = pts[pts.length - 12];
-  return { x0: PONT.x1, z0: PONT.z1, x1: d.x, z1: d.z, largeur: 3.4 };
+  const d = piste()[jonction()];
+  return { x0: PONT.x1, z0: PONT.z1, x1: d.x, z1: d.z, largeur: 3.6 };
 }
 
 // ------------------------------------------------------------ surfaces --
 
-export function routes() {
-  return [...chemins(), ...ROUTE_PONT, routeAcces()];
+let ROUTES = null;
+export const routes = () => (ROUTES ??= [...chemins(), ...ROUTE_PONT, routeAcces()]);
+
+// L'aide au volant : le cap qui ramène doucement au milieu de la piste, de la
+// route ou du pont, en visant un point de l'axe quelques mètres devant (dans
+// le sens où l'on roule). null hors des routes.
+const VISEE = 6.4; // m
+export function capGuide(x, z, cap) {
+  const fx = Math.sin(cap);
+  const fz = Math.cos(cap);
+  const vers = (px, pz) => Math.atan2(px - x, pz - z);
+  const surAxe = (s) => {
+    const vx = s.x1 - s.x0;
+    const vz = s.z1 - s.z0;
+    const l = Math.hypot(vx, vz) || 1;
+    const t = ((x - s.x0) * vx + (z - s.z0) * vz) / l;
+    const sens = fx * vx + fz * vz >= 0 ? 1 : -1;
+    return vers(s.x0 + (vx / l) * (t + sens * VISEE), s.z0 + (vz / l) * (t + sens * VISEE));
+  };
+  if (surLePont(x, z).dedans) return surAxe({ x0: PONT.x0, z0: PONT.z0, x1: PONT.x1, z1: PONT.z1 });
+  const v = versCircuit(x, z);
+  if (Math.hypot(v.a, v.b) < ILE_CIRCUIT.plage) {
+    const pts = piste();
+    const p = surLaPiste(x, z, pts);
+    if (p.distance <= PISTE.largeur / 2) {
+      const n = pts.length;
+      const sens = Math.cos(capPiste(p.indice, pts) - cap) >= 0 ? 1 : -1;
+      const c = pts[(p.indice + sens * Math.round(VISEE / PISTE.pas) + n) % n];
+      return vers(c.x, c.z);
+    }
+  }
+  for (const s of routes()) {
+    if (distanceSegment(x, z, s) <= s.largeur / 2) return surAxe(s);
+  }
+  return null;
 }
 
 // Sur quoi roule-t-on en (x, z) : "piste", "route", "herbe", "sable", ou

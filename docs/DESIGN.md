@@ -264,7 +264,7 @@ tests/                  node --test, sur src/core et les calculs copiés
   derniereVisite: { /* instantané pour le récap (M4) */ },
   jeux: {                                          // records des mini-jeux
     jetski: { record: 1.3, sauts: 42, figures: 2 },
-    circuit: { tour: 14.2, tours: 9 },             // meilleur tour (s), tours bouclés
+    circuit: { tour: 17.4, tours: 9, piste: 2 },   // meilleur tour (s), tours bouclés, version du tracé
   },
 }
 ```
@@ -399,10 +399,18 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      lance une **vrille** : finie avant de toucher l'eau, « 🌀 Vrille ! » ; pas finie, plouf
      et on repart doucement.
    - **Limites** : on glisse le long de la plage, du ponton, de la barque et du voilier ; un
-     mur invisible à 46 m ramène vers l'île.
+     mur invisible à 52 m ramène vers l'île ; la grande île du circuit et les piles du pont
+     arrêtent aussi l'engin.
    - **Effets** : écume en V derrière, gerbe à pleine vitesse, éclaboussures à l'atterrissage,
      ombre ronde sous l'engin qui dit la hauteur, phare avant la nuit ; moteur dont la note
      suit la vitesse et plouf (si le son est activé).
+   - **Prise en main** : le guidon se tourne et se redresse progressivement (pas de coups
+     de guidon). Guidon lâché, si un tremplin est droit devant dans son axe (à moins de
+     18 m), un **aimant** cale doucement l'engin sur son milieu. Des **flèches** sur les
+     pentes montrent par où monter ; les tremplins sont plus larges (3,2 m, 5 m pour les
+     grands). La caméra s'élargit avec la vitesse ; gerbe d'eau à l'arrière.
+   - **Modèle** : coque arrondie au nez effilé et au fond en V, pont coloré, capot,
+     pare-brise fumé, selle, guidon chromé ; pilote penché.
    - **Méga-tremplins** : trois grands tremplins violets au large (à 37 m, drapeaux
      jaunes) envoient bien plus haut (près de 2 s en l'air). En l'air : ⤴ ajoute une
      **vrille** (une de plus à chaque appui), tenir un côté fait un **tonneau**, tenir les
@@ -439,23 +447,44 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      bouton « 🏎️ Conduire jusqu'au circuit » de la Maison. Le panneau 🏁 au bout du pont
      dit les records.
    - **Géographie** (`core/geographie.js`, pure et testée) : les chemins du village sont
-     **élargis** ; une **route goudronnée** part du garage vers un **pont en arc** (piles
-     dans l'eau, garde-corps) qui mène à l'**île du circuit**, au nord-ouest. Une route
-     d'accès rejoint la piste.
-   - **Piste** : une boucle en haricot de 5 m de large, vibreurs rouge et blanc, arche de
-     départ « MONEY-G GP », tribune, piles de pneus, fanions.
-   - **Conduite** : la voiture du garage (son modèle), caméra derrière. Elle avance toute
-     seule à la vitesse du sol (piste > route > herbe > sable) ; tenir un côté pour tourner,
-     les deux (ou ↓) pour freiner puis reculer ; 🚀 turbo (recharge 5 s). Elle ne va pas
-     dans l'eau et longe les murs au lieu d'y rester collée. Phares la nuit, poussière hors
-     de la route.
-   - **Chrono** : la piste est coupée en 4 portes ; un tour compte en repassant la ligne
+     **élargis** ; une **route goudronnée** part du garage vers un **pont en arc** de 25 m
+     (trois paires de piles dans l'eau, garde-corps, lampadaires) qui mène à la **grande
+     île du circuit** (37 m de rayon), au nord-ouest. Une route d'accès tout droit rejoint
+     la ligne droite du départ, 8 m avant la ligne.
+   - **Piste** : un **serpentin de 240 m** et 6 m de large (points de passage lissés en
+     courbe de Catmull-Rom, rééchantillonnés tous les 0,8 m) : la ligne droite face au
+     pont, un grand virage, le retour par le bas, puis deux épingles qui remontent.
+     Goudron grainé, lignes blanches de bord, vibreurs rouge et blanc dans les virages,
+     damier et grille de départ. Testé : jamais deux portions trop proches, aucun virage
+     sous 4,5 m de rayon.
+   - **Décor** (`core/decorCircuit.js`, pur et testé : rien sur la piste ni la route) :
+     portique à feux « MONEY-G GRAND PRIX », tribune de 5 rangs pleine de spectateurs, tour
+     de contrôle vitrée au drapeau à damier, panneaux, lampadaires, piles de pneus à
+     l'extérieur des épingles, environ 70 arbres, fanions sur la plage. Tout ce qui a du
+     volume est un obstacle.
+   - **Conduite** : une **petite voiture de course** d'après le modèle du garage (citadine
+     verte n° 3, berline bleue n° 5, sportive rouge n° 7 à aileron : carrosserie arrondie,
+     vitres fumées, pilote casqué, bandes, roues qui tournent et braquent, feux stop),
+     caméra derrière qui suit en douceur. Elle avance toute seule à la vitesse du sol
+     (piste 15 > route 10 > herbe > sable) ; tenir un côté pour tourner — le volant se
+     tourne et se redresse **progressivement**, et serre plus à basse vitesse ; braquer fort
+     ralentit un peu, si bien que les épingles passent sans freiner. Les deux côtés (ou ↓)
+     freinent puis reculent ; 🚀 turbo (recharge 4 s).
+   - **Aide au volant** : volant lâché, la voiture vise un point de l'axe 6 m devant et
+     revient doucement au milieu de la piste, de la route ou du pont. Elle est plafonnée :
+     sans rien toucher, on sort au premier virage (testé).
+   - **Limites** : elle ne va pas dans l'eau et longe les murs au lieu d'y rester collée.
+     Phares la nuit, poussière hors de la route. Le soleil suit l'engin pendant une balade :
+     les ombres restent nettes loin du village.
+   - **Chrono** : la piste est coupée en 6 portes ; un tour compte en repassant la ligne
      après toutes les portes dans l'ordre, dans un sens ou dans l'autre. Couper ne compte
-     pas. L'écran dit la vitesse, le tour en cours et le meilleur.
+     pas. L'écran dit la vitesse, le tour en cours et le meilleur. Un tour prend 16 à 20 s.
    - **Records** : meilleur tour et tours bouclés, dans `etat.jeux.circuit`, enregistrés au
-     retour au garage. Jamais de 🪙 ni de 🎟️.
-   - **Code** : `core/geographie.js`, `core/voiture.js` (conduite, sol, obstacles, chrono),
-     `rendu/circuit.js` (île, piste, pont), `rendu/voiture.js` (voiture, caméra, effets).
+     retour au garage, avec la version du tracé (`piste`) : un meilleur tour fait sur un
+     ancien tracé est oublié, les tours bouclés restent. Jamais de 🪙 ni de 🎟️.
+   - **Code** : `core/geographie.js`, `core/decorCircuit.js`, `core/voiture.js` (conduite,
+     sol, aide, obstacles, chrono), `rendu/circuit.js` (île, piste, décor, pont),
+     `rendu/voiture.js` (voiture, caméra, effets).
 
 ## 9. Hors v1
 

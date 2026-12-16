@@ -706,9 +706,9 @@ function surEvenementVoiture(e) {
 
 // Les commandes sont les mêmes pour tous les engins ; seuls les mots changent.
 const MOTS_PILOTAGE = {
-  jetski: { quitter: "⚓ Ponton", bouton: "⤴", aide: "Maintiens à gauche ou à droite pour tourner · ⤴ pour sauter, puis figures en l'air" },
+  jetski: { quitter: "⚓ Ponton", bouton: "⤴", aide: "Maintiens à gauche ou à droite pour tourner · lâche face à un tremplin, tu y vas tout droit · ⤴ saut, puis figures" },
   monture: { quitter: "🏠 Enclos", bouton: "⤴", aide: "Maintiens à gauche ou à droite pour tourner · les deux pour t'arrêter · ⤴ pour sauter" },
-  voiture: { quitter: "🏠 Garage", bouton: "🚀", aide: "Maintiens à gauche ou à droite pour tourner · les deux pour freiner · 🚀 turbo · direction le pont !" },
+  voiture: { quitter: "🏠 Garage", bouton: "🚀", aide: "Maintiens à gauche ou à droite pour tourner · lâche, elle reste dans sa voie · les deux pour freiner · 🚀 turbo" },
 };
 function montrerPilotage(type) {
   const mots = MOTS_PILOTAGE[type];

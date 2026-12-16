@@ -1,8 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  ILE_CIRCUIT, PISTE, PONT, hauteurPont, hauteurSol, piste, surLaPiste, surLePont, surface, chemins, EMPLACEMENTS,
+  ILE_CIRCUIT, PISTE, PONT, contourCircuit, hauteurPont, jonction, longueurPiste, hauteurSol, piste, surLaPiste, surLePont, surface, chemins, EMPLACEMENTS,
+  capPiste, routeAcces, VERSION_PISTE,
 } from "../src/core/geographie.js";
+import { decorCircuit } from "../src/core/decorCircuit.js";
+import { dedansObstacle } from "../src/core/monture.js";
 import { DEPART_GARAGE, VITESSES, chrono, noterCircuit, nouvelleVoiture, nouveauTour, pasVoiture, suivreTour } from "../src/core/voiture.js";
 import { validerJeux } from "../src/core/jetski.js";
 
@@ -32,16 +35,43 @@ test("géographie : le pont relie l'herbe du village à celle du circuit, en arc
   assert.equal(surface(milieu.x + 4, milieu.z - 4), null);
 });
 
-test("géographie : la piste fait une boucle sur l'île du circuit, départ côté pont", () => {
+test("géographie : une longue piste sur l'île du circuit, départ côté pont", () => {
   const pts = piste();
-  assert.equal(pts.length, PISTE.points);
+  const n = pts.length;
+  assert.ok(longueurPiste() > 200, `longueur ${longueurPiste()} m`);
   for (const p of pts) {
     const r = Math.hypot(p.x - ILE_CIRCUIT.x, p.z - ILE_CIRCUIT.z);
-    assert.ok(r < ILE_CIRCUIT.rayon - 1, `point à ${r.toFixed(1)} m du centre`);
+    const bord = ILE_CIRCUIT.rayon * contourCircuit(Math.atan2(p.z - ILE_CIRCUIT.z, p.x - ILE_CIRCUIT.x));
+    assert.ok(r < bord - PISTE.largeur / 2 - 2, `point à ${r.toFixed(1)} m du centre, herbe jusqu'à ${bord.toFixed(1)}`);
   }
+  // Points régulièrement espacés.
+  for (let i = 0; i < n; i++) {
+    const d = Math.hypot(pts[(i + 1) % n].x - pts[i].x, pts[(i + 1) % n].z - pts[i].z);
+    assert.ok(Math.abs(d - PISTE.pas) < 0.1, `écart ${d} au point ${i}`);
+  }
+  // Deux portions qui ne se suivent pas ne se touchent pas (de l'herbe entre elles).
+  for (let i = 0; i < n; i += 2) {
+    for (let k = i + 1; k < n; k += 2) {
+      if (Math.min(k - i, n - k + i) * PISTE.pas < 20) continue;
+      const d = Math.hypot(pts[i].x - pts[k].x, pts[i].z - pts[k].z);
+      assert.ok(d > PISTE.largeur + 3, `portions ${i} et ${k} à ${d.toFixed(1)} m`);
+    }
+  }
+  // Pas de virage plus serré que 4,5 m de rayon.
+  for (let i = 0; i < n; i++) {
+    const a = pts[(i + n - 4) % n];
+    const b = pts[i];
+    const c = pts[(i + 4) % n];
+    const croix = Math.abs((b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x));
+    const r = (Math.hypot(b.x - a.x, b.z - a.z) * Math.hypot(c.x - b.x, c.z - b.z) * Math.hypot(c.x - a.x, c.z - a.z)) / (2 * croix || 1e-9);
+    assert.ok(r > 4.5, `rayon ${r.toFixed(1)} m au point ${i}`);
+  }
+  // La route d'accès part du pont et rejoint la ligne droite un peu avant la ligne.
+  const j = jonction();
+  assert.ok(n - j > 5 && n - j < 15, `jonction à ${n - j} points de la ligne`);
   const d0 = Math.hypot(pts[0].x - PONT.x1, pts[0].z - PONT.z1);
-  const loin = Math.max(...pts.map((p) => Math.hypot(p.x - PONT.x1, p.z - PONT.z1)));
-  assert.ok(d0 < 8 && loin > 15, `départ à ${d0.toFixed(1)} m du pont`);
+  assert.ok(d0 < 16, `départ à ${d0.toFixed(1)} m du pont`);
+  assert.equal(surface((PONT.x1 + pts[j].x) / 2, (PONT.z1 + pts[j].z) / 2), "route");
   assert.equal(surface(pts[10].x, pts[10].z), "piste");
   assert.equal(surLaPiste(pts[30].x, pts[30].z).indice, 30);
 });
@@ -75,7 +105,7 @@ test("voiture : freiner arrête puis recule ; elle ne tourne pas à l'arrêt", (
   assert.ok(recul.v < -2);
   const arret = { ...nouvelleVoiture(), v: 0 };
   const r = pasVoiture(arret, { ...rien, gauche: true }, DT, 0);
-  assert.ok(Math.abs(r.etat.cap - arret.cap) < 0.01);
+  assert.ok(Math.abs(Math.sin(r.etat.cap - arret.cap)) < 0.01);
 });
 
 test("voiture : le turbo pousse au-delà de la pointe, puis se recharge", () => {
@@ -143,8 +173,10 @@ test("chrono : couper la piste ne compte pas", () => {
   let tour = nouveauTour();
   const evenements = [];
   // Départ, puis on saute directement de l'autre côté de la ligne.
-  for (const i of [118, 119, 0, 1, 2, 3, 117, 118, 119, 0, 1]) {
-    const r = suivreTour(tour, pts[i].x, pts[i].z, i, pts);
+  const n = pts.length;
+  for (const i of [-2, -1, 0, 1, 2, 3, -3, -2, -1, 0, 1]) {
+    const k = (i + n) % n;
+    const r = suivreTour(tour, pts[k].x, pts[k].z, k, pts);
     tour = r.tour;
     evenements.push(...r.evenements);
   }
@@ -156,8 +188,65 @@ test("chrono : affichage et record dans l'état du village", () => {
   assert.equal(chrono(83.06), "1:23,1");
   const etat = { jeux: undefined };
   const e1 = noterCircuit(etat, { meilleur: 24.5, tours: 3 }, validerJeux);
-  assert.deepEqual(e1.jeux.circuit, { tour: 24.5, tours: 3 });
+  assert.deepEqual(e1.jeux.circuit, { tour: 24.5, tours: 3, piste: VERSION_PISTE });
   const e2 = noterCircuit(e1, { meilleur: 26, tours: 1 }, validerJeux);
-  assert.deepEqual(e2.jeux.circuit, { tour: 24.5, tours: 4 });
+  assert.deepEqual(e2.jeux.circuit, { tour: 24.5, tours: 4, piste: VERSION_PISTE });
   assert.equal(noterCircuit(e2, { meilleur: null, tours: 0 }, validerJeux), null);
+});
+
+test("chrono : un meilleur tour fait sur l'ancien tracé ne compte plus (les tours restent)", () => {
+  const ancien = { jeux: { circuit: { tour: 12.5, tours: 6 } } };
+  assert.deepEqual(validerJeux(ancien.jeux).circuit, { tour: 0, tours: 6, piste: VERSION_PISTE });
+  const e = noterCircuit(ancien, { meilleur: 19.2, tours: 1 }, validerJeux);
+  assert.deepEqual(e.jeux.circuit, { tour: 19.2, tours: 7, piste: VERSION_PISTE });
+});
+
+test("décor du circuit : rien sur la piste ni sur la route d'accès, et de quoi meubler l'île", () => {
+  const d = decorCircuit();
+  const acces = routeAcces();
+  assert.ok(d.arbres.length >= 30, `${d.arbres.length} arbres`);
+  assert.ok(d.pneus.length >= 10, `${d.pneus.length} piles de pneus`);
+  for (const o of d.obstacles) {
+    for (const p of piste()) assert.equal(dedansObstacle(o, p.x, p.z, PISTE.largeur / 2), null, `obstacle sur la piste en ${o.x.toFixed(1)}, ${o.z.toFixed(1)}`);
+    for (let t = 0; t <= 1; t += 0.05) {
+      const x = acces.x0 + (acces.x1 - acces.x0) * t;
+      const z = acces.z0 + (acces.z1 - acces.z0) * t;
+      assert.equal(dedansObstacle(o, x, z, acces.largeur / 2), null, "obstacle sur la route d'accès");
+    }
+  }
+});
+
+test("voiture : volant lâché, l'aide la ramène dans l'axe de la ligne droite", () => {
+  const pts = piste();
+  const i = pts.length - 30; // la ligne droite du départ
+  const s0 = { ...nouvelleVoiture({ x: pts[i].x, z: pts[i].z, cap: capPiste(i) + 0.25 }), v: 10 };
+  const s = conduire(s0, rien, 1.2).s;
+  const p = surLaPiste(s.x, s.z);
+  assert.ok(p.distance < PISTE.largeur / 2, "toujours sur la piste");
+  const ecart = Math.atan2(Math.sin(s.cap - capPiste(p.indice)), Math.cos(s.cap - capPiste(p.indice)));
+  assert.ok(Math.abs(ecart) < 0.2, `écart au cap de la piste : ${ecart.toFixed(2)}`);
+});
+
+test("voiture : sans toucher au volant, elle ne boucle pas le tour toute seule", () => {
+  const pts = piste();
+  const j = jonction();
+  const { evenements } = conduire(nouvelleVoiture({ x: pts[j].x, z: pts[j].z, cap: capPiste(j) }), rien, 30);
+  assert.equal(evenements.filter((e) => e.type === "tour").length, 0);
+});
+
+test("voiture : un pilote simple boucle un tour en 15 à 25 s sans sortir de la piste", () => {
+  const pts = piste();
+  const n = pts.length;
+  const j = jonction();
+  const pilote = (i, s) => {
+    const c = pts[(surLaPiste(s.x, s.z).indice + 8) % n];
+    const voulu = Math.atan2(c.x - s.x, c.z - s.z);
+    const d = Math.atan2(Math.sin(voulu - s.cap), Math.cos(voulu - s.cap));
+    return { ...rien, gauche: d > 0.1, droite: d < -0.1 };
+  };
+  const { s, evenements } = conduire(nouvelleVoiture({ x: pts[j].x, z: pts[j].z, cap: capPiste(j) }), pilote, 45);
+  const tours = evenements.filter((e) => e.type === "tour");
+  assert.ok(tours.length >= 1, "au moins un tour");
+  assert.ok(tours[0].duree > 15 && tours[0].duree < 25, `tour en ${tours[0].duree} s`);
+  assert.equal(s.sol, "piste");
 });

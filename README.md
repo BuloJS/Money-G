@@ -57,6 +57,7 @@ Deux modes :
 | + | Méga-tremplins et figures en jet ski (vrille, tonneau, salto) | ✅ |
 | + | Monter une créature de l'enclos et galoper dans le village | ✅ |
 | + | Île du circuit : routes élargies, pont, conduite de sa voiture, tours chronométrés | ✅ |
+| + | Grand circuit de 240 m, petite voiture de course facile à conduire, jet ski plus maniable et plus beau | ✅ |
 | + | Intérieurs, étape 4 : mobilier et ambiances sonores | à venir |
 
 ## Code

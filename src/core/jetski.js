@@ -4,15 +4,20 @@
 // Repère : x vers l'est, z vers le sud (vers le ponton), y vers le haut.
 // Le cap est l'angle de la direction (sin cap, cos cap) dans le plan (x, z).
 
-import { ILE_CIRCUIT, NIVEAU_MER, RAYON_ILE, contourCircuit, contourIle, pilesPont } from "./geographie.js";
+import { ILE_CIRCUIT, NIVEAU_MER, RAYON_ILE, VERSION_PISTE, contourCircuit, contourIle, pilesPont } from "./geographie.js";
 
 export { NIVEAU_MER, RAYON_ILE, contourIle };
-export const LIMITE = 46; // au-delà, on revient vers l'île
+export const LIMITE = 52; // au-delà, on revient vers l'île
 export const VITESSE_MAX = 13;
 export const VITESSE_FREIN = 3.5;
 export const GRAVITE = 14;
 export const SAUT = 4.6; // petit saut au bouton
 const VIRAGE = 1.9; // rad/s à pleine vitesse
+// Le guidon suit le doigt en douceur (pas de coups de guidon).
+const GUIDON = { tourner: 5, redresser: 8 };
+// Aimant à tremplin : guidon lâché, si un tremplin est droit devant, dans son
+// axe, on se cale doucement sur son milieu.
+const AIMANT = { portee: 18, force: 1.6 };
 const TOURS_PAR_SECONDE = 1.7; // vitesse d'une vrille
 
 
@@ -33,8 +38,8 @@ export const DEPART = { x: 0, z: 25.6, cap: 0 };
 // Bosses flottantes : deux pentes dos à dos, on décolle en arrivant par
 // l'une ou l'autre. `rot` donne l'axe de la bosse. Les méga-tremplins sont
 // bien plus grands et envoient assez haut pour enchaîner des figures.
-export const BOSSE = { longueur: 3.2, largeur: 2.2, hauteur: 0.8 };
-export const MEGA = { longueur: 7, largeur: 3.6, hauteur: 2.2 };
+export const BOSSE = { longueur: 3.6, largeur: 3.2, hauteur: 0.85 };
+export const MEGA = { longueur: 8, largeur: 5, hauteur: 2.4 };
 export const BOSSES = [
   { x: 0, z: 33, rot: 0 }, // droit devant le ponton : le premier saut vient vite
   ...[0, 60, 120, 180, 240, 300].map((deg) => bosse(27, deg)),
@@ -49,7 +54,7 @@ export const tailleBosse = (b) => (b.mega ? MEGA : BOSSE);
 
 // Îlots au loin, au-delà de la limite : du décor pour l'horizon.
 export const ILOTS = [
-  { x: 52, z: 30, r: 3.2 }, { x: -48, z: 38, r: 2.4 }, { x: -62, z: -12, r: 3.6 },
+  { x: 52, z: 30, r: 3.2 }, { x: -48, z: 38, r: 2.4 }, { x: -70, z: -2, r: 3.6 },
   { x: 18, z: -58, r: 2.8 }, { x: 60, z: -24, r: 2.2 },
 ];
 
@@ -77,13 +82,13 @@ export const FIGURES = {
   tonneau: { nom: "Tonneau", icone: "🔄", vitesse: 1.4 },
   salto: { nom: "Salto", icone: "🤸", vitesse: 1.15 },
 };
-const TOLERANCE = 0.15; // fraction de tour pardonnée à l'arrivée
+const TOLERANCE = 0.22; // fraction de tour pardonnée à l'arrivée
 const sansFigure = () => ({ vrille: 0, tonneau: 0, salto: 0, cibleVrille: 0, sensTonneau: 1 });
 
 export function nouveauJetski(t = 0) {
   return {
     x: DEPART.x, z: DEPART.z, cap: DEPART.cap,
-    y: hauteurMer(DEPART.x, DEPART.z, t), vy: 0, v: 0,
+    y: hauteurMer(DEPART.x, DEPART.z, t), vy: 0, v: 0, guidon: 0,
     enLair: false, tAir: 0, figures: sansFigure(),
     sauts: 0, record: 0, recordFigures: 0,
   };
@@ -93,9 +98,11 @@ export function nouveauJetski(t = 0) {
 // `saut` est un appui (vrai une seule image). Renvoie le nouvel état et ce
 // qui s'est passé (pour les éclaboussures, les sons et les messages).
 export function pas(s, entrees, dt, t) {
-  const e = { ...s, figures: { ...s.figures } };
+  const e = { ...s, figures: { ...s.figures }, guidon: s.guidon ?? 0 };
   const evenements = [];
   const sens = (entrees.droite ? 1 : 0) - (entrees.gauche ? 1 : 0);
+  const vitesseGuidon = sens === 0 || Math.sign(sens) !== Math.sign(e.guidon) ? GUIDON.redresser : GUIDON.tourner;
+  e.guidon += Math.max(-vitesseGuidon * dt, Math.min(vitesseGuidon * dt, (e.enLair ? 0 : sens) - e.guidon));
 
   // Moteur : il accélère tout seul ; freiner ralentit. En l'air, rien ne change.
   if (!e.enLair) {
@@ -105,7 +112,8 @@ export function pas(s, entrees, dt, t) {
     // Tourner à droite fait baisser le cap (voir l'en-tête). En l'air, les
     // côtés servent aux figures.
     const prise = 0.35 + 0.65 * Math.min(1, e.v / 6);
-    e.cap -= sens * VIRAGE * prise * dt;
+    e.cap -= e.guidon * VIRAGE * prise * dt;
+    if (sens === 0 && !entrees.frein && e.v > 4) aimanter(e, dt);
   }
 
   e.x += Math.sin(e.cap) * e.v * dt;
@@ -190,6 +198,25 @@ function atterrir(e, evenements) {
   const recordFigures = total > 0 && total > e.recordFigures;
   if (recordFigures) e.recordFigures = total;
   evenements.push({ type: "atterrissage", duree, tours, total, vrille: tours.vrille > 0, record, recordFigures });
+}
+
+// Le tremplin droit devant (dans son axe, à portée), s'il y en a un : on
+// tourne doucement vers son milieu.
+function aimanter(e, dt) {
+  const fx = Math.sin(e.cap);
+  const fz = Math.cos(e.cap);
+  for (const b of BOSSES) {
+    const dx = b.x - e.x;
+    const dz = b.z - e.z;
+    const devant = dx * fx + dz * fz;
+    if (devant < tailleBosse(b).longueur / 2 + 1 || devant > AIMANT.portee) continue;
+    const travers = dx * fz - dz * fx;
+    const dansLAxe = Math.abs(Math.sin(b.rot) * fx + Math.cos(b.rot) * fz);
+    if (dansLAxe < 0.85 || Math.abs(travers) > tailleBosse(b).largeur * 1.5) continue;
+    const ecart = Math.atan2(Math.sin(Math.atan2(dx, dz) - e.cap), Math.cos(Math.atan2(dx, dz) - e.cap));
+    e.cap += ecart * Math.min(1, AIMANT.force * dt);
+    return;
+  }
 }
 
 // Bosses : arriver par une pente (assez dans l'axe) fait décoller d'autant
@@ -299,8 +326,13 @@ export function validerJeux(brut) {
   const c = brut?.circuit;
   return {
     jetski: { record: positif(j?.record, 30), sauts: Math.floor(positif(j?.sauts, 1e9)), figures: Math.floor(positif(j?.figures, 99)) },
-    // Le meilleur tour du circuit (secondes, 0 = aucun) et le nombre de tours bouclés.
-    circuit: { tour: positif(c?.tour, 3600), tours: Math.floor(positif(c?.tours, 1e9)) },
+    // Le meilleur tour du circuit (secondes, 0 = aucun) et le nombre de tours
+    // bouclés. Un meilleur tour fait sur un ancien tracé ne compte plus.
+    circuit: {
+      tour: c?.piste === VERSION_PISTE ? positif(c?.tour, 3600) : 0,
+      tours: Math.floor(positif(c?.tours, 1e9)),
+      piste: VERSION_PISTE,
+    },
   };
 }
 
