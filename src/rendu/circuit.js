@@ -6,7 +6,7 @@
 
 import * as THREE from "three";
 import {
-  ILE_CIRCUIT, NIVEAU_MER, PISTE, PONT, contourCircuit, hauteurPont, hauteurSol, piste, routeAcces,
+  ILE_CIRCUIT, MUR, NIVEAU_MER, PISTE, PONT, contourCircuit, hauteurPont, hauteurSol, murOuvert, piste, routeAcces,
 } from "../core/geographie.js";
 import { courbure, decorCircuit } from "../core/decorCircuit.js";
 import { pointilles, segmentRoute } from "./ile.js";
@@ -179,6 +179,56 @@ function construirePiste(g) {
     marque.rotation.y = Math.atan2(nn.x, nn.z) + Math.PI / 2;
     g.add(marque);
   }
+}
+
+// Les murs de l'arène, des deux côtés de la piste (ouverts à la jonction de la
+// route d'accès). Face piste : des panneaux bleus et blancs, une frise rouge
+// et blanche en haut ; derrière, du béton.
+function construireMurs() {
+  const pts = piste();
+  const n = pts.length;
+  const H = MUR.hauteur;
+  const frise = H - 0.4;
+  const pos = [];
+  const col = [];
+  const C = (h) => new THREE.Color(h);
+  const bleu = C(0x2f6fd0);
+  const blancM = C(0xf4f1ea);
+  const rougeM = C(0xd8413a);
+  const beton = C(0xb9b4aa);
+  const quad = (a, b, c, d, couleur) => {
+    pos.push(...a, ...b, ...c, ...a, ...c, ...d);
+    for (let k = 0; k < 6; k++) col.push(couleur.r, couleur.g, couleur.b);
+  };
+  for (const cote of [-1, 1]) {
+    const point = (i, d) => {
+      const nn = normale(pts, i % n);
+      return { x: pts[i % n].x + nn.x * cote * d, z: pts[i % n].z + nn.z * cote * d };
+    };
+    for (let i = 0; i < n; i++) {
+      const a = point(i, MUR.recul);
+      const b = point(i + 1, MUR.recul);
+      if (murOuvert(a.x, a.z) || murOuvert(b.x, b.z)) continue;
+      const ao = point(i, MUR.recul + MUR.epaisseur);
+      const bo = point(i + 1, MUR.recul + MUR.epaisseur);
+      const v = (p, y) => [p.x, y, p.z];
+      // Face piste (vue de la piste : de a vers b selon le côté).
+      const [p0, p1] = cote > 0 ? [a, b] : [b, a];
+      const [q0, q1] = cote > 0 ? [ao, bo] : [bo, ao];
+      quad(v(p0, 0), v(p1, 0), v(p1, frise), v(p0, frise), Math.floor(i / 4) % 2 ? blancM : bleu);
+      quad(v(p0, frise), v(p1, frise), v(p1, H), v(p0, H), Math.floor(i / 2) % 2 ? blancM : rougeM);
+      quad(v(p0, H), v(p1, H), v(q1, H), v(q0, H), beton);
+      quad(v(q1, 0), v(q0, 0), v(q0, H), v(q1, H), beton);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  geo.computeVertexNormals();
+  const murs = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide }));
+  murs.castShadow = true;
+  murs.receiveShadow = true;
+  return murs;
 }
 
 // Le portique de départ : deux piliers, une poutre avec le bandeau et cinq feux.
@@ -456,6 +506,7 @@ export function construireArchipel() {
   g.add(ile);
 
   construirePiste(g);
+  g.add(construireMurs());
   const acces = routeAcces();
   g.add(segmentRoute(acces, goudronRoute, 0.03));
   g.add(pointilles(acces, mat(0xf2efe4), 0.06));

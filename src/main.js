@@ -25,6 +25,7 @@ import { accesInterieur, contenuBar, contenuBourse, contenuCinema, contenuMairie
 import { messageSaut, noterBalade, validerJeux } from "./core/jetski.js";
 import { titreDe, panneauBatiment, panneauCartes, panneauCircuit, panneauDeco, panneauJetski, panneauParcelle } from "./ui/panneaux.js";
 import { chrono, noterCircuit } from "./core/voiture.js";
+import { solSous } from "./core/parachute.js";
 import { activerSon, clic, jingle, moteurJetski, plouf, preparerSon, regimeJetski, sonActif } from "./ui/son.js";
 import { afficherCarte, fermerCarte } from "./ui/carte.js";
 import { euros, eurosPrecis, mesure, nombre, mois as libelleMois } from "./ui/format.js";
@@ -625,9 +626,12 @@ $("#bouton-deco").addEventListener("click", () => ouvrir(ouvert === "deco" ? nul
 // freiner), le bouton ⤴ fait sauter, et une vrille en l'air. Au clavier :
 // flèches, Espace. Le retour au ponton passe par l'historique, comme la sortie
 // d'un bâtiment.
-const touches = { gauche: false, droite: false, frein: false };
+const touches = { gauche: false, droite: false, frein: false, gaz: false };
 const doigts = new Map(); // doigt → "gauche" | "droite"
 let appuiSaut = false;
+// En voiture, on accélère avec ↑ ou Z. Sur un écran tactile (dernier geste au
+// doigt), elle avance toute seule : les deux moitiés servent déjà à tourner.
+let tactile = window.matchMedia?.("(pointer: coarse)").matches ?? false;
 let recordBalade = 0; // le record de toujours, pour annoncer un nouveau
 let minuterieHud = null;
 let minuterieMsg = null;
@@ -637,7 +641,7 @@ function lireCommandes() {
   const g = touches.gauche || cotes.includes("gauche");
   const d = touches.droite || cotes.includes("droite");
   const deuxCotes = cotes.includes("gauche") && cotes.includes("droite");
-  const c = { gauche: g && !deuxCotes, droite: d && !deuxCotes, frein: touches.frein || deuxCotes, saut: appuiSaut };
+  const c = { gauche: g && !deuxCotes, droite: d && !deuxCotes, frein: touches.frein || deuxCotes, saut: appuiSaut, gaz: touches.gaz || tactile };
   appuiSaut = false;
   if (c.gauche || c.droite) $("#pilotage-aide").classList.add("vue");
   return c;
@@ -663,6 +667,11 @@ function majHud() {
   if (!s) return;
   if (monde.pilote() === "monture") {
     $("#pilotage-hud").textContent = `🐾 ${montee?.nom ?? ""} · ${Math.round(s.v * 6)} km/h`;
+    return;
+  }
+  if (monde.pilote() === "voiture" && s.parachute) {
+    const p = s.parachute;
+    $("#pilotage-hud").textContent = `🪂 ${Math.max(0, Math.round(p.y - solSous(p.x, p.z)))} m · ${Math.round(p.v * 6)} km/h`;
     return;
   }
   if (monde.pilote() === "voiture") {
@@ -698,6 +707,15 @@ function surEvenementVoiture(e) {
     const turbo = e.total > 0 ? " · 🚀 Turbo !" : "";
     if (texte || turbo) annoncer(`${texte ?? "Bien retombé"}${turbo}`);
     plouf(e.type === "rate" ? 0.6 : 0.25);
+  } else if (e.type === "ejection") {
+    annoncer("🪂 Éjecté ! Tourne à gauche ou à droite, vise une île");
+    plouf(0.5);
+  } else if (e.type === "voile") clic();
+  else if (e.type === "atterri") {
+    const s = `${String(e.duree).replace(".", ",")} s de vol`;
+    if (e.ile) annoncer(`🪂 Posé sur ${e.ile === "circuit" ? "l'île du circuit" : "ton village"} · ${s} · la voiture est là`);
+    else annoncer("💦 Plouf ! Retour à la maison");
+    plouf(e.ile ? 0.3 : 1.4);
   } else if (e.type === "depart") annoncer("🚦 C'est parti ! Le chrono tourne");
   else if (e.type === "tour") {
     const record = recordCircuit === 0 || e.duree < recordCircuit;
@@ -712,7 +730,7 @@ function surEvenementVoiture(e) {
 const MOTS_PILOTAGE = {
   jetski: { quitter: "⚓ Ponton", bouton: "⤴", aide: "Maintiens à gauche ou à droite pour tourner · lâche face à un tremplin, tu y vas tout droit · ⤴ saut, puis figures" },
   monture: { quitter: "🏠 Enclos", bouton: "⤴", aide: "Maintiens à gauche ou à droite pour tourner · les deux pour t'arrêter · ⤴ pour sauter" },
-  voiture: { quitter: "🏠 Garage", bouton: "⤴", aide: "Maintiens à gauche ou à droite pour tourner · les deux pour freiner · ⤴ saut, puis figures : une figure réussie donne un turbo 🚀" },
+  voiture: { quitter: "🏠 Garage", bouton: "⤴", aide: "↑ ou Z pour accélérer (au doigt, elle avance seule) · gauche ou droite pour tourner · les deux pour freiner · ⤴ saut et figures : une figure réussie donne un turbo 🚀 · passe le mur en l'air et c'est le parachute 🪂" },
 };
 function montrerPilotage(type) {
   const mots = MOTS_PILOTAGE[type];
@@ -773,7 +791,7 @@ async function debarquer() {
   clearInterval(minuterieHud);
   moteurJetski(false);
   doigts.clear();
-  Object.assign(touches, { gauche: false, droite: false, frein: false });
+  Object.assign(touches, { gauche: false, droite: false, frein: false, gaz: false });
   const type = monde.pilote();
   const bilan = await monde.debarquer();
   if (!bilan) return;
@@ -818,6 +836,7 @@ const zone = $("#pilotage-zone");
 const coteDe = (x) => (x < window.innerWidth / 2 ? "gauche" : "droite");
 zone.addEventListener("pointerdown", (e) => {
   e.preventDefault();
+  if (e.pointerType === "touch") tactile = true;
   zone.setPointerCapture(e.pointerId);
   doigts.set(e.pointerId, coteDe(e.clientX));
 });
@@ -832,11 +851,15 @@ const CLAVIER = {
   ArrowRight: "droite", d: "droite",
   ArrowDown: "frein", s: "frein",
 };
+// En voiture, ↑ et Z accélèrent ; seul Espace fait sauter.
+const GAZ = ["ArrowUp", "z", "w"];
 document.addEventListener("keydown", (e) => {
   if (!monde.pilote()) return;
   const cle = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  tactile = false;
   if (CLAVIER[cle]) touches[CLAVIER[cle]] = true;
-  else if ([" ", "ArrowUp", "z", "w"].includes(cle)) {
+  else if (monde.pilote() === "voiture" && GAZ.includes(cle)) touches.gaz = true;
+  else if ([" ", ...GAZ].includes(cle)) {
     if (!e.repeat) appuiSaut = true;
   } else return;
   e.preventDefault();
@@ -844,9 +867,10 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("keyup", (e) => {
   const cle = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (CLAVIER[cle]) touches[CLAVIER[cle]] = false;
+  if (GAZ.includes(cle)) touches.gaz = false;
 });
 window.addEventListener("blur", () => {
-  Object.assign(touches, { gauche: false, droite: false, frein: false });
+  Object.assign(touches, { gauche: false, droite: false, frein: false, gaz: false });
   doigts.clear();
 });
 

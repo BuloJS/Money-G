@@ -445,7 +445,8 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
         const e = engins[engin];
         for (const ev of e.animer(dt, t, commandes(), ciel.etat.nuit, obstacles)) surEvenement?.(ev, e.etat());
       }
-      suivreSoleil(engin && !enTransition ? engins[engin].etat() : null);
+      const suivi = engin && !enTransition ? engins[engin].etat() : null;
+      suivreSoleil(suivi?.parachute ?? suivi);
     }
     placerBulle();
     for (const tex of DEFILANTS) tex.offset.x = (t * tex.userData.vitesse) % 1;

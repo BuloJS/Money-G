@@ -2,9 +2,13 @@
 // circuit, où chaque tour est chronométré. Règles pures, sans Three.js.
 // Même repère, mêmes commandes et même conduite « fun » que le jet ski : le
 // volant vif, ⤴ pour sauter, des figures en l'air, des tremplins sur la piste.
-// Une figure réussie donne un turbo.
+// Une figure réussie donne un turbo. On accélère soi-même (↑ ou Z ; sur
+// téléphone, l'interface tient l'accélérateur). La piste est une arène : des
+// murs de 2 m de chaque côté, sur lesquels on glisse ; passer par-dessus en
+// l'air, lancé, c'est l'éjection en parachute.
 
-import { PONT, hauteurSol, piste, surface, surLaPiste, PISTE } from "./geographie.js";
+import { MUR, PONT, capPiste, hauteurSol, murOuvert, piste, surface, surLaPiste, PISTE } from "./geographie.js";
+import { nouveauParachute, pasParachute } from "./parachute.js";
 import { decorCircuit } from "./decorCircuit.js";
 import { bilanAtterrissage, decoller, sansFigure, suivreDoigt, tournerFigures, tremplinSous, viserTremplin } from "./figures.js";
 import { glisser } from "./jetski.js";
@@ -17,7 +21,10 @@ export const TURBO = { bonus: 6, duree: 1.8 };
 export const GRAVITE = 14;
 export const SAUT = 4.6; // petit saut au bouton, comme le jet ski
 const FREINAGE = 14;
+const ROUE_LIBRE = 3; // m/s², accélérateur lâché
 const MARCHE_ARRIERE = -4;
+// Passer par-dessus un mur en l'air au-delà de cette vitesse : éjection.
+export const VITESSE_EJECTION = 70 / 6;
 // Comme le guidon du jet ski : il suit le doigt en douceur, et la voiture
 // tourne aussi vite à fond qu'à mi-vitesse.
 const VOLANT = { tourner: 5, redresser: 8 };
@@ -42,18 +49,41 @@ export function nouvelleVoiture(depart = DEPART_GARAGE) {
   return {
     x: depart.x, z: depart.z, cap: depart.cap, dir: depart.cap, glisse: 0, v: 0, volant: 0, y: hauteurSol(depart.x, depart.z), vy: 0,
     enLair: false, tAir: 0, figures: sansFigure(), sauts: 0, record: 0, recordFigures: 0,
-    turbo: 0, sol: surface(depart.x, depart.z) ?? "route",
+    turbo: 0, sol: surface(depart.x, depart.z) ?? "route", frotte: false, parachute: null,
     tour: nouveauTour(),
   };
 }
 
 const angle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
-// `entrees` : { gauche, droite, frein, saut } (saut = un appui, vrai une image).
-// `t` : l'horloge (secondes), pour le chrono. `obstacles` : ronds et boîtes.
-// `tremplins` : par défaut ceux du circuit.
+const RIEN = { gauche: false, droite: false, frein: false, saut: false, gaz: false };
+
+// `entrees` : { gauche, droite, frein, saut, gaz } (saut = un appui, vrai une
+// image ; gaz = l'accélérateur tenu). `t` : l'horloge (secondes), pour le
+// chrono. `obstacles` : ronds et boîtes. `tremplins` : par défaut ceux du circuit.
+// Pendant un vol en parachute, la voiture vide continue sa course seule et
+// les commandes dirigent la voile.
 export function pasVoiture(s, entrees, dt, t, obstacles = [], tremplins = decorCircuit().tremplins) {
-  const e = { ...s, volant: s.volant ?? 0, figures: { ...(s.figures ?? sansFigure()) } };
+  if (!s.parachute) return rouler(s, entrees, dt, t, obstacles, tremplins);
+  const voiture = rouler({ ...s, parachute: null }, RIEN, dt, t, obstacles, tremplins);
+  const vol = pasParachute(s.parachute, entrees, dt);
+  const evenements = [...voiture.evenements.filter((e) => e.type === "choc"), ...vol.evenements];
+  const atterri = vol.evenements.find((e) => e.type === "atterri");
+  if (!atterri) return { etat: { ...voiture.etat, parachute: vol.etat, tour: s.tour }, evenements };
+  // Posé sur une île : la voiture revient à côté de nous. Dans l'eau : on
+  // repart du garage. Le tour en cours est perdu, le meilleur reste.
+  const p = vol.etat;
+  const depart = atterri.ile ? { x: p.x, z: p.z, cap: p.cap } : DEPART_GARAGE;
+  const neuve = nouvelleVoiture(depart);
+  const { meilleur, dernier, tours } = s.tour;
+  return {
+    etat: { ...neuve, sauts: s.sauts, record: s.record, recordFigures: s.recordFigures, tour: { ...nouveauTour(), meilleur, dernier, tours } },
+    evenements,
+  };
+}
+
+function rouler(s, entrees, dt, t, obstacles, tremplins) {
+  const e = { ...s, volant: s.volant ?? 0, figures: { ...(s.figures ?? sansFigure()) }, frotte: false };
   const evenements = [];
   const deuxCotes = entrees.gauche && entrees.droite;
   const sens = deuxCotes ? 0 : (entrees.droite ? 1 : 0) - (entrees.gauche ? 1 : 0);
@@ -67,9 +97,13 @@ export function pasVoiture(s, entrees, dt, t, obstacles = [], tremplins = decorC
     const pointe = VITESSES[e.sol] + (e.turbo > 0 ? TURBO.bonus : 0);
     if (freine) {
       e.v = e.v > 0.3 ? Math.max(0, e.v - FREINAGE * dt) : Math.max(MARCHE_ARRIERE, e.v - 4 * dt);
-    } else {
+    } else if (entrees.gaz || e.v > pointe) {
+      // Accélérateur tenu ; ou trop vite pour ce sol (on quitte le goudron).
       const rythme = e.v < pointe ? (e.turbo > 0 ? 2 : 0.9) : 1.2;
       e.v += (pointe - e.v) * Math.min(1, dt * rythme);
+    } else {
+      // Roue libre : elle ralentit doucement jusqu'à l'arrêt.
+      e.v = e.v > 0 ? Math.max(0, e.v - ROUE_LIBRE * dt) : Math.min(0, e.v + ROUE_LIBRE * dt);
     }
     // Tourner à droite fait baisser le cap. Une voiture ne tourne qu'en
     // roulant (à l'envers en marche arrière).
@@ -127,6 +161,7 @@ export function pasVoiture(s, entrees, dt, t, obstacles = [], tremplins = decorC
     }
   }
 
+  murs(e, ax, az, evenements);
   if (!e.enLair) tremplin(e, tremplins, evenements);
 
   // ⤴ : un petit saut ; en l'air, une vrille de plus à chaque appui.
@@ -163,7 +198,16 @@ function tremplin(e, tremplins, evenements) {
   const sous = tremplinSous(e, tremplins);
   if (!sous) return;
   const { tremplin: b, dansLAxe, u, w, ax, az } = sous;
-  if (dansLAxe > 0.35 && e.v > 3) {
+  if (b.sortie) {
+    // Le tremplin de sortie : on ne le prend que dans son sens, et il dévie
+    // vers la mer, assez haut pour passer le mur.
+    const dansLeSens = Math.sin(e.dir) * ax + Math.cos(e.dir) * az;
+    if (dansLeSens > 0.5 && e.v > 3) {
+      e.cap = e.dir = b.rot;
+      decoller(e, 16 + e.v * 0.2, evenements, "sortie");
+      return;
+    }
+  } else if (dansLAxe > 0.35 && e.v > 3) {
     decoller(e, b.mega ? 5 + e.v * 0.42 : 3 + e.v * 0.3, evenements, b.mega ? "mega" : "bosse");
     return;
   }
@@ -172,6 +216,47 @@ function tremplin(e, tremplins, evenements) {
   e.z = b.z + u * az - sortie * ax;
   glisser(e, Math.sign(w || 1) * az, -Math.sign(w || 1) * ax, evenements);
   e.dir = e.cap;
+}
+
+// Les murs de l'arène. La voiture ne traverse pas la ligne d'un mur (au
+// rayon près) : elle glisse dessus, en perdant de la vitesse d'autant plus
+// qu'elle arrive de face. Au-dessus du mur, en l'air, elle passe ; lancée de
+// l'intérieur vers l'extérieur, c'est l'éjection.
+function murs(e, ax, az, evenements) {
+  const pts = piste();
+  const avant = surLaPiste(ax, az, pts).distance;
+  const p = surLaPiste(e.x, e.z, pts);
+  const W = MUR.recul;
+  const R = RAYON_VOITURE;
+  const dedans = avant <= W;
+  if (dedans ? p.distance <= W - R : p.distance >= W + R) return;
+  const c = pts[p.indice];
+  const nx = (e.x - c.x) / (p.distance || 1);
+  const nz = (e.z - c.z) / (p.distance || 1);
+  if (murOuvert(c.x + nx * W, c.z + nz * W)) return;
+  if (e.enLair && e.y - hauteurSol(e.x, e.z) > MUR.hauteur) {
+    if (dedans && p.distance > W && e.v > VITESSE_EJECTION && !e.parachute) {
+      e.parachute = nouveauParachute({ x: e.x, y: e.y, z: e.z, cap: e.dir, v: e.v });
+      e.tour = { ...e.tour, depart: null, indice: null, sens: 0, attendue: null };
+      evenements.push({ type: "ejection" });
+    }
+    return;
+  }
+  // On reste de son côté, et l'on glisse le long du mur.
+  const bord = dedans ? W - R : W + R;
+  e.x = c.x + nx * bord;
+  e.z = c.z + nz * bord;
+  const versMur = dedans ? 1 : -1; // le mur est vers +n de l'intérieur, vers −n de l'extérieur
+  const contre = (Math.sin(e.dir) * nx + Math.cos(e.dir) * nz) * versMur;
+  if (contre <= 0) return;
+  const cp = capPiste(p.indice, pts);
+  const avance = Math.sin(e.dir) * Math.sin(cp) + Math.cos(e.dir) * Math.cos(cp) >= 0;
+  const tangente = avance ? cp : angle(cp + Math.PI);
+  if (contre > 0.45 && Math.abs(e.v) > 6) evenements.push({ type: "choc" });
+  e.v *= 1 - 0.6 * contre * contre;
+  e.dir = tangente;
+  e.cap = angle(e.cap + angle(tangente - e.cap) * 0.5);
+  e.frotte = Math.abs(e.v) > 3;
 }
 
 // Retomber : de travers (au milieu d'une figure), on cale presque ; une

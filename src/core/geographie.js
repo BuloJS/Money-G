@@ -238,6 +238,14 @@ export function routeAcces() {
   return { x0: PONT.x1, z0: PONT.z1, x1: d.x, z1: d.z, largeur: 3.6 };
 }
 
+// Les murs de l'arène : 2 m de haut, des deux côtés de la piste, un peu
+// derrière les vibreurs. Ils s'ouvrent là où la route d'accès rejoint la piste.
+export const MUR = { recul: PISTE.largeur / 2 + 0.6, hauteur: 2, epaisseur: 0.3 };
+export function murOuvert(x, z) {
+  const r = routeAcces();
+  return distanceSegment(x, z, r) <= r.largeur / 2 + 0.9;
+}
+
 // ------------------------------------------------------------ surfaces --
 
 let ROUTES = null;

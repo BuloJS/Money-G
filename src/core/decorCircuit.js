@@ -47,8 +47,13 @@ const hasard = (k) => {
 // sur la piste ; le grand est sur la longue ligne droite du départ.
 export const TREMPLIN = { longueur: 4.2, largeur: 3.4, hauteur: 0.9 };
 export const GRAND_TREMPLIN = { longueur: 7, largeur: 4.2, hauteur: 1.7 };
+// Le tremplin de sortie, rouge, au bout de la ligne droite du fond : pris dans
+// le sens de la course, il dévie vers la mer et envoie par-dessus le mur
+// (éjection en parachute).
+export const TREMPLIN_SORTIE = { longueur: 4, largeur: 2.6, hauteur: 2.2 };
+const SORTIE = { f: 0.428, deviation: 0.6 };
 const POSES_TREMPLINS = [
-  { f: 0.031, cote: 1 }, { f: 0.349, cote: -1 }, { f: 0.862, cote: -1 }, { f: 0.928, cote: 1, mega: true },
+  { f: 0.349, cote: -1 }, { f: 0.862, cote: -1 }, { f: 0.928, cote: 1, mega: true },
 ];
 
 let CACHE = null;
@@ -140,6 +145,16 @@ function calculer() {
     const taille = mega ? GRAND_TREMPLIN : TREMPLIN;
     const decale = cote * (DEMI - taille.largeur / 2 - 0.3);
     return { x: pts[i].x + Math.cos(cap) * decale, z: pts[i].z - Math.sin(cap) * decale, rot: cap, indice: i, mega: !!mega, ...taille };
+  });
+
+  // Côté mer : à l'opposé du centre de l'île.
+  const is = Math.round(SORTIE.f * n);
+  const caps = capPiste(is, pts);
+  const ext = Math.sign(Math.cos(caps) * (pts[is].x - ILE_CIRCUIT.x) - Math.sin(caps) * (pts[is].z - ILE_CIRCUIT.z)) || 1;
+  const decaleS = ext * (DEMI - 1.1); // contre le mur : le milieu de la piste reste libre
+  tremplins.push({
+    x: pts[is].x + Math.cos(caps) * decaleS, z: pts[is].z - Math.sin(caps) * decaleS,
+    rot: caps + ext * SORTIE.deviation, indice: is, mega: false, sortie: true, ...TREMPLIN_SORTIE,
   });
 
   return { portique, tribune, tour, panneaux, lampadaires, pneus, arbres, obstacles, tremplins };

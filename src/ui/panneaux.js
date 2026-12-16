@@ -577,16 +577,18 @@ export function panneauCircuit(ctx) {
     ? `<p><button class="bouton principal large" data-action="conduire">🏎️ Conduire jusqu'au circuit</button></p>`
     : `<p class="discret">Déclare ta voiture dans le garage (panneau de la Maison 🏠) pour venir rouler ici.</p>`;
   return `
-    <p>Un grand circuit de 510 m sur la longue île d'à côté, par le pont : deux
-      longues lignes droites, de larges courbes et cinq tremplins. Elle se conduit
-      comme le jet ski : vive, avec sauts et figures. Pars du garage, traverse le pont
-      et boucle des tours : chacun est chronométré.</p>
+    <p>Un grand circuit de 510 m sur la longue île d'à côté, par le pont : une arène
+      fermée de murs, avec deux longues lignes droites, de larges courbes et des
+      tremplins. Elle se conduit comme le jet ski : vive, avec drift, sauts et figures.
+      Pars du garage, traverse le pont et boucle des tours : chacun est chronométré.</p>
     ${action}
     <ul class="commandes">
+      <li><b>Accélérer</b> : ↑ ou Z au clavier ; au doigt, elle avance toute seule. Lâché, elle roule en roue libre.</li>
       <li><b>Tourner</b> : maintiens le côté gauche ou droit de l'écran (← →)</li>
       <li><b>Freiner, reculer</b> : les deux côtés à la fois (↓)</li>
       <li><b>Sauter</b> : bouton ⤴ (Espace), ou les tremplins de la piste. Volant lâché face à un tremplin, tu y vas tout droit.</li>
       <li><b>Figures</b> en l'air : ⤴ vrille, un côté tonneau, les deux salto. Retombe bien et c'est un turbo 🚀 ; pas finie, tu cales.</li>
+      <li><b>Murs</b> : tu glisses dessus. Passe-les en l'air, lancé (le tremplin rouge t'envoie vers la mer), et tu t'éjectes en parachute 🪂 : tourne pour viser une île, les deux côtés pour planer, ⤴ pour piquer. Posé sur une île, la voiture te rejoint ; dans l'eau, retour à la maison.</li>
       <li>Plus vite sur le goudron, plus lent dans l'herbe et le sable.</li>
     </ul>
     <h3>Records</h3>

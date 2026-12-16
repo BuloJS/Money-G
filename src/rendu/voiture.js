@@ -1,13 +1,16 @@
 // Au volant : une petite voiture de course (d'après le modèle du garage),
 // la caméra qui suit en douceur, la poussière hors de la route, les flammes du
-// turbo, les phares la nuit et les feux stop. Les règles sont dans
-// core/voiture.js ; ici, on affiche.
+// turbo, les phares la nuit et les feux stop, les étincelles contre les murs,
+// et le parachutiste quand on est éjecté. Les règles sont dans
+// core/voiture.js et core/parachute.js ; ici, on affiche.
 
 import * as THREE from "three";
 import { hauteurSol } from "../core/geographie.js";
 import { reculCamera } from "../core/monture.js";
 import { nouvelleVoiture, pasVoiture } from "../core/voiture.js";
+import { solSous } from "../core/parachute.js";
 import { creerParticules } from "./jetski.js";
+import { construireParachutiste } from "./parachute.js";
 
 const nuageK = (k) => (0.4 + k) * (1 - k);
 
@@ -191,7 +194,26 @@ export function creerConduite(scene) {
     new THREE.MeshBasicMaterial({ color: 0xd9c9a3, transparent: true, opacity: 0.55, depthWrite: false }),
   );
   const flammes = creerParticules(40, new THREE.IcosahedronGeometry(0.1, 0), new THREE.MeshBasicMaterial({ color: 0xffa21f }));
-  groupe.add(poussiere.mesh, flammes.mesh);
+  const etincelles = creerParticules(60, new THREE.IcosahedronGeometry(0.05, 0), new THREE.MeshBasicMaterial({ color: 0xffd65a }));
+  // Fumée blanche des pneus quand elle drifte sur le goudron.
+  const fumee = creerParticules(
+    70,
+    new THREE.IcosahedronGeometry(0.16, 0),
+    new THREE.MeshBasicMaterial({ color: 0xeeeeee, transparent: true, opacity: 0.45, depthWrite: false }),
+  );
+  groupe.add(poussiere.mesh, flammes.mesh, etincelles.mesh, fumee.mesh);
+
+  // Le parachutiste (fait à la couleur de la voiture) et son ombre.
+  let parachutiste = null;
+  const ombrePara = new THREE.Mesh(
+    new THREE.CircleGeometry(1.4, 16),
+    new THREE.MeshBasicMaterial({ color: 0x1b2420, transparent: true, opacity: 0.25, depthWrite: false }),
+  );
+  ombrePara.rotation.x = -Math.PI / 2;
+  ombrePara.visible = false;
+  groupe.add(ombrePara);
+  let enVol = false;
+  let epave = 0; // la voiture vide part en tonneaux
 
   // Phares : un faisceau pour la nuit (ajouté seulement pendant la conduite).
   const phares = new THREE.SpotLight(0xfff0c8, 0, 28, 0.6, 0.5, 1.2);
@@ -217,7 +239,28 @@ export function creerConduite(scene) {
   let vAvant = 0;
   let minuterie = 0;
 
+  // En parachute : derrière et au-dessus du pilote, le regard plongeant
+  // devant lui, pour voir les îles et viser.
+  function cadrerVol(dt) {
+    const p = s.parachute;
+    const k = dt === null ? 1 : Math.min(1, dt * 2);
+    capCamera += Math.atan2(Math.sin(p.cap - capCamera), Math.cos(p.cap - capCamera)) * k;
+    const fx = Math.sin(capCamera);
+    const fz = Math.cos(capCamera);
+    // À la montée (très rapide), la caméra suit de près et regarde le pilote ;
+    // voile ouverte, elle plonge vers le sol devant lui.
+    hauteurCam = dt === null ? p.y : hauteurCam + (p.y - hauteurCam) * Math.min(1, dt * (p.ouvert ? 3 : 6));
+    but.set(p.x - fx * 11, hauteurCam + (p.ouvert ? 5.5 : 2), p.z - fz * 11);
+    if (dt === null) camera.position.copy(but);
+    else camera.position.lerp(but, Math.min(1, dt * (p.ouvert ? 3 : 8)));
+    vise.set(p.x + fx * 10, p.ouvert ? p.y - 4 : p.y, p.z + fz * 10);
+    camera.lookAt(vise);
+    camera.fov += (fovBase + 12 - camera.fov) * (dt === null ? 1 : Math.min(1, dt * 2));
+    camera.updateProjectionMatrix();
+  }
+
   function cadrer(dt, obstacles = []) {
+    if (s.parachute) return cadrerVol(dt);
     const k = dt === null ? 1 : Math.min(1, dt * 4);
     // En marche arrière, la caméra reste derrière la voiture (pas de demi-tour).
     capCamera += Math.atan2(Math.sin(s.cap - capCamera), Math.cos(s.cap - capCamera)) * k;
@@ -246,8 +289,16 @@ export function creerConduite(scene) {
       auto = construireBolide(modeleVoiture);
       auto.position.y = -CENTRE;
       caisse.add(auto);
+      if (parachutiste) groupe.remove(parachutiste);
+      parachutiste = construireParachutiste((BOLIDES[modeleVoiture] ?? BOLIDES.citadine).couleur);
+      parachutiste.visible = false;
+      groupe.add(parachutiste);
       modele = modeleVoiture;
     }
+    enVol = false;
+    epave = 0;
+    parachutiste.visible = false;
+    ombrePara.visible = false;
     s = nouvelleVoiture(depart);
     capCamera = s.cap;
     roulis = 0;
@@ -256,6 +307,8 @@ export function creerConduite(scene) {
     vAvant = 0;
     poussiere.vider();
     flammes.vider();
+    etincelles.vider();
+    fumee.vider();
     groupe.visible = true;
     caisse.add(phares);
     cadrer(null, obstacles);
@@ -273,6 +326,35 @@ export function creerConduite(scene) {
     if (!s) return [];
     const r = pasVoiture(s, entrees, dt, t, obstacles);
     s = r.etat;
+
+    // Éjection, puis retour au volant (sur l'île, ou au garage) : la caméra
+    // suit le pilote, puis se replace d'un coup derrière la voiture.
+    const vole = !!s.parachute;
+    if (vole !== enVol) {
+      enVol = vole;
+      parachutiste.visible = vole;
+      ombrePara.visible = vole;
+      if (!vole) {
+        epave = 0;
+        capCamera = s.cap;
+        poussiere.vider();
+        cadrer(null, obstacles);
+      }
+    }
+    if (vole) {
+      const p = s.parachute;
+      parachutiste.position.set(p.x, p.y, p.z);
+      parachutiste.rotation.y = p.cap;
+      // Penché dans les virages, et qui se balance un peu sous la voile.
+      const sens = (entrees.droite ? 1 : 0) - (entrees.gauche ? 1 : 0);
+      parachutiste.rotation.z += ((p.ouvert ? sens * 0.25 : 0) + Math.sin(t * 1.7) * 0.04 - parachutiste.rotation.z) * Math.min(1, dt * 3);
+      parachutiste.rotation.x = p.ouvert ? 0 : Math.sin(p.t * 9) * 0.5; // à la montée, il gigote
+      parachutiste.userData.ouvrir(p.ouvert ? (p.pique > 0 ? 0.55 : p.ouverture) : 0);
+      const solP = solSous(p.x, p.z);
+      ombrePara.position.set(p.x, solP + 0.05, p.z);
+      ombrePara.material.opacity = 0.28 / (1 + (p.y - solP) * 0.06);
+      epave = s.enLair ? epave + dt * 4.5 : 0;
+    }
 
     const fx = Math.sin(s.cap);
     const fz = Math.cos(s.cap);
@@ -306,7 +388,8 @@ export function creerConduite(scene) {
     const f = s.figures;
     caisse.rotation.y = s.cap + f.vrille * Math.PI * 2;
     caisse.rotation.x = assiette + tangage - f.salto * Math.PI * 2;
-    caisse.rotation.z = roulis + f.tonneau * f.sensTonneau * Math.PI * 2;
+    caisse.rotation.z = roulis + f.tonneau * f.sensTonneau * Math.PI * 2 + epave;
+    caisse.rotation.x += epave * 0.4;
     const hauteur = Math.max(0, s.y - sol);
     ombre.position.set(s.x, sol + 0.03, s.z);
     ombre.rotation.z = s.cap;
@@ -333,6 +416,24 @@ export function creerConduite(scene) {
           });
         }
       }
+      if (!s.enLair && Math.abs(s.glisse ?? 0) > 0.16 && (s.sol === "piste" || s.sol === "route")) {
+        for (const c of [-1, 1]) {
+          fumee.lancer({
+            x: s.x - fx * 0.8 + fz * c * 0.45, y: s.y + 0.1, z: s.z - fz * 0.8 - fx * c * 0.45,
+            vx: (Math.random() - 0.5) * 0.6, vz: (Math.random() - 0.5) * 0.6, vy: 0.5, vie: 0.9, taille: 0.8 + Math.random() * 0.6, echelle: nuageK,
+          });
+        }
+      }
+      if (s.frotte) {
+        for (let k = 0; k < 4; k++) {
+          const c = Math.random() < 0.5 ? -1 : 1;
+          etincelles.lancer({
+            x: s.x + fz * c * 0.55, y: s.y + 0.25, z: s.z - fx * c * 0.55,
+            vx: -fx * 4 + (Math.random() - 0.5) * 3, vz: -fz * 4 + (Math.random() - 0.5) * 3, vy: 1.5 + Math.random() * 2,
+            vie: 0.35, taille: 1, echelle: (k) => 1 - k,
+          });
+        }
+      }
       if (s.turbo > 0) {
         for (const c of [-1, 1]) {
           flammes.lancer({
@@ -349,6 +450,11 @@ export function creerConduite(scene) {
     };
     poussiere.animer(dt, bouger);
     flammes.animer(dt, bouger);
+    fumee.animer(dt, bouger);
+    etincelles.animer(dt, (q, d) => {
+      q.vy -= 9 * d;
+      bouger(q, d);
+    });
 
     phares.intensity = nuit * 40;
     cadrer(dt, obstacles);

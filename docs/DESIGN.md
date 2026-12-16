@@ -468,19 +468,39 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      vitres fumées, pilote casqué, bandes, roues qui tournent et braquent, feux stop),
      caméra derrière qui suit en douceur (en l'air, elle monte moins vite : on voit la
      voiture s'envoler).
-   - **Conduite « fun », comme le jet ski** : elle accélère toute seule, en douceur, jusqu'à
-     la vitesse du sol (piste 22 m/s, soit 130 km/h > route 11 > herbe 7 > sable 5). Tenir
-     un côté pour tourner : le volant suit le doigt **progressivement**, et elle tourne
-     aussi vif à fond qu'à mi-vitesse (1,9 rad/s, comme le guidon du jet ski), sans aide
-     qui recentre. Les deux côtés (ou ↓) freinent puis reculent.
-   - **Sauts et figures** : ⤴ fait un petit saut (0,65 s) ; cinq **tremplins** à deux pentes
-     sur les lignes droites (d'un côté de la piste, on peut passer à côté ; le grand, violet,
-     au milieu de la ligne droite du fond) envoient plus haut, d'autant plus qu'on va vite
-     (1,1 à 1,7 s en l'air). Volant lâché face à un tremplin, l'aimant y cale la voiture.
-     En l'air, les mêmes figures que le jet ski (règles communes dans `core/figures.js`) :
-     ⤴ vrille, un côté tonneau, les deux salto ; braquer en montant ne lance rien.
-     **Une figure réussie donne un turbo 🚀** (+6 m/s, 1,8 s par figure, 3,6 s au plus) ;
-     retomber au milieu d'une figure fait caler. Il n'y a plus de bouton turbo.
+   - **Conduite « fun », comme le jet ski** : on accélère soi-même, **↑ ou Z** au clavier ;
+     au doigt (dernier geste tactile, ou écran tactile par défaut) elle avance toute seule,
+     les deux moitiés de l'écran servant déjà à tourner. Accélérateur lâché : roue libre
+     (−3 m/s²). Vitesse du sol : piste 22 m/s, soit 130 km/h > route 11 > herbe 7 > sable 5.
+     Tenir un côté pour tourner : le volant suit le doigt **progressivement**, et elle
+     tourne aussi vif à fond qu'à mi-vitesse (1,9 rad/s, comme le guidon du jet ski), sans
+     aide qui recentre. Les deux côtés (ou ↓/S) freinent puis reculent.
+   - **Drift** : le nez suit le volant (`cap`), la voiture va où elle va (`dir`) ; à vive
+     allure la direction rattrape le nez avec retard (adhérence 5/s sur le goudron, moins
+     dans l'herbe et le sable) : elle glisse dans les courbes, sans élargir la trajectoire,
+     en perdant un peu de vitesse. Fumée blanche des pneus.
+   - **Sauts et figures** : ⤴ (Espace) fait un petit saut (0,65 s) ; trois **tremplins** à
+     deux pentes sur les longues lignes droites (d'un côté de la piste : on peut passer à
+     côté), dont le grand, violet, sur la ligne droite du départ ; chacun a assez de ligne
+     droite derrière lui pour retomber sur la piste. Volant lâché face à un tremplin,
+     l'aimant y cale la voiture. En l'air, les mêmes figures que le jet ski (règles
+     communes dans `core/figures.js`) : ⤴ vrille, un côté tonneau, les deux salto ; braquer
+     en montant ne lance rien. **Une figure réussie donne un turbo 🚀** (+6 m/s, 1,8 s par
+     figure, 3,6 s au plus) ; retomber au milieu d'une figure (tolérance 0,3 tour) fait caler.
+   - **Arène** : des **murs de 2 m** des deux côtés de la piste (`MUR`, 0,6 m derrière le
+     bord ; panneaux bleus et blancs, frise rouge et blanche), ouverts seulement à la
+     jonction de la route d'accès. On glisse dessus en perdant de la vitesse selon l'angle,
+     avec des étincelles.
+   - **Éjection en parachute** (`core/parachute.js`) : passer par-dessus un mur en l'air à
+     plus de 70 km/h éjecte le pilote — un tremplin pris en biais, ou le **tremplin rouge de
+     sortie**, contre le mur au bout de la ligne droite du fond : pris dans le sens de la
+     course, il dévie de 0,6 rad vers la mer et envoie très haut. Le pilote monte à environ
+     35 m (on voit les deux îles), la voile s'ouvre au sommet, puis on descend à 2,8 m/s en
+     avançant à 7 m/s : gauche/droite pour tourner, les deux (ou ↓) pour planer (1,4 m/s),
+     ⤴ replie la voile 1,5 s pour piquer. La voiture vide continue sa course en tonneaux.
+     **Posé sur une île**, la voiture réapparaît à côté ; **dans l'eau**, plouf et retour en
+     voiture devant le garage. Le tour en cours est perdu, le meilleur reste. Caméra
+     derrière et au-dessus du pilote, le regard plongeant.
    - **Limites** : elle ne va pas dans l'eau et longe les murs au lieu d'y rester collée.
      Phares la nuit, poussière hors de la route. Le soleil suit l'engin pendant une balade :
      les ombres restent nettes loin du village.
@@ -493,8 +513,8 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      ancien tracé est oublié, les tours bouclés restent. Jamais de 🪙 ni de 🎟️.
    - **Code** : `core/geographie.js`, `core/decorCircuit.js` (décor et tremplins),
      `core/figures.js` (sauts, figures, aimant, communs au jet ski), `core/voiture.js`
-     (conduite, sol, sauts, obstacles, chrono), `rendu/circuit.js` (île, piste, décor, pont),
-     `rendu/voiture.js` (voiture, caméra, effets).
+     (conduite, drift, murs, sauts, obstacles, chrono), `core/parachute.js` (vol), `rendu/circuit.js` (île, piste, décor, pont),
+     `rendu/voiture.js` (voiture, caméra, effets), `rendu/parachute.js` (parachutiste).
 
 ## 9. Hors v1
 

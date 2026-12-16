@@ -128,11 +128,12 @@ export function construireBosse(b, { flotteurs = true } = {}) {
   const geo = new THREE.ExtrudeGeometry(profil, { depth: W, bevelEnabled: false });
   geo.translate(0, 0, -W / 2);
   geo.rotateY(-Math.PI / 2); // le profil court le long de z
-  const rampe = new THREE.Mesh(geo, [mat(b.mega ? 0x7b4bd8 : 0xff8a3d), mat(b.mega ? 0xf3ecff : 0xfff1d0)]);
+  const teinte = b.sortie ? 0xd8413a : b.mega ? 0x7b4bd8 : 0xff8a3d;
+  const rampe = new THREE.Mesh(geo, [mat(teinte), mat(b.mega ? 0xf3ecff : 0xfff1d0)]);
   rampe.castShadow = true;
   g.add(rampe);
   // Des flèches sur chaque pente, vers le sommet : on voit de loin par où monter.
-  const fleches = new THREE.MeshBasicMaterial({ map: textureFleches(b.mega ? "#ffd23f" : "#e8452c"), transparent: true, depthWrite: false });
+  const fleches = new THREE.MeshBasicMaterial({ map: textureFleches(b.mega || b.sortie ? "#ffd23f" : "#e8452c"), transparent: true, depthWrite: false });
   const pente = Math.atan2(H, L / 2 - plateau);
   const longueurPente = Math.hypot(H, L / 2 - plateau);
   for (const sens of [0, Math.PI]) {
