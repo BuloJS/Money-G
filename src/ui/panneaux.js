@@ -600,7 +600,14 @@ export function panneauCircuit(ctx) {
       <div><dt>Meilleur tour</dt><dd>${ctx.tour > 0 ? ctx.chrono(ctx.tour) : "—"}</dd></div>
       <div><dt>Tours bouclés</dt><dd>${nombre(ctx.tours)}</dd></div>
     </dl>
+    ${ligneSecret(ctx.secret)}
     <p class="discret">Pour le plaisir : le circuit ne rapporte ni pièces ni tickets.</p>`;
+}
+
+// L'île secrète : un indice tant qu'on ne l'a pas trouvée, puis ce qu'on sait.
+function ligneSecret(secret = {}) {
+  if (!secret.decouverte) return `<p class="discret">🤫 On raconte qu'une île se cache derrière le circuit… et qu'un passage y mène, pour qui va assez vite.</p>`;
+  return `<p>🗺️ <b>Île secrète découverte</b> · ${secret.tunnel ? "🕳️ tunnel ouvert : la porte près de la brèche y mène" : "la cascade cache peut-être quelque chose…"}</p>`;
 }
 
 // ----------------------------------------------------------- espace cartes --

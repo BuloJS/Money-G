@@ -284,7 +284,7 @@ export function creerConduite(scene) {
   }
 
   // `modeleVoiture` : citadine, berline ou sportive.
-  function demarrer(modeleVoiture, depart, obstacles = []) {
+  function demarrer(modeleVoiture, depart, obstacles = [], secret = {}) {
     if (modele !== modeleVoiture) {
       if (auto) caisse.remove(auto);
       auto = construireBolide(modeleVoiture);
@@ -300,7 +300,7 @@ export function creerConduite(scene) {
     epave = 0;
     parachutiste.visible = false;
     ombrePara.visible = false;
-    s = nouvelleVoiture(depart);
+    s = nouvelleVoiture(depart, secret);
     capCamera = s.cap;
     roulis = 0;
     tangage = 0;
@@ -317,7 +317,7 @@ export function creerConduite(scene) {
   }
 
   function arreter() {
-    const bilan = s ? { meilleur: s.tour.meilleur, tours: s.tour.tours, sauts: s.sauts } : null;
+    const bilan = s ? { meilleur: s.tour.meilleur, tours: s.tour.tours, sauts: s.sauts, secret: s.secret } : null;
     s = null;
     groupe.visible = false;
     caisse.remove(phares);
@@ -328,6 +328,13 @@ export function creerConduite(scene) {
     if (!s) return [];
     const r = pasVoiture(s, entrees, dt, t, obstacles);
     s = r.etat;
+    // Un tunnel ou un plouf (retour au garage) : la caméra se replace d'un coup.
+    if (r.evenements.some((e) => e.type === "tunnel" || e.type === "plouf")) {
+      capCamera = s.cap;
+      poussiere.vider();
+      fumee.vider();
+      cadrer(null, obstacles);
+    }
 
     // Éjection, puis retour au volant (sur l'île, ou au garage) : la caméra
     // suit le pilote, puis se replace d'un coup derrière la voiture.

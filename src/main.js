@@ -24,7 +24,7 @@ import { CREATURES_MAX } from "./rendu/creatures.js";
 import { accesInterieur, contenuBar, contenuBourse, contenuCinema, contenuMairie, contenuMaison, phraseBarman, phraseCourtier, phraseOccupant, phraseProjectionniste } from "./core/interieurs.js";
 import { messageSaut, noterBalade, validerJeux } from "./core/jetski.js";
 import { titreDe, panneauBatiment, panneauCartes, panneauCircuit, panneauDeco, panneauJetski, panneauParcelle } from "./ui/panneaux.js";
-import { chrono, noterCircuit } from "./core/voiture.js";
+import { chrono, noterCircuit, noterSecret } from "./core/voiture.js";
 import { solSous } from "./core/parachute.js";
 import { activerSon, clic, jingle, moteurJetski, plouf, preparerSon, regimeJetski, sonActif } from "./ui/son.js";
 import { afficherCarte, fermerCarte } from "./ui/carte.js";
@@ -246,6 +246,7 @@ function rafraichir() {
   monde.mettreAJour(etatDesBatiments(niveaux));
   monde.afficherDecos(decosPosees(etat?.journal ?? []));
   monde.saison(saisonDe(dateAchat(), SAISON_FORCEE));
+  monde.secret(validerJeux(etat?.jeux).secret);
   monde.afficherCartes(cartesTriees(etat), {
     nombre: cartesDe(etat).reduce((t, c) => t + c.quantite, 0),
     valeur: eurosPrecis(valeurCollection(etat)),
@@ -296,7 +297,7 @@ function remplirPanneau(id, niveaux, soldes) {
   if (id === "jetski") {
     html = panneauJetski(validerJeux(etat?.jeux).jetski);
   } else if (id === "circuit") {
-    html = panneauCircuit({ voiture: voitureDe(etat), ...validerJeux(etat?.jeux).circuit, chrono });
+    html = panneauCircuit({ voiture: voitureDe(etat), ...validerJeux(etat?.jeux).circuit, secret: validerJeux(etat?.jeux).secret, chrono });
   } else if (id === "deco") {
     const journal = etat?.journal ?? [];
     html = panneauDeco({ offres: DECOS.map((d) => offreDeco(d.id, journal, soldes)) });
@@ -729,7 +730,8 @@ function surEvenementVoiture(e) {
   } else if (e.type === "voile") clic();
   else if (e.type === "atterri") {
     const s = `${String(e.duree).replace(".", ",")} s de vol`;
-    if (e.ile) annoncer(`🪂 Posé sur ${e.ile === "circuit" ? "l'île du circuit" : "ton village"} · ${s} · la voiture est là`);
+    const ile = { circuit: "l'île du circuit", secrete: "l'île secrète", village: "ton village" }[e.ile];
+    if (e.ile) annoncer(`🪂 Posé sur ${ile} · ${s} · la voiture est là`);
     else annoncer("💦 Plouf ! Retour à la maison");
     plouf(e.ile ? 0.3 : 1.4);
   } else if (e.type === "depart") annoncer("🚦 C'est parti ! Le chrono tourne");
@@ -738,6 +740,22 @@ function surEvenementVoiture(e) {
     if (record) recordCircuit = e.duree;
     annoncer(`🏁 Tour ${e.tours} : ${chrono(e.duree)}${record ? " · 🏆 record !" : ""}`);
     jingle();
+  } else if (e.type === "secret") annoncer("🤫 Le tremplin secret ! Tiens bon…");
+  else if (e.type === "plouf") {
+    annoncer("💦 Plouf ! Trop court : prends-le à fond avec le boost 🚀 · retour au garage");
+    plouf(1.4);
+  } else if (e.type === "decouverte") {
+    annoncer("🗺️ Île secrète découverte !");
+    jingle();
+  } else if (e.type === "tunnel") {
+    // Le tunnel est instantané : un fondu au noir le fait sentir.
+    const f = $("#fondu");
+    f.classList.add("actif");
+    setTimeout(() => f.classList.remove("actif"), 220);
+    monde.secret({ tunnel: true });
+    annoncer(e.vers === "circuit"
+      ? (e.premier ? "🕳️ Un tunnel sous la mer ! La porte près de la brèche est ouverte" : "🕳️ Retour près de la brèche")
+      : "🕳️ Le tunnel : direction l'île secrète");
   } else if (e.type === "turbo" || e.type === "boost") clic();
   else if (e.type === "choc") plouf(0.3);
 }
@@ -784,7 +802,8 @@ async function conduire() {
   fermerFiche();
   recordCircuit = validerJeux(etat.jeux).circuit.tour;
   const modele = modeleVoiture(v.valeur).id;
-  if (!(await monde.piloter("voiture", { modele, commandes: lireCommandes, surEvenement: surEvenementVoiture }))) return;
+  const secret = validerJeux(etat.jeux).secret;
+  if (!(await monde.piloter("voiture", { modele, secret, commandes: lireCommandes, surEvenement: surEvenementVoiture }))) return;
   montrerPilotage("voiture");
 }
 
@@ -823,10 +842,14 @@ async function debarquer() {
     return;
   }
   if (type === "voiture") {
-    const fait = noterCircuit(etat, bilan, validerJeux);
-    const resume = bilan.tours
+    const circuit = noterCircuit(etat, bilan, validerJeux);
+    const avant = validerJeux(etat.jeux).secret;
+    const secret = noterSecret(circuit ?? etat, bilan.secret, validerJeux);
+    const fait = secret ?? circuit;
+    let resume = bilan.tours
       ? `🏎️ Retour au garage : ${bilan.tours} tour${bilan.tours > 1 ? "s" : ""}, meilleur ${chrono(bilan.meilleur)}`
       : "🏎️ Retour au garage";
+    if (!avant.decouverte && bilan.secret?.decouverte) resume += " · 🗺️ Île secrète découverte !";
     if (fait) await enregistrer(fait, resume);
     else notifier(resume);
     return;

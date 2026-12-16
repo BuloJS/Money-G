@@ -531,6 +531,31 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      après toutes les portes dans l'ordre, dans un sens ou dans l'autre. Couper ne compte
      pas. L'écran dit la vitesse, le tour en cours et le meilleur. Un tour prend environ 24 s. Pendant la conduite le brouillard est repoussé (80 à 240 m)
      pour voir loin devant.
+   - **Île secrète** (`SECRET` et `ileSecrete()` dans `core/geographie.js`, rendu
+     `rendu/ileSecrete.js`) : une petite île ovale (92 × 60 m) derrière l'île du circuit,
+     côté large, **visible mais sans pont** ; le jet ski n'y va pas.
+     - **L'aller** : une **brèche** étroite (3,4 m) dans le talus extérieur de la ligne
+       droite du fond, juste après la colline, en biais (45°), cachée derrière une pile de
+       pneus. Un **chemin de terre** (sol `terre`, aussi rapide que l'herbe) mène au
+       **tremplin secret** en planches, au bord de l'eau. Il envoie d'autant plus loin qu'on
+       va vite (vitesse verticale 0,43 × la vitesse) : il faut **au moins 150 km/h**, donc
+       le **boost** (ou un turbo) ; à 130 km/h, plouf. En l'air on survole la mer ;
+       **retomber dans l'eau** : plouf, retour au garage (records, jauge, meilleur tour et
+       secrets gardés).
+     - **Sur l'île** : on roule librement. Un **aérodrome** (piste goudronnée de 52 m,
+       hangar à voûte rouge, tour de contrôle, manche à air), un **volcan éteint** (11 m,
+       cratère ; ses pentes freinent et font redescendre) et, à son pied, une **falaise et
+       sa cascade** (eau qui défile, bassin) ; des palmiers.
+     - **Le retour** : derrière la cascade, un **tunnel sous la mer**. On y entre en roulant
+       dedans ; instantané (fondu au noir), on ressort lancé (≥ 9 m/s) sur le chemin, tourné
+       vers la brèche. Il ressort par une **porte dans un rocher** à côté du chemin, fermée
+       (planches et ferrures) tant qu'on n'a pas pris le tunnel depuis la cascade ; ensuite
+       elle est ouverte et marche dans les deux sens.
+     - **Découverte** : poser les roues sur l'herbe de l'île (par le saut, le tunnel, ou en
+       parachute : la voiture réapparaît à côté) annonce « 🗺️ Île secrète découverte ! ».
+       Elle est enregistrée au retour, avec le tunnel, dans `etat.jeux.secret`
+       (`{ decouverte, tunnel }`, jamais oubliés) ; le journal le dit. Le panneau du
+       circuit donne un indice tant qu'on ne l'a pas trouvée.
    - **Records** : meilleur tour et tours bouclés, dans `etat.jeux.circuit`, enregistrés au
      retour au garage, avec la version du tracé (`piste`) : un meilleur tour fait sur un
      ancien tracé est oublié, les tours bouclés restent. Jamais de 🪙 ni de 🎟️.

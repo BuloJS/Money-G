@@ -9,7 +9,9 @@
 // passer la crête vers l'extérieur à toute vitesse, c'est l'éjection en
 // parachute. De l'intérieur de l'ovale, on remonte le talus pour revenir.
 
-import { BERME, PONT, hauteurSol, ouvertureBerme, penteSol, piste, surface, surIleCircuit, surLaPiste, PISTE } from "./geographie.js";
+import {
+  BERME, NIVEAU_MER, PONT, hauteurSol, ileSecrete, ouvertureBerme, penteSol, piste, surface, surIleCircuit, surIleSecrete, surLaPiste, PISTE,
+} from "./geographie.js";
 import { nouveauParachute, pasParachute } from "./parachute.js";
 import { decorCircuit } from "./decorCircuit.js";
 import { bilanAtterrissage, decoller, gererBoost, sansFigure, suivreDoigt, tournerFigures, tremplinSous, viserTremplin } from "./figures.js";
@@ -18,7 +20,7 @@ import { dedansObstacle } from "./monture.js";
 
 // Vitesse de pointe selon le sol (m/s ; affichée ×6 en km/h).
 // L'herbe ne ralentit pas : seul le sable freine un peu.
-export const VITESSES = { piste: 22, route: 22, herbe: 22, sable: 17 };
+export const VITESSES = { piste: 22, route: 22, herbe: 22, terre: 22, sable: 17 };
 // Le turbo : gagné en retombant d'une figure réussie. Le boost : à la demande.
 export const TURBO = { bonus: 6, duree: 1.8 };
 export const BONUS_BOOST = 8;
@@ -51,7 +53,11 @@ const AIMANT = { portee: 22, force: 1.6 };
 // La direction rattrape le nez d'autant plus vite que le sol accroche et
 // qu'on roule lentement ; à vive allure, elle drifte dans les courbes, sans
 // que la courbe soit plus large (en virage tenu, les deux tournent ensemble).
-const ADHERENCE = { piste: 5, route: 5, herbe: 4, sable: 3 }; // par seconde
+const ADHERENCE = { piste: 5, route: 5, herbe: 4, terre: 4, sable: 3 }; // par seconde
+// Le tremplin secret : il envoie d'autant plus loin qu'on va vite. À fond
+// avec le boost (150 km/h et plus), on atteint l'île secrète ; sinon, plouf.
+export const ELAN_SECRET = 0.43; // vitesse verticale, fois la vitesse
+export const VITESSE_SECRET = 150 / 6;
 const FREIN_GLISSE = 5; // m/s², fois le sinus de l'angle de glisse
 // Plus de tolérance à l'arrivée que le jet ski : les figures ratées sont rares.
 const TOLERANCE = 0.3;
@@ -60,8 +66,10 @@ export const RAYON_VOITURE = 0.55;
 // Devant le garage, sur la route goudronnée, tournée vers le pont.
 export const DEPART_GARAGE = { x: -5.4, z: -5.2, cap: Math.PI };
 
-export function nouvelleVoiture(depart = DEPART_GARAGE) {
+// `secret` : ce qu'on sait déjà de l'île secrète ({ decouverte, tunnel }).
+export function nouvelleVoiture(depart = DEPART_GARAGE, secret = {}) {
   return {
+    secret: { decouverte: !!secret.decouverte, tunnel: !!secret.tunnel },
     x: depart.x, z: depart.z, cap: depart.cap, dir: depart.cap, glisse: 0, v: 0, volant: 0, y: hauteurSol(depart.x, depart.z), vy: 0,
     enLair: false, tAir: 0, figures: sansFigure(), sauts: 0, record: 0, recordFigures: 0,
     turbo: 0, reserve: 1, booste: false, sol: surface(depart.x, depart.z) ?? "route", frotte: false, parachute: null,
@@ -89,12 +97,15 @@ export function pasVoiture(s, entrees, dt, t, obstacles = [], tremplins = decorC
   // repart du garage. Le tour en cours est perdu, le meilleur reste.
   const p = vol.etat;
   const depart = atterri.ile ? { x: p.x, z: p.z, cap: p.cap } : DEPART_GARAGE;
-  const neuve = nouvelleVoiture(depart);
+  return { etat: repartir(s, depart), evenements };
+}
+
+// Une voiture neuve à `depart`, qui garde les records, la jauge, le meilleur
+// tour et ce qu'on sait de l'île secrète. Le tour en cours est perdu.
+function repartir(s, depart) {
+  const neuve = nouvelleVoiture(depart, s.secret);
   const { meilleur, dernier, tours } = s.tour;
-  return {
-    etat: { ...neuve, sauts: s.sauts, record: s.record, recordFigures: s.recordFigures, reserve: s.reserve, tour: { ...nouveauTour(), meilleur, dernier, tours } },
-    evenements,
-  };
+  return { ...neuve, sauts: s.sauts, record: s.record, recordFigures: s.recordFigures, reserve: s.reserve, tour: { ...nouveauTour(), meilleur, dernier, tours } };
 }
 
 function rouler(s, entrees, dt, t, obstacles, tremplins) {
@@ -158,7 +169,8 @@ function rouler(s, entrees, dt, t, obstacles, tremplins) {
   e.z += Math.cos(e.dir) * e.v * horizontal * dt;
 
   // L'eau : on glisse le long du bord (un axe à la fois), sinon on s'arrête.
-  if (surface(e.x, e.z) === null) {
+  // En l'air, on la survole (le tremplin secret).
+  if (!e.enLair && surface(e.x, e.z) === null) {
     if (surface(e.x, az) !== null) e.z = az;
     else if (surface(ax, e.z) !== null) e.x = ax;
     else {
@@ -202,14 +214,19 @@ function rouler(s, entrees, dt, t, obstacles, tremplins) {
     }
   }
 
-  const ici = hauteurSol(e.x, e.z);
+  const eau = surface(e.x, e.z) === null;
+  const ici = eau && e.enLair ? NIVEAU_MER : hauteurSol(e.x, e.z);
   if (e.enLair) {
     e.tAir += dt;
     e.vy -= GRAVITE * dt;
     e.y += e.vy * dt;
     // Pas de figure à l'image du décollage : le volant tenu en montant ne lance rien.
     if (s.enLair) tournerFigures(e.figures, entrees, dt);
-    if (e.y <= ici && e.vy < 0) atterrir(e, ici, evenements);
+    if (e.y <= ici && e.vy < 0) {
+      // Dans l'eau : plouf, et l'on repart du garage.
+      if (eau) return { etat: repartir(e, DEPART_GARAGE), evenements: [...evenements, { type: "plouf" }] };
+      atterrir(e, ici, evenements);
+    }
   } else {
     // Au sol, on suit le terrain ; si le sol se dérobe sous une voiture qui
     // monte (la crête d'un talus), elle décolle — sauf en plongeant vers la
@@ -231,10 +248,38 @@ function rouler(s, entrees, dt, t, obstacles, tremplins) {
   }
 
   e.sol = surface(e.x, e.z) ?? e.sol;
+  if (!e.enLair) secrets(e, evenements);
   const suivi = suivreTour(e.tour, e.x, e.z, t);
   e.tour = suivi.tour;
   evenements.push(...suivi.evenements);
   return { etat: e, evenements };
+}
+
+// L'île secrète : y poser les roues la fait découvrir ; la cascade cache un
+// tunnel sous la mer qui ressort par la porte près de la brèche, fermée tant
+// qu'on ne l'a pas pris depuis la cascade. Le tunnel est instantané (l'écran
+// fait un fondu) ; on en sort lancé.
+const TUNNEL = { rayon: 2.2, sortie: 9 };
+function secrets(e, evenements) {
+  e.secret ??= { decouverte: false, tunnel: false };
+  if (!e.secret.decouverte && surIleSecrete(e.x, e.z)) {
+    e.secret = { ...e.secret, decouverte: true };
+    evenements.push({ type: "decouverte" });
+  }
+  const { bouche, porte } = ileSecrete();
+  const entre = (lieu) => Math.hypot(e.x - lieu.x, e.z - lieu.z) < TUNNEL.rayon
+    && e.v > 0.5 && Math.sin(e.dir) * (lieu.x - e.x) + Math.cos(e.dir) * (lieu.z - e.z) > 0;
+  let arrivee = null;
+  if (entre(bouche)) arrivee = { ...porte.sortie, vers: "circuit" };
+  else if (e.secret.tunnel && entre(porte)) arrivee = { ...bouche.sortie, vers: "secrete" };
+  if (!arrivee) return;
+  const premier = !e.secret.tunnel;
+  e.secret = { ...e.secret, tunnel: true };
+  Object.assign(e, { x: arrivee.x, z: arrivee.z, cap: arrivee.cap, dir: arrivee.cap, v: Math.max(e.v, TUNNEL.sortie), glisse: 0, vy: 0 });
+  e.y = hauteurSol(e.x, e.z);
+  e.sol = surface(e.x, e.z) ?? e.sol;
+  e.tour = { ...e.tour, depart: null, indice: null, sens: 0, attendue: null };
+  evenements.push({ type: "tunnel", vers: arrivee.vers, premier });
 }
 
 // Sur un tremplin, assez dans l'axe : on décolle d'autant plus haut qu'on va
@@ -243,7 +288,15 @@ function tremplin(e, tremplins, evenements) {
   const sous = tremplinSous(e, tremplins);
   if (!sous) return;
   const { tremplin: b, dansLAxe, u, w, ax, az } = sous;
-  if (b.sortie) {
+  if (b.secret) {
+    // Le tremplin secret : dans son sens, droit vers l'île.
+    const dansLeSens = Math.sin(e.dir) * ax + Math.cos(e.dir) * az;
+    if (dansLeSens > 0.5 && e.v > 3) {
+      e.cap = e.dir = b.rot;
+      decoller(e, ELAN_SECRET * e.v, evenements, "secret");
+      return;
+    }
+  } else if (b.sortie) {
     // Le tremplin de sortie : on ne le prend que dans son sens, et il dévie
     // vers la mer, assez haut pour passer le talus.
     const dansLeSens = Math.sin(e.dir) * ax + Math.cos(e.dir) * az;
@@ -499,6 +552,16 @@ export function noterCircuit(etat, { meilleur, tours }, validerJeux) {
   };
   if (apres.tour === avant.tour && apres.tours === avant.tours) return null;
   return { ...etat, jeux: { ...jeux, circuit: apres } };
+}
+
+// Après une conduite : ce qu'on a appris de l'île secrète. Renvoie le nouvel
+// état, ou null si rien ne change (on n'oublie jamais une découverte).
+export function noterSecret(etat, secret, validerJeux) {
+  const jeux = validerJeux(etat?.jeux);
+  const avant = jeux.secret;
+  const apres = { decouverte: avant.decouverte || !!secret?.decouverte, tunnel: avant.tunnel || !!secret?.tunnel };
+  if (apres.decouverte === avant.decouverte && apres.tunnel === avant.tunnel) return null;
+  return { ...etat, jeux: { ...jeux, secret: apres } };
 }
 
 export { PONT };

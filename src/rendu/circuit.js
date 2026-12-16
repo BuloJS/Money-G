@@ -11,6 +11,7 @@ import {
 import { courbure, decorCircuit } from "../core/decorCircuit.js";
 import { pointilles, segmentRoute } from "./ile.js";
 import { construireBosse } from "./jetski.js";
+import { construireIleSecrete } from "./ileSecrete.js";
 import { couleurs, panneau } from "./blocs.js";
 
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, flatShading: true, ...extra });
@@ -541,7 +542,7 @@ export function construireArchipel() {
   for (const l of d.lampadaires) g.add(construireLampadaire(l));
   g.add(construirePneus(d.pneus), construireArbres(d.arbres));
   // Les tremplins de la voiture, sur les lignes droites.
-  for (const t of d.tremplins) {
+  for (const t of d.tremplins.filter((b) => !b.secret)) {
     const o = construireBosse(t, { flotteurs: false });
     o.position.set(t.x, hauteurSol(t.x, t.z) + 0.02, t.z);
     o.rotation.y = t.rot;
@@ -564,5 +565,9 @@ export function construireArchipel() {
 
   g.add(construirePont(), panneauCircuit());
   g.userData.obstacles = d.obstacles;
+  // L'île secrète (et, sur le circuit, son chemin, son tremplin, sa porte).
+  const secrete = construireIleSecrete();
+  g.add(secrete);
+  g.userData.ouvrirPorte = secrete.userData.ouvrirPorte;
   return g;
 }

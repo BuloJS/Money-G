@@ -4,7 +4,8 @@
 // calculé d'après la piste, et jamais posé dessus ni sur la route d'accès.
 
 import {
-  BERME, ILE_CIRCUIT, PISTE, capPiste, contourCircuit, depuisCircuit, distanceSegment, piste, routeAcces, surIleCircuit, surLaPiste,
+  BERME, ILE_CIRCUIT, PISTE, SECRET, capPiste, contourCircuit, depuisCircuit, distanceSegment, ileSecrete, piste, routeAcces, surIleCircuit,
+  surLaPiste,
 } from "./geographie.js";
 
 const DEMI = PISTE.largeur / 2;
@@ -32,7 +33,10 @@ const dansIle = (x, z, marge) => surIleCircuit(x, z, marge, ILE_CIRCUIT.rayon);
 const BORD = BERME.fin; // le pied extérieur des talus, depuis le milieu de la piste
 function libre(x, z, marge) {
   const acces = routeAcces();
-  return dansIle(x, z, 1.2) && surLaPiste(x, z).distance > BORD + marge && distanceSegment(x, z, acces) > acces.largeur / 2 + marge;
+  const { chemin, porte, levre } = ileSecrete();
+  return dansIle(x, z, 1.2) && surLaPiste(x, z).distance > BORD + marge && distanceSegment(x, z, acces) > acces.largeur / 2 + marge
+    && distanceSegment(x, z, { ...chemin, x1: levre.x, z1: levre.z }) > chemin.largeur / 2 + marge + 1
+    && Math.hypot(x - porte.x, z - porte.z) > 4 + marge;
 }
 
 // Un nombre pseudo-aléatoire stable (le même décor à chaque visite).
@@ -113,7 +117,23 @@ function calculer() {
   }
 
   // Murs de pneus au bord des grands virages, derrière les talus.
-  const pneus = [];
+  // La brèche secrète : une pile de pneus la cache à qui arrive par la piste ;
+  // la porte du tunnel, dans un rocher à côté du chemin.
+  const secrete = ileSecrete();
+  const pneus = [{ ...secrete.pneus, rouge: true }];
+  obstacles.push({ ...secrete.pneus, r: 0.5, h: 99 });
+  const fp = { x: Math.sin(secrete.porte.cap), z: Math.cos(secrete.porte.cap) };
+  const rocher = { x: secrete.porte.x - fp.x * 1.6, z: secrete.porte.z - fp.z * 1.6, rot: secrete.porte.cap, hx: 2.4, hz: 1.6, h: 99 };
+  obstacles.push(rocher);
+  // Sur l'île secrète : le hangar, la tour, la manche à air.
+  const { hangar, tour: tourS, manche } = SECRET;
+  const ph = secrete.depuis(hangar.u, hangar.w);
+  obstacles.push({ ...ph, rot: secrete.cap, hx: hangar.large / 2, hz: hangar.long / 2, h: 99 });
+  obstacles.push({ ...secrete.depuis(tourS.u, tourS.w), rot: secrete.cap, hx: 1.6, hz: 1.6, h: 99 });
+  obstacles.push({ ...secrete.depuis(manche.u, manche.w), r: 0.2, h: 99 });
+  // La falaise de la cascade, au pied du volcan : la bouche du tunnel est devant.
+  const v = SECRET.volcan;
+  obstacles.push({ ...secrete.depuis(v.u - v.rayon + 2.7, v.w), rot: secrete.cap, hx: 4, hz: 1.8, h: 99 });
   for (let i = 0; i < n; i += 2) {
     const c = courbure(i, pts);
     if (c.rayon > 30) continue;
@@ -163,6 +183,9 @@ function calculer() {
     x: pts[is].x + Math.cos(caps) * decaleS, z: pts[is].z - Math.sin(caps) * decaleS,
     rot: caps + ext * SORTIE.deviation, indice: is, mega: false, sortie: true, ...TREMPLIN_SORTIE,
   });
+
+  // Le tremplin secret, au bout du chemin de terre, au bord de l'eau.
+  tremplins.push({ ...ileSecrete().tremplin, indice: -1, mega: false });
 
   return { portique, tribune, tour, panneaux, lampadaires, pneus, arbres, obstacles, tremplins };
 }

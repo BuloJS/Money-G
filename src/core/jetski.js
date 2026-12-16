@@ -263,6 +263,9 @@ export function validerJeux(brut) {
       tours: Math.floor(positif(c?.tours, 1e9)),
       piste: VERSION_PISTE,
     },
+    // L'île secrète : découverte (on y a posé les roues), tunnel pris (la
+    // porte près de la brèche est ouverte).
+    secret: { decouverte: !!brut?.secret?.decouverte, tunnel: !!brut?.secret?.tunnel },
   };
 }
 

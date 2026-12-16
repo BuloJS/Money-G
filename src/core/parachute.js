@@ -2,7 +2,7 @@
 // haut (on voit les deux îles), la voile s'ouvre et l'on descend en la
 // dirigeant. Règles pures, sans Three.js ; même repère que la voiture.
 
-import { NIVEAU_MER, hauteurSol, surIleCircuit, surface } from "./geographie.js";
+import { NIVEAU_MER, hauteurSol, surIleCircuit, surIleSecrete, surface } from "./geographie.js";
 
 export const PARACHUTE = {
   ejection: 26, // m/s vers le haut : environ 35 m au sommet (avec le saut)
@@ -26,6 +26,7 @@ export function nouveauParachute({ x, y, z, cap, v }) {
 // Où l'on se pose : "circuit", "village" ou null (dans l'eau).
 export function ileSous(x, z) {
   if (surface(x, z) === null) return null;
+  if (surIleSecrete(x, z, true)) return "secrete";
   return surIleCircuit(x, z) ? "circuit" : "village";
 }
 

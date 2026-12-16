@@ -373,7 +373,7 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
       // la voiture garée, qui part avec nous.
       garee(false);
       obstacles = [...obstaclesTerre(), ...archipel.userData.obstacles];
-      engins.voiture.demarrer(options.modele, DEPART_GARAGE, obstacles);
+      engins.voiture.demarrer(options.modele, DEPART_GARAGE, obstacles, options.secret);
     } else {
       carteMontee = options.carte.id;
       creatures.cacher(carteMontee);
@@ -470,6 +470,8 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
     regler: ciel.regler,
     saison: saisons.regler,
     nuit: () => ciel.etat.nuit,
+    // L'île secrète : la porte du tunnel s'ouvre une fois le tunnel pris.
+    secret: ({ tunnel }) => archipel.userData.ouvrirPorte(!!tunnel),
   };
 }
 

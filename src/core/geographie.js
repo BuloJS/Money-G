@@ -264,7 +264,11 @@ export function profilBerme(d) {
 // 1 loin de la route d'accès, 0 dessus : le talus s'y abaisse en douceur.
 export function ouvertureBerme(x, z) {
   const r = routeAcces();
-  return Math.max(0, Math.min(1, (distanceSegment(x, z, r) - (r.largeur / 2 + 0.4)) / 2.5));
+  const acces = (distanceSegment(x, z, r) - (r.largeur / 2 + 0.4)) / 2.5;
+  // La brèche secrète : étroite, aux bords francs.
+  const b = ileSecrete().breche;
+  const breche = (distanceSegment(x, z, b) - b.largeur / 2) / 0.8;
+  return Math.max(0, Math.min(1, acces, breche));
 }
 
 // ------------------------------------------------------------- relief --
@@ -357,6 +361,105 @@ export function hauteurBerme(x, z) {
   return (base + hauteur * ouvert) * (1 - k) + haut * k;
 }
 
+// -------------------------------------------------------- île secrète --
+// Une petite île derrière l'île du circuit, côté large, sans pont : on la voit,
+// mais pour y aller il faut trouver la brèche dans le talus extérieur de la
+// ligne droite du fond (cachée derrière des pneus), suivre le chemin de terre
+// et prendre le tremplin secret à fond, boost compris. Dessus : un aérodrome
+// et un volcan éteint dont la cascade cache un tunnel sous la mer, qui ressort
+// par une porte dans la roche près de la brèche.
+export const SECRET = {
+  indice: 262, // point de la piste où s'ouvre la brèche (après la colline, avant le tremplin rouge)
+  biais: Math.PI / 4, // le chemin part en biais, vers le large
+  largeurBreche: 3.4,
+  largeurChemin: 3.2,
+  saut: 29, // de la lèvre du tremplin à l'herbe de l'île (m)
+  demiLong: 46, // l'île, ovale, allongée dans l'axe du saut
+  demiLarge: 30,
+  plage: 3,
+  volcan: { u: 20, w: 9, rayon: 15, hauteur: 11, cratere: 3 },
+  aerodrome: { u0: -40, u1: 12, w: -13, largeur: 8 },
+  hangar: { u: 0, w: -24, long: 11, large: 8, haut: 5 },
+  tour: { u: 17, w: -22 },
+  manche: { u: -30, w: -22 },
+};
+export const TREMPLIN_SECRET = { longueur: 5, largeur: 3, hauteur: 2.4 };
+
+let SECRETE = null;
+// Tout ce qui se calcule d'après la piste : la brèche, le chemin, le
+// tremplin, l'île et son repère (u dans l'axe du saut, w en travers).
+export function ileSecrete() {
+  if (SECRETE) return SECRETE;
+  const pts = piste();
+  const i = SECRET.indice;
+  const p = pts[i];
+  const c = capPiste(i, pts);
+  const T = { x: Math.sin(c), z: Math.cos(c) };
+  let N = { x: Math.cos(c), z: -Math.sin(c) };
+  if (versCircuit(p.x + N.x, p.z + N.z).b > versCircuit(p.x, p.z).b) N = { x: -N.x, z: -N.z }; // vers le large
+  const H = { x: T.x * Math.cos(SECRET.biais) + N.x * Math.sin(SECRET.biais), z: T.z * Math.cos(SECRET.biais) + N.z * Math.sin(SECRET.biais) };
+  const cap = Math.atan2(H.x, H.z);
+  const bord = PISTE.largeur / 2 - 0.4;
+  const A0 = { x: p.x + N.x * bord, z: p.z + N.z * bord };
+  const le = (t) => ({ x: A0.x + H.x * t, z: A0.z + H.z * t });
+  let t = 0;
+  while (surIleCircuit(le(t).x, le(t).z, 0, ILE_CIRCUIT.rayon)) t += 0.25;
+  const L = TREMPLIN_SECRET.longueur;
+  const levre = le(t - 0.3);
+  const tremplin = { ...le(t - 0.3 - L / 2), rot: cap, secret: true, ...TREMPLIN_SECRET };
+  const breche = { x0: A0.x, z0: A0.z, ...(() => { const b = le(12); return { x1: b.x, z1: b.z }; })(), largeur: SECRET.largeurBreche };
+  const debutRampe = le(t - 0.3 - L);
+  const chemin = { x0: A0.x, z0: A0.z, x1: debutRampe.x, z1: debutRampe.z, largeur: SECRET.largeurChemin };
+  const centre = { x: levre.x + H.x * (SECRET.saut + SECRET.demiLong), z: levre.z + H.z * (SECRET.saut + SECRET.demiLong) };
+  const depuis = (u, w) => ({ x: centre.x + H.x * u + H.z * w, z: centre.z + H.z * u - H.x * w });
+  // La porte est à côté du chemin, du côté opposé à la course (loin du
+  // talus) ; elle regarde le chemin, et l'on en sort vers lui.
+  let P = { x: H.z, z: -H.x };
+  if (P.x * T.x + P.z * T.z > 0) P = { x: -P.x, z: -P.z };
+  const porte = { x: A0.x + H.x * 6 + P.x * 3.8, z: A0.z + H.z * 6 + P.z * 3.8 };
+  const capPorte = Math.atan2(-P.x, -P.z);
+  const v = SECRET.volcan;
+  const bouche = depuis(v.u - v.rayon + 0.5, v.w);
+  const sortieIle = depuis(v.u - v.rayon - 3.5, v.w);
+  SECRETE = {
+    centre, cap, H, depuis, tremplin, levre, breche, chemin, pneus: { x: A0.x - T.x * 2.8 + N.x * 1.1, z: A0.z - T.z * 2.8 + N.z * 1.1 },
+    // Sorti du tunnel, on est sur le chemin, tourné vers la brèche.
+    porte: { ...porte, cap: capPorte, sortie: { x: porte.x - P.x * 3.8, z: porte.z - P.z * 3.8, cap: cap + Math.PI } },
+    bouche: { ...bouche, sortie: { ...sortieIle, cap: cap + Math.PI } },
+  };
+  return SECRETE;
+}
+
+export function versIleSecrete(x, z) {
+  const { centre, H } = ileSecrete();
+  const dx = x - centre.x;
+  const dz = z - centre.z;
+  return { u: dx * H.x + dz * H.z, w: dx * H.z - dz * H.x };
+}
+
+// Rapport au bord de l'herbe (1 = le bord) : un ovale un peu cabossé.
+function rapportSecret(x, z) {
+  const { u, w } = versIleSecrete(x, z);
+  const a = Math.atan2(w / SECRET.demiLarge, u / SECRET.demiLong);
+  const k = Math.hypot(u / SECRET.demiLong, w / SECRET.demiLarge);
+  return k / (1 + 0.04 * Math.sin(3 * a + 0.5) + 0.03 * Math.cos(5 * a));
+}
+export function surIleSecrete(x, z, avecPlage = false) {
+  return rapportSecret(x, z) <= 1 + (avecPlage ? SECRET.plage / SECRET.demiLarge : 0);
+}
+
+// La hauteur sur l'île secrète : l'herbe, la plage qui descend, le volcan.
+function hauteurSecrete(x, z) {
+  const k = rapportSecret(x, z);
+  if (k > 1) return -0.2 * Math.min(1, ((k - 1) * SECRET.demiLarge) / 2);
+  const { u, w } = versIleSecrete(x, z);
+  const v = SECRET.volcan;
+  const r = Math.hypot(u - v.u, w - v.w);
+  if (r >= v.rayon) return 0;
+  if (r <= v.cratere) return v.hauteur - 2 * (1 - r / v.cratere); // le cratère
+  return v.hauteur * (1 - (r - v.cratere) / (v.rayon - v.cratere)) ** 1.3;
+}
+
 // ------------------------------------------------------------ surfaces --
 
 let ROUTES = null;
@@ -374,9 +477,16 @@ export function surface(x, z) {
   const c = contourCircuit(Math.atan2(dz, dx));
   const r1 = Math.hypot(dx, dz);
   const circuit = r1 <= (ILE_CIRCUIT.plage - 0.6) * c;
-  if (!village && !circuit) return null;
+  if (!village && !circuit) {
+    if (!surIleSecrete(x, z, true)) return null;
+    const a = SECRET.aerodrome;
+    const { u, w } = versIleSecrete(x, z);
+    if (u >= a.u0 && u <= a.u1 && Math.abs(w - a.w) <= a.largeur / 2) return "route";
+    return surIleSecrete(x, z) ? "herbe" : "sable";
+  }
   if (circuit && surLaPiste(x, z).distance <= PISTE.largeur / 2) return "piste";
   if (r0 <= PLACE.rayon || routes().some((s) => distanceSegment(x, z, s) <= s.largeur / 2)) return "route";
+  if (circuit && distanceSegment(x, z, ileSecrete().chemin) <= SECRET.largeurChemin / 2) return "terre";
   if (village) return r0 <= RAYON_ILE * contourIle(a0) ? "herbe" : "sable";
   return r1 <= ILE_CIRCUIT.rayon * c ? "herbe" : "sable";
 }
@@ -392,6 +502,7 @@ export function hauteurSol(x, z) {
   const dz = z - ILE_CIRCUIT.z;
   const herbe1 = ILE_CIRCUIT.rayon * contourCircuit(Math.atan2(dz, dx));
   const r1 = Math.hypot(dx, dz);
+  if (r1 > ILE_CIRCUIT.plage * contourCircuit(Math.atan2(dz, dx)) + 4 && surIleSecrete(x, z, true)) return hauteurSecrete(x, z);
   return (r1 <= herbe1 ? 0 : -0.2 * Math.min(1, (r1 - herbe1) / 2)) + hauteurBerme(x, z);
 }
 
