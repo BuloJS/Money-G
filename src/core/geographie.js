@@ -238,12 +238,35 @@ export function routeAcces() {
   return { x0: PONT.x1, z0: PONT.z1, x1: d.x, z1: d.z, largeur: 3.6 };
 }
 
-// Les murs de l'arène : 2 m de haut, des deux côtés de la piste, un peu
-// derrière les vibreurs. Ils s'ouvrent là où la route d'accès rejoint la piste.
-export const MUR = { recul: PISTE.largeur / 2 + 0.6, hauteur: 2, epaisseur: 0.3 };
-export function murOuvert(x, z) {
+// Les talus de l'arène, des deux côtés de la piste, comme le bord d'une
+// cuvette : juste derrière les vibreurs, une pente qui se redresse en montant
+// (on y glisse, et lancé on décolle de la crête), une crête, puis un dos plus
+// raide qui redescend. Ils s'effacent là où la route d'accès rejoint la piste.
+// Distances au milieu de la piste, en mètres.
+export const BERME = { debut: PISTE.largeur / 2 + 0.6, pente: 2.2, hauteur: 2, crete: 0.4, dos: 1.2 };
+BERME.sommet = BERME.debut + BERME.pente + BERME.crete / 2; // le milieu de la crête
+BERME.fin = BERME.debut + BERME.pente + BERME.crete + BERME.dos;
+
+// La hauteur du talus à la distance d du milieu de la piste (sans l'ouverture).
+export function profilBerme(d) {
+  const { debut, pente, hauteur, crete, dos } = BERME;
+  if (d <= debut || d >= BERME.fin) return 0;
+  if (d < debut + pente) return hauteur * ((d - debut) / pente) ** 1.6;
+  if (d <= debut + pente + crete) return hauteur;
+  return hauteur * (1 - (d - debut - pente - crete) / dos);
+}
+
+// 1 loin de la route d'accès, 0 dessus : le talus s'y abaisse en douceur.
+export function ouvertureBerme(x, z) {
   const r = routeAcces();
-  return distanceSegment(x, z, r) <= r.largeur / 2 + 0.9;
+  return Math.max(0, Math.min(1, (distanceSegment(x, z, r) - (r.largeur / 2 + 0.4)) / 2.5));
+}
+
+export function hauteurBerme(x, z) {
+  if (!surIleCircuit(x, z, -12)) return 0;
+  const d = surLaPiste(x, z).distance;
+  if (d <= BERME.debut || d >= BERME.fin) return 0;
+  return profilBerme(d) * ouvertureBerme(x, z);
 }
 
 // ------------------------------------------------------------ surfaces --
@@ -281,5 +304,13 @@ export function hauteurSol(x, z) {
   const dz = z - ILE_CIRCUIT.z;
   const herbe1 = ILE_CIRCUIT.rayon * contourCircuit(Math.atan2(dz, dx));
   const r1 = Math.hypot(dx, dz);
-  return r1 <= herbe1 ? 0 : -0.2 * Math.min(1, (r1 - herbe1) / 2);
+  return (r1 <= herbe1 ? 0 : -0.2 * Math.min(1, (r1 - herbe1) / 2)) + hauteurBerme(x, z);
+}
+
+// La pente du sol en (x, z) : le gradient de la hauteur (sans unité).
+export function penteSol(x, z, h = 0.25) {
+  return {
+    gx: (hauteurSol(x + h, z) - hauteurSol(x - h, z)) / (2 * h),
+    gz: (hauteurSol(x, z + h) - hauteurSol(x, z - h)) / (2 * h),
+  };
 }

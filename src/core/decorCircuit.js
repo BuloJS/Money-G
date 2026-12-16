@@ -4,7 +4,7 @@
 // calculé d'après la piste, et jamais posé dessus ni sur la route d'accès.
 
 import {
-  ILE_CIRCUIT, PISTE, capPiste, contourCircuit, depuisCircuit, distanceSegment, piste, routeAcces, surIleCircuit, surLaPiste,
+  BERME, ILE_CIRCUIT, PISTE, capPiste, contourCircuit, depuisCircuit, distanceSegment, piste, routeAcces, surIleCircuit, surLaPiste,
 } from "./geographie.js";
 
 const DEMI = PISTE.largeur / 2;
@@ -28,10 +28,11 @@ export function courbure(i, pts = piste()) {
 
 const dansIle = (x, z, marge) => surIleCircuit(x, z, marge, ILE_CIRCUIT.rayon);
 
-// Assez loin de la piste et de la route d'accès, et sur l'herbe.
+// Assez loin de la piste (derrière les talus) et de la route d'accès, et sur l'herbe.
+const BORD = BERME.fin; // le pied extérieur des talus, depuis le milieu de la piste
 function libre(x, z, marge) {
   const acces = routeAcces();
-  return dansIle(x, z, 1.2) && surLaPiste(x, z).distance > DEMI + marge && distanceSegment(x, z, acces) > acces.largeur / 2 + marge;
+  return dansIle(x, z, 1.2) && surLaPiste(x, z).distance > BORD + marge && distanceSegment(x, z, acces) > acces.largeur / 2 + marge;
 }
 
 // Un nombre pseudo-aléatoire stable (le même décor à chaque visite).
@@ -48,10 +49,10 @@ const hasard = (k) => {
 export const TREMPLIN = { longueur: 4.2, largeur: 3.4, hauteur: 0.9 };
 export const GRAND_TREMPLIN = { longueur: 7, largeur: 4.2, hauteur: 1.7 };
 // Le tremplin de sortie, rouge, au bout de la ligne droite du fond : pris dans
-// le sens de la course, il dévie vers la mer et envoie par-dessus le mur
+// le sens de la course, il dévie vers la mer et envoie par-dessus le talus
 // (éjection en parachute).
 export const TREMPLIN_SORTIE = { longueur: 4, largeur: 2.6, hauteur: 2.2 };
-const SORTIE = { f: 0.428, deviation: 0.6 };
+const SORTIE = { f: 0.428, deviation: 0.45 };
 const POSES_TREMPLINS = [
   { f: 0.349, cote: -1 }, { f: 0.862, cote: -1 }, { f: 0.928, cote: 1, mega: true },
 ];
@@ -69,7 +70,7 @@ function calculer() {
   const cap0 = capPiste(0, pts);
   const nx = Math.cos(cap0);
   const nz = -Math.sin(cap0);
-  const portique = { x: pts[0].x, z: pts[0].z, cap: cap0, demi: DEMI + 0.9 };
+  const portique = { x: pts[0].x, z: pts[0].z, cap: cap0, demi: BORD + 0.6 }; // les poteaux derrière les talus
   for (const s of [-1, 1]) {
     const p = { x: pts[0].x + nx * s * portique.demi, z: pts[0].z + nz * s * portique.demi, r: 0.35, h: 99 };
     obstacles.push(p);
@@ -78,23 +79,23 @@ function calculer() {
   // Tribune et tour de contrôle, entre la ligne droite du départ et la plage,
   // tournées vers la piste (dos au pont).
   const CAP_PISTE = CAP_B + Math.PI;
-  const t = depuisCircuit(-24, 50);
+  const t = depuisCircuit(-24, 54);
   const tribune = { x: t.x, z: t.z, cap: CAP_PISTE };
   // Les gradins montent vers l'arrière (vers le pont) : la boîte est reculée.
-  const recul = depuisCircuit(-24, 51.6);
+  const recul = depuisCircuit(-24, 55.4);
   obstacles.push({ x: recul.x, z: recul.z, rot: CAP_PISTE, hx: 5.4, hz: 2.4, h: 99 });
   occupe.push({ x: recul.x, z: recul.z, r: 6.5 });
-  const o = depuisCircuit(22, 51);
+  const o = depuisCircuit(22, 54.5);
   const tour = { x: o.x, z: o.z, cap: CAP_PISTE };
   obstacles.push({ x: o.x, z: o.z, rot: CAP_PISTE, hx: 1.8, hz: 1.8, h: 99 });
   occupe.push({ x: o.x, z: o.z, r: 3.2 });
 
   // Panneaux publicitaires, face à la piste : le long du retour, et dans l'ovale.
   const panneaux = [
-    { a: -32, b: -52, cap: CAP_B, texte: "MONEY-G" },
-    { a: 40, b: -50.5, cap: CAP_B, texte: "🏁 GRAND PRIX" },
-    { a: -30, b: 34, cap: CAP_PISTE + Math.PI, texte: "🪙 VILLAGE" },
-    { a: 30, b: 34, cap: CAP_PISTE + Math.PI, texte: "🚀 TURBO" },
+    { a: -32, b: -55, cap: CAP_B, texte: "MONEY-G" },
+    { a: 40, b: -53.5, cap: CAP_B, texte: "🏁 GRAND PRIX" },
+    { a: -30, b: 31, cap: CAP_PISTE + Math.PI, texte: "🪙 VILLAGE" },
+    { a: 30, b: 31, cap: CAP_PISTE + Math.PI, texte: "🚀 TURBO" },
   ].map(({ a, b, cap, texte }) => ({ ...depuisCircuit(a, b), cap, texte }));
   for (const p of panneaux) {
     const ax = Math.cos(p.cap);
@@ -103,21 +104,27 @@ function calculer() {
     occupe.push({ x: p.x, z: p.z, r: 2.8 });
   }
 
-  // Lampadaires le long de la ligne droite, côté pont.
-  const lampadaires = [-56, -42, -8, 8, 36, 52].map((a) => ({ ...depuisCircuit(a, 48.6), cap: CAP_PISTE }));
+  // Lampadaires le long de la ligne droite, dans l'ovale (côté pont, la
+  // plage est trop près des talus).
+  const lampadaires = [-56, -42, -8, 8, 36, 52].map((a) => ({ ...depuisCircuit(a, 32.4), cap: CAP_PISTE + Math.PI }));
   for (const l of lampadaires) {
     obstacles.push({ x: l.x, z: l.z, r: 0.25, h: 99 });
     occupe.push({ x: l.x, z: l.z, r: 1.5 });
   }
 
-  // Murs de pneus à l'extérieur des grands virages.
+  // Murs de pneus au bord des grands virages, derrière les talus.
   const pneus = [];
   for (let i = 0; i < n; i += 2) {
     const c = courbure(i, pts);
     if (c.rayon > 30) continue;
-    const x = pts[i].x + c.ext.x * (DEMI + 2.4);
-    const z = pts[i].z + c.ext.z * (DEMI + 2.4);
-    if (!libre(x, z, 1.6)) continue;
+    // À l'extérieur du virage s'il y a la place avant la plage, sinon dedans.
+    let x = pts[i].x + c.ext.x * (BORD + 1.4);
+    let z = pts[i].z + c.ext.z * (BORD + 1.4);
+    if (!libre(x, z, 0.8)) {
+      x = pts[i].x - c.ext.x * (BORD + 1.4);
+      z = pts[i].z - c.ext.z * (BORD + 1.4);
+    }
+    if (!libre(x, z, 0.8)) continue;
     if (pneus.some((p) => Math.hypot(p.x - x, p.z - z) < 3)) continue;
     pneus.push({ x, z, rouge: pneus.length % 3 === 1 });
     obstacles.push({ x, z, r: 0.5, h: 99 });
@@ -151,7 +158,7 @@ function calculer() {
   const is = Math.round(SORTIE.f * n);
   const caps = capPiste(is, pts);
   const ext = Math.sign(Math.cos(caps) * (pts[is].x - ILE_CIRCUIT.x) - Math.sin(caps) * (pts[is].z - ILE_CIRCUIT.z)) || 1;
-  const decaleS = ext * (DEMI - 1.1); // contre le mur : le milieu de la piste reste libre
+  const decaleS = ext * (DEMI - 0.4); // au bord, contre le talus : le milieu de la piste reste libre
   tremplins.push({
     x: pts[is].x + Math.cos(caps) * decaleS, z: pts[is].z - Math.sin(caps) * decaleS,
     rot: caps + ext * SORTIE.deviation, indice: is, mega: false, sortie: true, ...TREMPLIN_SORTIE,

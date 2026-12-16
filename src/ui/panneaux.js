@@ -558,6 +558,7 @@ export function panneauJetski(ctx) {
       <li><b>Tourner</b> : maintiens le côté gauche ou droit de l'écran (← → au clavier)</li>
       <li><b>Freiner</b> : les deux côtés à la fois (↓)</li>
       <li><b>Sauter</b> : bouton ⤴ (Espace). Les grands tremplins violets envoient très haut.</li>
+      <li><b>Boost</b> : tiens 🚀 (Maj) ; la jauge tient 2,5 s et se recharge toute seule.</li>
       <li><b>Figures en l'air</b> : ⤴ = vrille 🌀 · tenir un côté = tonneau 🔄 · les deux côtés = salto 🤸. Finis-les avant de toucher l'eau !</li>
     </ul>
     <h3>Records</h3>
@@ -578,7 +579,7 @@ export function panneauCircuit(ctx) {
     : `<p class="discret">Déclare ta voiture dans le garage (panneau de la Maison 🏠) pour venir rouler ici.</p>`;
   return `
     <p>Un grand circuit de 510 m sur la longue île d'à côté, par le pont : une arène
-      fermée de murs, avec deux longues lignes droites, de larges courbes et des
+      bordée de talus en pente, avec deux longues lignes droites, de larges courbes et des
       tremplins. Elle se conduit comme le jet ski : vive, avec drift, sauts et figures.
       Pars du garage, traverse le pont et boucle des tours : chacun est chronométré.</p>
     ${action}
@@ -588,8 +589,10 @@ export function panneauCircuit(ctx) {
       <li><b>Freiner, reculer</b> : les deux côtés à la fois (↓)</li>
       <li><b>Sauter</b> : bouton ⤴ (Espace), ou les tremplins de la piste. Volant lâché face à un tremplin, tu y vas tout droit.</li>
       <li><b>Figures</b> en l'air : ⤴ vrille, un côté tonneau, les deux salto. Retombe bien et c'est un turbo 🚀 ; pas finie, tu cales.</li>
-      <li><b>Murs</b> : tu glisses dessus. Passe-les en l'air, lancé (le tremplin rouge t'envoie vers la mer), et tu t'éjectes en parachute 🪂 : tourne pour viser une île, les deux côtés pour planer, ⤴ pour piquer. Posé sur une île, la voiture te rejoint ; dans l'eau, retour à la maison.</li>
-      <li>Plus vite sur le goudron, plus lent dans l'herbe et le sable.</li>
+      <li><b>Boost</b> : tiens 🚀 (Maj) pour filer à 180 km/h ; la jauge tient 2,5 s, se recharge toute seule, et une figure réussie la remplit.</li>
+      <li><b>Talus</b> : monte dessus en biais, tu glisses le long et la pente te ramène sur la piste. La crête retient comme un mur… sauf si tu fonces droit dessus à plus de 70 km/h (ou en l'air, avec le tremplin rouge qui t'envoie vers la mer) : éjection en parachute 🪂. Tourne pour viser une île, les deux côtés pour planer, ⤴ pour piquer. Posé sur une île, la voiture te rejoint ; dans l'eau, retour à la maison.</li>
+      <li><b>Au milieu de l'ovale</b> ? Fonce vers la piste : tu remontes le talus et tu redescends dessus.</li>
+      <li>L'herbe ne ralentit pas ; seul le sable freine un peu.</li>
     </ul>
     <h3>Records</h3>
     <dl class="records">

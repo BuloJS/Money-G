@@ -391,8 +391,13 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      avec les sauts ; brume à la couleur de l'horizon ; un anneau d'eau prolonge la mer et
      quelques îlots à palmier meublent l'horizon. Le reste de l'interface est caché.
    - **Commandes** : il accélère tout seul. Téléphone : tenir le côté gauche ou droit de
-     l'écran pour tourner, les deux à la fois pour freiner, bouton ⤴ pour sauter. Clavier :
-     ← → (ou Q D), ↓ pour freiner, Espace pour sauter, Échap pour rentrer.
+     l'écran pour tourner, les deux à la fois pour freiner, bouton ⤴ pour sauter, bouton 🚀
+     à tenir pour le boost. Clavier : ← → (ou Q D), ↓ pour freiner, Espace pour sauter, Maj
+     pour le boost, Échap pour rentrer.
+   - **Boost** (commun avec la voiture, `gererBoost` dans `core/figures.js`) : tant qu'on
+     le tient et que la jauge a de la réserve, +7 m/s et une accélération vive. La jauge se
+     vide en 2,5 s et se recharge en 6 s ; vidée, il faut 15 % pour repartir. Le bouton 🚀
+     se remplit comme une jauge ; au boost, gerbe d'eau en queue de coq et caméra plus large.
    - **Sauts** : petit saut au bouton (≈ 0,7 s) ; **bosses** orange flottantes (une droit
      devant le ponton, six à 27 m, trois à 36 m) qui font décoller d'autant plus haut qu'on
      va vite, si on les prend dans l'axe (par le côté, ce sont des obstacles). En l'air, ⤴
@@ -471,7 +476,10 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
    - **Conduite « fun », comme le jet ski** : on accélère soi-même, **↑ ou Z** au clavier ;
      au doigt (dernier geste tactile, ou écran tactile par défaut) elle avance toute seule,
      les deux moitiés de l'écran servant déjà à tourner. Accélérateur lâché : roue libre
-     (−3 m/s²). Vitesse du sol : piste 22 m/s, soit 130 km/h > route 11 > herbe 7 > sable 5.
+     (−3 m/s²), accélération douce en approchant la pointe. Vitesse du sol : piste, route et
+     **herbe** 22 m/s, soit 130 km/h (l'herbe ne ralentit plus) ; sable 17.
+     **Boost 🚀** (Maj, ou bouton à tenir) : +8 m/s, soit 180 km/h, même jauge que le jet ski
+     (2,5 s pleine, recharge 6 s) ; une figure réussie la remplit de 35 % par figure. Flammes.
      Tenir un côté pour tourner : le volant suit le doigt **progressivement**, et elle
      tourne aussi vif à fond qu'à mi-vitesse (1,9 rad/s, comme le guidon du jet ski), sans
      aide qui recentre. Les deux côtés (ou ↓/S) freinent puis reculent.
@@ -487,21 +495,28 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      communes dans `core/figures.js`) : ⤴ vrille, un côté tonneau, les deux salto ; braquer
      en montant ne lance rien. **Une figure réussie donne un turbo 🚀** (+6 m/s, 1,8 s par
      figure, 3,6 s au plus) ; retomber au milieu d'une figure (tolérance 0,3 tour) fait caler.
-   - **Arène** : des **murs de 2 m** des deux côtés de la piste (`MUR`, 0,6 m derrière le
-     bord ; panneaux bleus et blancs, frise rouge et blanche), ouverts seulement à la
-     jonction de la route d'accès. On glisse dessus en perdant de la vitesse selon l'angle,
-     avec des étincelles.
-   - **Éjection en parachute** (`core/parachute.js`) : passer par-dessus un mur en l'air à
-     plus de 70 km/h éjecte le pilote — un tremplin pris en biais, ou le **tremplin rouge de
-     sortie**, contre le mur au bout de la ligne droite du fond : pris dans le sens de la
-     course, il dévie de 0,6 rad vers la mer et envoie très haut. Le pilote monte à environ
+   - **Arène de talus** (`BERME` dans `core/geographie.js`) : des deux côtés, 0,6 m après
+     le bord, un talus de 2 m : une face de 2,2 m qui se redresse (béton clair, panneaux
+     bleus et blancs), une crête de 0,4 m rouge et blanche, un dos d'herbe de 1,2 m ; effacé
+     à la jonction de la route d'accès. Le sol monte vraiment (`hauteurSol`) : la pesanteur
+     tire vers le bas de la pente (vitesse et direction, pas le nez), grimper coûte de la
+     vitesse. Volant lâché ou tourné vers la piste, le nez se remet le long du talus : on
+     **glisse** dessus et la pente ramène sur la piste ; étincelles quand on frotte haut et
+     vite. La **crête retient comme un mur** : on perd la vitesse vers l'extérieur, on garde
+     celle le long du talus. **Du milieu de l'ovale**, on remonte le dos et l'on redescend
+     sur la piste (pas d'envol en plongeant vers la piste).
+   - **Éjection en parachute** (`core/parachute.js`) : franchir la crête vers l'extérieur
+     éjecte le pilote — au sol, en fonçant dessus à plus de 70 km/h **vers l'extérieur**
+     (longer le talus à fond n'éjecte pas) ; en l'air, à plus de 70 km/h. Le **tremplin rouge
+     de sortie**, au bord de la piste au bout de la ligne droite du fond (le milieu reste
+     libre) : pris dans le sens de la course, il dévie de 0,45 rad vers la mer et envoie très haut. Le pilote monte à environ
      35 m (on voit les deux îles), la voile s'ouvre au sommet, puis on descend à 2,8 m/s en
      avançant à 7 m/s : gauche/droite pour tourner, les deux (ou ↓) pour planer (1,4 m/s),
      ⤴ replie la voile 1,5 s pour piquer. La voiture vide continue sa course en tonneaux.
      **Posé sur une île**, la voiture réapparaît à côté ; **dans l'eau**, plouf et retour en
      voiture devant le garage. Le tour en cours est perdu, le meilleur reste. Caméra
      derrière et au-dessus du pilote, le regard plongeant.
-   - **Limites** : elle ne va pas dans l'eau et longe les murs au lieu d'y rester collée.
+   - **Limites** : elle ne va pas dans l'eau et longe les talus et obstacles au lieu d'y rester collée.
      Phares la nuit, poussière hors de la route. Le soleil suit l'engin pendant une balade :
      les ombres restent nettes loin du village.
    - **Chrono** : la piste est coupée en 6 portes ; un tour compte en repassant la ligne
@@ -513,7 +528,7 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      ancien tracé est oublié, les tours bouclés restent. Jamais de 🪙 ni de 🎟️.
    - **Code** : `core/geographie.js`, `core/decorCircuit.js` (décor et tremplins),
      `core/figures.js` (sauts, figures, aimant, communs au jet ski), `core/voiture.js`
-     (conduite, drift, murs, sauts, obstacles, chrono), `core/parachute.js` (vol), `rendu/circuit.js` (île, piste, décor, pont),
+     (conduite, drift, talus, boost, sauts, obstacles, chrono), `core/parachute.js` (vol), `rendu/circuit.js` (île, piste, décor, pont),
      `rendu/voiture.js` (voiture, caméra, effets), `rendu/parachute.js` (parachutiste).
 
 ## 9. Hors v1

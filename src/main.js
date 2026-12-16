@@ -626,7 +626,8 @@ $("#bouton-deco").addEventListener("click", () => ouvrir(ouvert === "deco" ? nul
 // freiner), le bouton ⤴ fait sauter, et une vrille en l'air. Au clavier :
 // flèches, Espace. Le retour au ponton passe par l'historique, comme la sortie
 // d'un bâtiment.
-const touches = { gauche: false, droite: false, frein: false, gaz: false };
+const touches = { gauche: false, droite: false, frein: false, gaz: false, boost: false };
+let doigtBoost = false; // le bouton 🚀 tenu
 const doigts = new Map(); // doigt → "gauche" | "droite"
 let appuiSaut = false;
 // En voiture, on accélère avec ↑ ou Z. Sur un écran tactile (dernier geste au
@@ -641,7 +642,7 @@ function lireCommandes() {
   const g = touches.gauche || cotes.includes("gauche");
   const d = touches.droite || cotes.includes("droite");
   const deuxCotes = cotes.includes("gauche") && cotes.includes("droite");
-  const c = { gauche: g && !deuxCotes, droite: d && !deuxCotes, frein: touches.frein || deuxCotes, saut: appuiSaut, gaz: touches.gaz || tactile };
+  const c = { gauche: g && !deuxCotes, droite: d && !deuxCotes, frein: touches.frein || deuxCotes, saut: appuiSaut, gaz: touches.gaz || tactile, boost: touches.boost || doigtBoost };
   appuiSaut = false;
   if (c.gauche || c.droite) $("#pilotage-aide").classList.add("vue");
   return c;
@@ -680,14 +681,29 @@ function majHud() {
     const meilleur = recordCircuit > 0 ? ` · 🏆 ${chrono(recordCircuit)}` : "";
     const turbo = s.turbo > 0 ? " · 🚀" : "";
     $("#pilotage-hud").textContent = `${Math.round(Math.abs(s.v) * 6)} km/h${enCours}${meilleur}${turbo}`;
+    majJauge(s);
     return;
   }
+  majJauge(s);
   regimeJetski(s.v, s.enLair);
   const record = recordBalade > 0 ? ` · 🏆 ${String(recordBalade).replace(".", ",")} s` : "";
   $("#pilotage-hud").textContent = `${Math.round(s.v * 6)} km/h · 🦘 ${s.sauts}${record}`;
 }
 
+// La jauge du boost : pleine, elle tient 2,5 s ; vide, elle se recharge en 6 s.
+function majJauge(s) {
+  const jauge = $("#pilotage-boost");
+  const r = Math.round((s.reserve ?? 1) * 100);
+  jauge.style.setProperty("--reserve", `${r}%`);
+  jauge.classList.toggle("actif", !!s.booste);
+  jauge.classList.toggle("vide", r < 15 && !s.booste);
+}
+
 function surEvenementBalade(e) {
+  if (e.type === "boost") {
+    clic();
+    return;
+  }
   if (e.type === "atterrissage" || e.type === "plouf") {
     const record = e.type === "atterrissage" && e.duree > recordBalade;
     if (record) recordBalade = e.duree;
@@ -722,15 +738,15 @@ function surEvenementVoiture(e) {
     if (record) recordCircuit = e.duree;
     annoncer(`🏁 Tour ${e.tours} : ${chrono(e.duree)}${record ? " · 🏆 record !" : ""}`);
     jingle();
-  } else if (e.type === "turbo") clic();
+  } else if (e.type === "turbo" || e.type === "boost") clic();
   else if (e.type === "choc") plouf(0.3);
 }
 
 // Les commandes sont les mêmes pour tous les engins ; seuls les mots changent.
 const MOTS_PILOTAGE = {
-  jetski: { quitter: "⚓ Ponton", bouton: "⤴", aide: "Maintiens à gauche ou à droite pour tourner · lâche face à un tremplin, tu y vas tout droit · ⤴ saut, puis figures" },
+  jetski: { quitter: "⚓ Ponton", bouton: "⤴", boost: true, aide: "Maintiens à gauche ou à droite pour tourner · lâche face à un tremplin, tu y vas tout droit · ⤴ saut, puis figures · 🚀 boost" },
   monture: { quitter: "🏠 Enclos", bouton: "⤴", aide: "Maintiens à gauche ou à droite pour tourner · les deux pour t'arrêter · ⤴ pour sauter" },
-  voiture: { quitter: "🏠 Garage", bouton: "⤴", aide: "↑ ou Z pour accélérer (au doigt, elle avance seule) · gauche ou droite pour tourner · les deux pour freiner · ⤴ saut et figures : une figure réussie donne un turbo 🚀 · passe le mur en l'air et c'est le parachute 🪂" },
+  voiture: { quitter: "🏠 Garage", bouton: "⤴", boost: true, aide: "↑ ou Z accélère (au doigt, elle avance seule) · 🚀 boost · un côté pour tourner, les deux pour freiner · glisse sur les talus · ⤴ saut et figures · fonce sur la crête : parachute 🪂" },
 };
 function montrerPilotage(type) {
   const mots = MOTS_PILOTAGE[type];
@@ -741,6 +757,7 @@ function montrerPilotage(type) {
   $("#pilotage-saut").textContent = mots.bouton;
   $("#pilotage-saut").setAttribute("aria-label", "Sauter");
   $("#pilotage-saut").classList.remove("vide");
+  $("#pilotage-boost").hidden = !mots.boost;
   $("#pilotage-aide").firstChild.textContent = mots.aide;
   $("#pilotage-aide").classList.remove("vue");
   history.pushState({ pilote: type }, "");
@@ -791,7 +808,8 @@ async function debarquer() {
   clearInterval(minuterieHud);
   moteurJetski(false);
   doigts.clear();
-  Object.assign(touches, { gauche: false, droite: false, frein: false, gaz: false });
+  doigtBoost = false;
+  Object.assign(touches, { gauche: false, droite: false, frein: false, gaz: false, boost: false });
   const type = monde.pilote();
   const bilan = await monde.debarquer();
   if (!bilan) return;
@@ -832,6 +850,18 @@ $("#pilotage-saut").addEventListener("pointerdown", (e) => {
   e.preventDefault();
   appuiSaut = true;
 });
+const boutonBoost = $("#pilotage-boost");
+boutonBoost.addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  if (e.pointerType === "touch") tactile = true;
+  boutonBoost.setPointerCapture(e.pointerId);
+  doigtBoost = true;
+});
+for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+  boutonBoost.addEventListener(type, () => {
+    doigtBoost = false;
+  });
+}
 const zone = $("#pilotage-zone");
 const coteDe = (x) => (x < window.innerWidth / 2 ? "gauche" : "droite");
 zone.addEventListener("pointerdown", (e) => {
@@ -857,7 +887,8 @@ document.addEventListener("keydown", (e) => {
   if (!monde.pilote()) return;
   const cle = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   tactile = false;
-  if (CLAVIER[cle]) touches[CLAVIER[cle]] = true;
+  if (cle === "Shift") touches.boost = monde.pilote() !== "monture";
+  else if (CLAVIER[cle]) touches[CLAVIER[cle]] = true;
   else if (monde.pilote() === "voiture" && GAZ.includes(cle)) touches.gaz = true;
   else if ([" ", ...GAZ].includes(cle)) {
     if (!e.repeat) appuiSaut = true;
@@ -868,9 +899,11 @@ document.addEventListener("keyup", (e) => {
   const cle = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (CLAVIER[cle]) touches[CLAVIER[cle]] = false;
   if (GAZ.includes(cle)) touches.gaz = false;
+  if (cle === "Shift") touches.boost = false;
 });
 window.addEventListener("blur", () => {
-  Object.assign(touches, { gauche: false, droite: false, frein: false, gaz: false });
+  Object.assign(touches, { gauche: false, droite: false, frein: false, gaz: false, boost: false });
+  doigtBoost = false;
   doigts.clear();
 });
 

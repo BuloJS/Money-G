@@ -61,6 +61,7 @@ Deux modes :
 | + | Île du circuit en ovale de 240 × 120 m, piste rapide de 510 m (longues lignes droites, larges courbes, 130 km/h) | ✅ |
 | + | Voiture conduite comme le jet ski : virages vifs, ⤴ saut, figures, cinq tremplins sur la piste, turbo gagné par les figures | ✅ |
 | + | Accélérateur ↑/Z, drift, piste en arène fermée de murs, éjection en parachute par-dessus le mur (retour au garage si on tombe à l'eau) | ✅ |
+| + | Talus en pente à la place des murs (on glisse dessus, la crête retient sauf à fond), herbe aussi rapide que le goudron, sortie facile du milieu de l'ovale, boost 🚀 sur Maj pour la voiture et le jet ski | ✅ |
 | + | Intérieurs, étape 4 : mobilier et ambiances sonores | à venir |
 
 ## Code

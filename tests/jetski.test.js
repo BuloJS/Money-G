@@ -201,3 +201,16 @@ test("jet ski : guidon lâché, l'aimant cale l'engin sur le tremplin droit deva
 test("jet ski : tremplins et îlots restent dans l'eau, loin de l'île du circuit", () => {
   for (const b of [...BOSSES, ...ILOTS]) assert.ok(!surIleCircuit(b.x, b.z, -(b.r ?? 5) - 2), `${b.x}, ${b.z}`);
 });
+
+test("jet ski : Maj tenue, le boost pousse au-delà de la vitesse max", async () => {
+  const { nouveauJetski, pas, VITESSE_MAX } = await import("../src/core/jetski.js");
+  let s = { ...nouveauJetski(0), v: VITESSE_MAX };
+  const ev = [];
+  for (let k = 0; k < 60; k++) {
+    const r = pas(s, { gauche: false, droite: false, frein: false, saut: false, boost: true }, 1 / 60, k / 60);
+    s = r.etat;
+    ev.push(...r.evenements);
+  }
+  assert.ok(s.v > VITESSE_MAX + 3, `boost : ${s.v.toFixed(1)}`);
+  assert.ok(ev.some((e) => e.type === "boost"));
+});

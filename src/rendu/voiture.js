@@ -1,6 +1,6 @@
 // Au volant : une petite voiture de course (d'après le modèle du garage),
 // la caméra qui suit en douceur, la poussière hors de la route, les flammes du
-// turbo, les phares la nuit et les feux stop, les étincelles contre les murs,
+// turbo, les phares la nuit et les feux stop, les étincelles sur les talus,
 // et le parachutiste quand on est éjecté. Les règles sont dans
 // core/voiture.js et core/parachute.js ; ici, on affiche.
 
@@ -277,7 +277,7 @@ export function creerConduite(scene) {
     const loin = 3.5 + Math.max(0, s.v) * 0.12;
     vise.set(s.x + fx * loin, (hauteurCam + s.y) / 2 + 0.6, s.z + fz * loin);
     camera.lookAt(vise);
-    const fov = fovBase + (s.turbo > 0 ? 8 : 0) + Math.max(0, s.v - 8) * 0.5;
+    const fov = fovBase + (s.turbo > 0 || s.booste ? 8 : 0) + Math.max(0, s.v - 8) * 0.5;
     camera.fov += (fov - camera.fov) * (dt === null ? 1 : Math.min(1, dt * 3));
     camera.updateProjectionMatrix();
   }
@@ -434,7 +434,7 @@ export function creerConduite(scene) {
           });
         }
       }
-      if (s.turbo > 0) {
+      if (s.turbo > 0 || s.booste) {
         for (const c of [-1, 1]) {
           flammes.lancer({
             x: s.x - fx * (u.longueur / 2 + 0.1) + fz * c * 0.2, y: s.y + 0.22, z: s.z - fz * (u.longueur / 2 + 0.1) - fx * c * 0.2,

@@ -6,7 +6,7 @@
 
 import * as THREE from "three";
 import {
-  ILE_CIRCUIT, MUR, NIVEAU_MER, PISTE, PONT, contourCircuit, hauteurPont, hauteurSol, murOuvert, piste, routeAcces,
+  BERME, ILE_CIRCUIT, NIVEAU_MER, PISTE, PONT, contourCircuit, hauteurBerme, hauteurPont, hauteurSol, piste, routeAcces,
 } from "../core/geographie.js";
 import { courbure, decorCircuit } from "../core/decorCircuit.js";
 import { pointilles, segmentRoute } from "./ile.js";
@@ -181,54 +181,68 @@ function construirePiste(g) {
   }
 }
 
-// Les murs de l'arène, des deux côtés de la piste (ouverts à la jonction de la
-// route d'accès). Face piste : des panneaux bleus et blancs, une frise rouge
-// et blanche en haut ; derrière, du béton.
-function construireMurs() {
+// Les talus de l'arène, des deux côtés de la piste (effacés à la jonction de
+// la route d'accès) : une face en pente qui se redresse, panneaux bleus et
+// blancs sur béton clair ; une crête rouge et blanche ; un dos d'herbe.
+// Les hauteurs viennent de la géographie : on voit le sol sur lequel on roule.
+function construireTalus() {
   const pts = piste();
   const n = pts.length;
-  const H = MUR.hauteur;
-  const frise = H - 0.4;
+  const { debut, pente, crete, fin } = BERME;
+  // Coupe en travers : distances au milieu de la piste.
+  const coupe = [];
+  for (let k = 0; k <= 8; k++) coupe.push(debut + (pente * k) / 8);
+  coupe.push(debut + pente + crete / 2, debut + pente + crete);
+  for (let k = 1; k <= 3; k++) coupe.push(debut + pente + crete + ((fin - debut - pente - crete) * k) / 3);
   const pos = [];
   const col = [];
   const C = (h) => new THREE.Color(h);
-  const bleu = C(0x2f6fd0);
-  const blancM = C(0xf4f1ea);
-  const rougeM = C(0xd8413a);
-  const beton = C(0xb9b4aa);
+  const bleu = C(0x3a78d4);
+  const blancT = C(0xf1eee6);
+  const beton = C(0xc9c4b8);
+  const rougeT = C(0xd8413a);
+  const herbeT = C(0x84bf5c);
   const quad = (a, b, c, d, couleur) => {
     pos.push(...a, ...b, ...c, ...a, ...c, ...d);
     for (let k = 0; k < 6; k++) col.push(couleur.r, couleur.g, couleur.b);
   };
   for (const cote of [-1, 1]) {
-    const point = (i, d) => {
+    // Les sommets d'une coupe, au point i.
+    const coupes = [];
+    for (let i = 0; i <= n; i++) {
       const nn = normale(pts, i % n);
-      return { x: pts[i % n].x + nn.x * cote * d, z: pts[i % n].z + nn.z * cote * d };
-    };
+      const p = pts[i % n];
+      coupes.push(coupe.map((d) => {
+        const x = p.x + nn.x * cote * d;
+        const z = p.z + nn.z * cote * d;
+        return [x, hauteurBerme(x, z) + 0.03, z];
+      }));
+    }
     for (let i = 0; i < n; i++) {
-      const a = point(i, MUR.recul);
-      const b = point(i + 1, MUR.recul);
-      if (murOuvert(a.x, a.z) || murOuvert(b.x, b.z)) continue;
-      const ao = point(i, MUR.recul + MUR.epaisseur);
-      const bo = point(i + 1, MUR.recul + MUR.epaisseur);
-      const v = (p, y) => [p.x, y, p.z];
-      // Face piste (vue de la piste : de a vers b selon le côté).
-      const [p0, p1] = cote > 0 ? [a, b] : [b, a];
-      const [q0, q1] = cote > 0 ? [ao, bo] : [bo, ao];
-      quad(v(p0, 0), v(p1, 0), v(p1, frise), v(p0, frise), Math.floor(i / 4) % 2 ? blancM : bleu);
-      quad(v(p0, frise), v(p1, frise), v(p1, H), v(p0, H), Math.floor(i / 2) % 2 ? blancM : rougeM);
-      quad(v(p0, H), v(p1, H), v(q1, H), v(q0, H), beton);
-      quad(v(q1, 0), v(q0, 0), v(q0, H), v(q1, H), beton);
+      const A = coupes[i];
+      const B = coupes[i + 1];
+      for (let k = 0; k < coupe.length - 1; k++) {
+        if (Math.max(A[k][1], A[k + 1][1], B[k][1], B[k + 1][1]) < 0.06) continue; // effacé
+        const d = coupe[k];
+        let couleur;
+        if (d >= debut + pente + crete) couleur = herbeT;
+        else if (d >= debut + pente - 0.01) couleur = Math.floor(i / 2) % 2 ? blancT : rougeT;
+        else if (k >= 4) couleur = Math.floor(i / 5) % 2 ? blancT : bleu;
+        else couleur = beton;
+        // Le dessus vers le haut, quel que soit le côté.
+        if (cote > 0) quad(A[k], B[k], B[k + 1], A[k + 1], couleur);
+        else quad(A[k + 1], B[k + 1], B[k], A[k], couleur);
+      }
     }
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
   geo.computeVertexNormals();
-  const murs = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide }));
-  murs.castShadow = true;
-  murs.receiveShadow = true;
-  return murs;
+  const talus = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }));
+  talus.castShadow = true;
+  talus.receiveShadow = true;
+  return talus;
 }
 
 // Le portique de départ : deux piliers, une poutre avec le bandeau et cinq feux.
@@ -506,7 +520,7 @@ export function construireArchipel() {
   g.add(ile);
 
   construirePiste(g);
-  g.add(construireMurs());
+  g.add(construireTalus());
   const acces = routeAcces();
   g.add(segmentRoute(acces, goudronRoute, 0.03));
   g.add(pointilles(acces, mat(0xf2efe4), 0.06));

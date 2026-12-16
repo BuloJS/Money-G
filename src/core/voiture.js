@@ -2,28 +2,41 @@
 // circuit, où chaque tour est chronométré. Règles pures, sans Three.js.
 // Même repère, mêmes commandes et même conduite « fun » que le jet ski : le
 // volant vif, ⤴ pour sauter, des figures en l'air, des tremplins sur la piste.
-// Une figure réussie donne un turbo. On accélère soi-même (↑ ou Z ; sur
-// téléphone, l'interface tient l'accélérateur). La piste est une arène : des
-// murs de 2 m de chaque côté, sur lesquels on glisse ; passer par-dessus en
-// l'air, lancé, c'est l'éjection en parachute.
+// Une figure réussie donne un turbo ; Maj (ou 🚀) donne un boost, tant que la
+// jauge tient. On accélère soi-même (↑ ou Z ; sur téléphone, l'interface tient
+// l'accélérateur). La piste est une arène bordée de talus en pente : on y
+// glisse, la pente ramène vers la piste, et lancé on décolle de la crête ;
+// passer la crête vers l'extérieur à toute vitesse, c'est l'éjection en
+// parachute. De l'intérieur de l'ovale, on remonte le talus pour revenir.
 
-import { MUR, PONT, capPiste, hauteurSol, murOuvert, piste, surface, surLaPiste, PISTE } from "./geographie.js";
+import { BERME, PONT, hauteurSol, ouvertureBerme, penteSol, piste, surface, surIleCircuit, surLaPiste, PISTE } from "./geographie.js";
 import { nouveauParachute, pasParachute } from "./parachute.js";
 import { decorCircuit } from "./decorCircuit.js";
-import { bilanAtterrissage, decoller, sansFigure, suivreDoigt, tournerFigures, tremplinSous, viserTremplin } from "./figures.js";
+import { bilanAtterrissage, decoller, gererBoost, sansFigure, suivreDoigt, tournerFigures, tremplinSous, viserTremplin } from "./figures.js";
 import { glisser } from "./jetski.js";
 import { dedansObstacle } from "./monture.js";
 
 // Vitesse de pointe selon le sol (m/s ; affichée ×6 en km/h).
-export const VITESSES = { piste: 22, route: 11, herbe: 7, sable: 5 };
-// Le turbo : gagné en retombant d'une figure réussie.
+// L'herbe ne ralentit pas : seul le sable freine un peu.
+export const VITESSES = { piste: 22, route: 22, herbe: 22, sable: 17 };
+// Le turbo : gagné en retombant d'une figure réussie. Le boost : à la demande.
 export const TURBO = { bonus: 6, duree: 1.8 };
+export const BONUS_BOOST = 8;
 export const GRAVITE = 14;
 export const SAUT = 4.6; // petit saut au bouton, comme le jet ski
 const FREINAGE = 14;
+// Accélération : franche au départ, qui s'adoucit en approchant la pointe.
+const ACCELERATION = { normale: 10, turbo: 14, boost: 18 };
+// Sur la face d'un talus (côté piste), volant non braqué vers le haut, le nez
+// se remet doucement parallèle à la piste : on glisse le long du talus.
+// Braquer vers le haut, c'est vouloir sortir.
+const LONGER = 3; // par seconde, fois la pente
+// Décoller d'une crête : un saut, pas une catapulte.
+const ENVOL_MAX = 3.5;
 const ROUE_LIBRE = 3; // m/s², accélérateur lâché
 const MARCHE_ARRIERE = -4;
-// Passer par-dessus un mur en l'air au-delà de cette vitesse : éjection.
+// Passer la crête d'un talus vers l'extérieur, avec cette vitesse vers
+// l'extérieur (pas en biais) : éjection.
 export const VITESSE_EJECTION = 70 / 6;
 // Comme le guidon du jet ski : il suit le doigt en douceur, et la voiture
 // tourne aussi vite à fond qu'à mi-vitesse.
@@ -36,7 +49,7 @@ const AIMANT = { portee: 22, force: 1.6 };
 // La direction rattrape le nez d'autant plus vite que le sol accroche et
 // qu'on roule lentement ; à vive allure, elle drifte dans les courbes, sans
 // que la courbe soit plus large (en virage tenu, les deux tournent ensemble).
-const ADHERENCE = { piste: 5, route: 5, herbe: 3, sable: 2.5 }; // par seconde
+const ADHERENCE = { piste: 5, route: 5, herbe: 4, sable: 3 }; // par seconde
 const FREIN_GLISSE = 5; // m/s², fois le sinus de l'angle de glisse
 // Plus de tolérance à l'arrivée que le jet ski : les figures ratées sont rares.
 const TOLERANCE = 0.3;
@@ -49,17 +62,17 @@ export function nouvelleVoiture(depart = DEPART_GARAGE) {
   return {
     x: depart.x, z: depart.z, cap: depart.cap, dir: depart.cap, glisse: 0, v: 0, volant: 0, y: hauteurSol(depart.x, depart.z), vy: 0,
     enLair: false, tAir: 0, figures: sansFigure(), sauts: 0, record: 0, recordFigures: 0,
-    turbo: 0, sol: surface(depart.x, depart.z) ?? "route", frotte: false, parachute: null,
+    turbo: 0, reserve: 1, booste: false, sol: surface(depart.x, depart.z) ?? "route", frotte: false, parachute: null,
     tour: nouveauTour(),
   };
 }
 
 const angle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
-const RIEN = { gauche: false, droite: false, frein: false, saut: false, gaz: false };
+const RIEN = { gauche: false, droite: false, frein: false, saut: false, gaz: false, boost: false };
 
-// `entrees` : { gauche, droite, frein, saut, gaz } (saut = un appui, vrai une
-// image ; gaz = l'accélérateur tenu). `t` : l'horloge (secondes), pour le
+// `entrees` : { gauche, droite, frein, saut, gaz, boost } (saut = un appui, vrai
+// une image ; gaz = l'accélérateur tenu ; boost = Maj tenue). `t` : l'horloge (secondes), pour le
 // chrono. `obstacles` : ronds et boîtes. `tremplins` : par défaut ceux du circuit.
 // Pendant un vol en parachute, la voiture vide continue sa course seule et
 // les commandes dirigent la voile.
@@ -77,7 +90,7 @@ export function pasVoiture(s, entrees, dt, t, obstacles = [], tremplins = decorC
   const neuve = nouvelleVoiture(depart);
   const { meilleur, dernier, tours } = s.tour;
   return {
-    etat: { ...neuve, sauts: s.sauts, record: s.record, recordFigures: s.recordFigures, tour: { ...nouveauTour(), meilleur, dernier, tours } },
+    etat: { ...neuve, sauts: s.sauts, record: s.record, recordFigures: s.recordFigures, reserve: s.reserve, tour: { ...nouveauTour(), meilleur, dernier, tours } },
     evenements,
   };
 }
@@ -90,17 +103,21 @@ function rouler(s, entrees, dt, t, obstacles, tremplins) {
   const freine = entrees.frein || deuxCotes;
   e.turbo = Math.max(0, e.turbo - dt);
   e.volant = suivreDoigt(e.volant, e.enLair ? 0 : sens, dt, VOLANT);
+  const booste = gererBoost(e, entrees.boost && !freine, dt, evenements);
 
   if (!e.enLair) {
-    // Elle accélère toute seule, en douceur, jusqu'à la vitesse du sol ;
-    // freiner (ou les deux côtés) freine, puis recule.
-    const pointe = VITESSES[e.sol] + (e.turbo > 0 ? TURBO.bonus : 0);
+    // L'accélérateur tenu, elle monte en douceur à la vitesse du sol (plus
+    // le turbo et le boost) ; freiner (ou les deux côtés) freine, puis recule.
+    const pointe = VITESSES[e.sol] + (e.turbo > 0 ? TURBO.bonus : 0) + (booste ? BONUS_BOOST : 0);
     if (freine) {
       e.v = e.v > 0.3 ? Math.max(0, e.v - FREINAGE * dt) : Math.max(MARCHE_ARRIERE, e.v - 4 * dt);
-    } else if (entrees.gaz || e.v > pointe) {
-      // Accélérateur tenu ; ou trop vite pour ce sol (on quitte le goudron).
-      const rythme = e.v < pointe ? (e.turbo > 0 ? 2 : 0.9) : 1.2;
-      e.v += (pointe - e.v) * Math.min(1, dt * rythme);
+    } else if ((entrees.gaz || booste) && e.v < pointe) {
+      const a = booste ? ACCELERATION.boost : e.turbo > 0 ? ACCELERATION.turbo : ACCELERATION.normale;
+      const k = Math.max(0, e.v) / pointe;
+      e.v = Math.min(pointe, e.v + a * (1 - k * k) * dt + (e.v < 0 ? 4 * dt : 0));
+    } else if (e.v > pointe) {
+      // Trop vite pour ce sol (sable, fin du boost) : on revient à sa pointe.
+      e.v += (pointe - e.v) * Math.min(1, dt * 1.2);
     } else {
       // Roue libre : elle ralentit doucement jusqu'à l'arrêt.
       e.v = e.v > 0 ? Math.max(0, e.v - ROUE_LIBRE * dt) : Math.min(0, e.v + ROUE_LIBRE * dt);
@@ -119,15 +136,24 @@ function rouler(s, entrees, dt, t, obstacles, tremplins) {
     }
     e.glisse = angle(e.cap - e.dir);
     if (Math.abs(e.glisse) > 0.1) e.v = Math.max(0, e.v - Math.abs(Math.sin(e.glisse)) * FREIN_GLISSE * dt);
+    pesanteur(e, dt, sens);
   } else {
     e.glisse = 0;
   }
   e.dir ??= e.cap;
 
+  // La vitesse se compte le long du sol : dans une pente, on avance moins
+  // à l'horizontale (et grimper coûte de la vitesse, voir la pesanteur).
+  let horizontal = 1;
+  if (!e.enLair) {
+    const { gx, gz } = penteSol(e.x, e.z);
+    const montee = gx * Math.sin(e.dir) + gz * Math.cos(e.dir);
+    horizontal = 1 / Math.sqrt(1 + montee * montee);
+  }
   const ax = e.x;
   const az = e.z;
-  e.x += Math.sin(e.dir) * e.v * dt;
-  e.z += Math.cos(e.dir) * e.v * dt;
+  e.x += Math.sin(e.dir) * e.v * horizontal * dt;
+  e.z += Math.cos(e.dir) * e.v * horizontal * dt;
 
   // L'eau : on glisse le long du bord (un axe à la fois), sinon on s'arrête.
   if (surface(e.x, e.z) === null) {
@@ -161,7 +187,8 @@ function rouler(s, entrees, dt, t, obstacles, tremplins) {
     }
   }
 
-  murs(e, ax, az, evenements);
+  ejection(e, ax, az, evenements);
+  crete(e, ax, az);
   if (!e.enLair) tremplin(e, tremplins, evenements);
 
   // ⤴ : un petit saut ; en l'air, une vrille de plus à chaque appui.
@@ -182,7 +209,18 @@ function rouler(s, entrees, dt, t, obstacles, tremplins) {
     if (s.enLair) tournerFigures(e.figures, entrees, dt);
     if (e.y <= ici && e.vy < 0) atterrir(e, ici, evenements);
   } else {
-    e.y = ici;
+    // Au sol, on suit le terrain ; si le sol se dérobe sous une voiture qui
+    // monte (la crête d'un talus), elle décolle — sauf en plongeant vers la
+    // piste : on redescend collé à la pente, comme dans une cuvette.
+    const vy = e.vy ?? 0;
+    const balistique = e.y + vy * dt - (GRAVITE * dt * dt) / 2;
+    if (vy > 1 && ici < balistique - 0.03 && !versLaPiste(e) && !retenue(e)) {
+      e.y = balistique;
+      decoller(e, Math.min(vy, ENVOL_MAX), evenements, "envol");
+    } else {
+      e.vy = Math.max(-30, Math.min(30, (ici - e.y) / dt));
+      e.y = ici;
+    }
   }
 
   e.sol = surface(e.x, e.z) ?? e.sol;
@@ -200,7 +238,7 @@ function tremplin(e, tremplins, evenements) {
   const { tremplin: b, dansLAxe, u, w, ax, az } = sous;
   if (b.sortie) {
     // Le tremplin de sortie : on ne le prend que dans son sens, et il dévie
-    // vers la mer, assez haut pour passer le mur.
+    // vers la mer, assez haut pour passer le talus.
     const dansLeSens = Math.sin(e.dir) * ax + Math.cos(e.dir) * az;
     if (dansLeSens > 0.5 && e.v > 3) {
       e.cap = e.dir = b.rot;
@@ -218,45 +256,128 @@ function tremplin(e, tremplins, evenements) {
   e.dir = e.cap;
 }
 
-// Les murs de l'arène. La voiture ne traverse pas la ligne d'un mur (au
-// rayon près) : elle glisse dessus, en perdant de la vitesse d'autant plus
-// qu'elle arrive de face. Au-dessus du mur, en l'air, elle passe ; lancée de
-// l'intérieur vers l'extérieur, c'est l'éjection.
-function murs(e, ax, az, evenements) {
+// La pente (les talus, le pont) : la pesanteur tire vers le bas de la pente.
+// Elle change la vitesse et la direction du mouvement, pas le nez : sur un
+// talus, la voiture glisse doucement vers la piste en gardant son cap.
+function pesanteur(e, dt, sens) {
+  const { gx, gz } = penteSol(e.x, e.z);
+  const s2 = gx * gx + gz * gz;
+  if (s2 < 1e-4) return;
+  longerTalus(e, dt, sens, gx, gz, Math.sqrt(s2));
+  const k = (GRAVITE / Math.sqrt(1 + s2)) * dt;
+  if (e.v < 0) {
+    e.v -= (gx * Math.sin(e.cap) + gz * Math.cos(e.cap)) * k;
+    return;
+  }
+  const vx = Math.sin(e.dir) * e.v - gx * k;
+  const vz = Math.cos(e.dir) * e.v - gz * k;
+  const v = Math.hypot(vx, vz);
+  if (v < 0.05) {
+    e.v = 0;
+    return;
+  }
+  const dir = Math.atan2(vx, vz);
+  if (Math.cos(dir - e.cap) >= 0) {
+    e.dir = dir;
+    e.v = v;
+  } else {
+    e.dir = angle(dir + Math.PI); // elle redescend en marche arrière
+    e.v = -v;
+  }
+  // Haut sur un talus et lancée : la caisse frotte (étincelles).
+  e.frotte = s2 > 0.8 && e.v > 10;
+}
+
+function longerTalus(e, dt, sens, gx, gz, pente) {
+  if (e.v < 3 || !surIleCircuit(e.x, e.z, -12)) return;
+  if (surLaPiste(e.x, e.z).distance > BERME.sommet) return; // le dos du talus : on le franchit
+  // Braquer vers le haut de la pente : on laisse faire.
+  if (sens * (-gx * Math.cos(e.cap) + gz * Math.sin(e.cap)) > 0) return;
+  // Le long du talus : perpendiculaire à la pente, du côté où pointe le nez.
+  let longe = Math.atan2(gz, -gx);
+  if (Math.cos(longe - e.cap) < 0) longe = angle(longe + Math.PI);
+  const k = Math.min(1, LONGER * pente * dt);
+  e.cap = angle(e.cap + angle(longe - e.cap) * k);
+  e.dir = angle(e.dir + angle(longe - e.dir) * k);
+}
+
+// Sur un talus, en roulant vers le milieu de la piste ?
+function versLaPiste(e) {
+  if (!surIleCircuit(e.x, e.z, -12)) return false;
+  const pts = piste();
+  const p = surLaPiste(e.x, e.z, pts);
+  if (p.distance > BERME.fin) return false;
+  const c = pts[p.indice];
+  return Math.sin(e.dir) * (c.x - e.x) + Math.cos(e.dir) * (c.z - e.z) > 0;
+}
+
+// Franchir la crête d'un talus vers l'extérieur, depuis la piste : où, à
+// quelle distance du milieu, et à quelle vitesse vers l'extérieur.
+const BORD_CRETE = BERME.debut + BERME.pente; // le haut de la face
+function franchit(e, ax, az) {
+  if (e.parachute || !surIleCircuit(e.x, e.z, -12)) return null;
   const pts = piste();
   const avant = surLaPiste(ax, az, pts).distance;
+  if (avant >= BORD_CRETE || avant < BERME.debut - 1) return null;
   const p = surLaPiste(e.x, e.z, pts);
-  const W = MUR.recul;
-  const R = RAYON_VOITURE;
-  const dedans = avant <= W;
-  if (dedans ? p.distance <= W - R : p.distance >= W + R) return;
+  if (p.distance < BORD_CRETE || ouvertureBerme(e.x, e.z) < 0.5) return null;
   const c = pts[p.indice];
   const nx = (e.x - c.x) / (p.distance || 1);
   const nz = (e.z - c.z) / (p.distance || 1);
-  if (murOuvert(c.x + nx * W, c.z + nz * W)) return;
-  if (e.enLair && e.y - hauteurSol(e.x, e.z) > MUR.hauteur) {
-    if (dedans && p.distance > W && e.v > VITESSE_EJECTION && !e.parachute) {
-      e.parachute = nouveauParachute({ x: e.x, y: e.y, z: e.z, cap: e.dir, v: e.v });
-      e.tour = { ...e.tour, depart: null, indice: null, sens: 0, attendue: null };
-      evenements.push({ type: "ejection" });
-    }
-    return;
+  const sortant = Math.sin(e.dir) * nx + Math.cos(e.dir) * nz;
+  return { distance: p.distance, nx, nz, sortant };
+}
+
+// Passer la crête vers l'extérieur de l'arène, vite : éjection. Au sol, il
+// faut foncer vers l'extérieur (longer le talus à fond n'éjecte pas) ; en
+// l'air (un tremplin), il suffit d'aller vite.
+function ejection(e, ax, az, evenements) {
+  if (e.v < VITESSE_EJECTION) return;
+  const f = franchit(e, ax, az);
+  if (!f) return;
+  const vite = e.enLair ? f.sortant > 0.2 : f.sortant * e.v >= VITESSE_EJECTION;
+  if (!vite) return;
+  e.parachute = nouveauParachute({ x: e.x, y: e.y, z: e.z, cap: e.dir, v: e.v });
+  e.tour = { ...e.tour, depart: null, indice: null, sens: 0, attendue: null };
+  evenements.push({ type: "ejection" });
+}
+
+// Sinon, la crête retient comme un mur : on reste dans l'arène, on garde la
+// vitesse le long du talus et on perd celle vers l'extérieur.
+function crete(e, ax, az) {
+  if (e.parachute) return;
+  const f = franchit(e, ax, az);
+  if (!f) return;
+  const recul = f.distance - (BORD_CRETE - 0.08);
+  e.x -= f.nx * recul;
+  e.z -= f.nz * recul;
+  let vx = Math.sin(e.dir) * e.v;
+  let vz = Math.cos(e.dir) * e.v;
+  const dehors = vx * f.nx + vz * f.nz;
+  if (dehors > 0) {
+    vx -= dehors * f.nx;
+    vz -= dehors * f.nz;
+    const v = Math.hypot(vx, vz);
+    if (v > 0.5) {
+      const dir = Math.atan2(vx, vz);
+      e.dir = Math.cos(dir - e.dir) >= 0 || e.v < 0 ? dir : angle(dir + Math.PI);
+      e.cap = angle(e.cap + angle(e.dir - e.cap) * 0.5);
+      e.v = Math.sign(e.v) * v;
+    } else e.v = 0;
   }
-  // On reste de son côté, et l'on glisse le long du mur.
-  const bord = dedans ? W - R : W + R;
-  e.x = c.x + nx * bord;
-  e.z = c.z + nz * bord;
-  const versMur = dedans ? 1 : -1; // le mur est vers +n de l'intérieur, vers −n de l'extérieur
-  const contre = (Math.sin(e.dir) * nx + Math.cos(e.dir) * nz) * versMur;
-  if (contre <= 0) return;
-  const cp = capPiste(p.indice, pts);
-  const avance = Math.sin(e.dir) * Math.sin(cp) + Math.cos(e.dir) * Math.cos(cp) >= 0;
-  const tangente = avance ? cp : angle(cp + Math.PI);
-  if (contre > 0.45 && Math.abs(e.v) > 6) evenements.push({ type: "choc" });
-  e.v *= 1 - 0.6 * contre * contre;
-  e.dir = tangente;
-  e.cap = angle(e.cap + angle(tangente - e.cap) * 0.5);
-  e.frotte = Math.abs(e.v) > 3;
+  if (e.enLair && e.vy > 0) e.vy = 0;
+}
+
+// Sur la face d'un talus, côté piste, en montant vers la crête sans la
+// vitesse d'éjection : la crête retient, pas d'envol.
+function retenue(e) {
+  if (!surIleCircuit(e.x, e.z, -12)) return false;
+  const pts = piste();
+  const p = surLaPiste(e.x, e.z, pts);
+  if (p.distance < BERME.debut || p.distance > BORD_CRETE || ouvertureBerme(e.x, e.z) < 0.5) return false;
+  const c = pts[p.indice];
+  const sortant = (Math.sin(e.dir) * (e.x - c.x) + Math.cos(e.dir) * (e.z - c.z)) / (p.distance || 1);
+  return sortant > 0 && sortant * e.v < VITESSE_EJECTION;
 }
 
 // Retomber : de travers (au milieu d'une figure), on cale presque ; une
@@ -279,6 +400,7 @@ function atterrir(e, sol, evenements) {
   evenements.push({ type: "atterrissage", duree, tours, total, record, recordFigures });
   if (total > 0) {
     e.turbo = TURBO.duree * Math.min(2, total);
+    e.reserve = Math.min(1, (e.reserve ?? 1) + 0.35 * total); // et de quoi booster
     evenements.push({ type: "turbo" });
   }
 }

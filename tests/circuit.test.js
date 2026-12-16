@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   ILE_CIRCUIT, PISTE, PONT, contourCircuit, hauteurPont, jonction, longueurPiste, hauteurSol, piste, surLaPiste, surLePont, surface, chemins, EMPLACEMENTS,
-  capPiste, routeAcces, VERSION_PISTE, MUR, murOuvert,
+  capPiste, routeAcces, VERSION_PISTE, BERME, ouvertureBerme, profilBerme,
 } from "../src/core/geographie.js";
 import { nouveauParachute } from "../src/core/parachute.js";
 import { courbure, decorCircuit } from "../src/core/decorCircuit.js";
@@ -15,12 +15,19 @@ const plancher = { gauche: false, droite: false, frein: false, saut: false, gaz:
 const rien = { ...plancher, gaz: false };
 const DT = 1 / 60;
 
-function conduire(s, entrees, secondes, t0 = 0, obstacles = []) {
+// Sur la longue ligne droite du départ, lancée à v, sans tremplin devant.
+function surLaDroite(v) {
+  const i = 5;
+  const p = piste()[i];
+  return { ...nouvelleVoiture({ x: p.x, z: p.z, cap: capPiste(i) }), v, sol: "piste" };
+}
+
+function conduire(s, entrees, secondes, t0 = 0, obstacles = [], tremplins) {
   const evenements = [];
   let t = t0;
   for (let i = 0; i < Math.round(secondes / DT); i++) {
     t += DT;
-    const r = pasVoiture(s, typeof entrees === "function" ? entrees(i, s) : entrees, DT, t, obstacles);
+    const r = pasVoiture(s, typeof entrees === "function" ? entrees(i, s) : entrees, DT, t, obstacles, tremplins);
     s = r.etat;
     evenements.push(...r.evenements);
   }
@@ -94,10 +101,10 @@ test("voiture : elle part du garage sur la route et prend sa vitesse de route", 
   assert.ok(s.z < DEPART_GARAGE.z - 2, "vers le nord");
   assert.equal(s.sol, "route");
   assert.ok(s.v > 5, `v = ${s.v}`);
-  // Sur l'herbe, on ne dépasse pas la vitesse de l'herbe.
-  const herbe = conduire({ ...nouvelleVoiture({ x: 5, z: -12, cap: Math.PI / 2 }), v: 12 }, plancher, 0.6).s;
+  // Sur l'herbe, on ne ralentit pas.
+  const herbe = conduire({ ...nouvelleVoiture({ x: 5, z: -12, cap: Math.PI / 2 }), v: 12 }, plancher, 0.3).s;
   assert.equal(herbe.sol, "herbe");
-  assert.ok(herbe.v < 10);
+  assert.ok(herbe.v > 12);
 });
 
 test("voiture : freiner arrête puis recule ; elle ne tourne pas à l'arrêt", () => {
@@ -113,7 +120,7 @@ test("voiture : freiner arrête puis recule ; elle ne tourne pas à l'arrêt", (
 
 test("voiture : ⤴ la fait sauter, et elle retombe sur ses roues", () => {
   // Sur le chemin du ponton, vers le sud.
-  const s0 = { ...nouvelleVoiture({ x: 0, z: 3.5, cap: 0 }), v: VITESSES.route };
+  const s0 = surLaDroite(VITESSES.piste);
   const { s, evenements } = conduire(s0, (i) => ({ ...plancher, saut: i === 0 }), 1.2, 0, [], []);
   assert.equal(evenements[0].type, "saut");
   const a = evenements.find((e) => e.type === "atterrissage");
@@ -124,7 +131,7 @@ test("voiture : ⤴ la fait sauter, et elle retombe sur ses roues", () => {
 });
 
 test("voiture : une figure réussie lance le turbo, une figure pas finie fait caler", () => {
-  const s0 = { ...nouvelleVoiture({ x: 0, z: 3.5, cap: 0 }), v: VITESSES.route };
+  const s0 = surLaDroite(VITESSES.piste);
   // Un saut, puis deux appuis en l'air : une vrille... et une seconde pas finie.
   const reussi = conduire(s0, (i) => ({ ...plancher, saut: i === 0 || i === 2 }), 0.66, 0, [], []);
   const a = reussi.evenements.find((e) => e.type === "atterrissage");
@@ -132,11 +139,11 @@ test("voiture : une figure réussie lance le turbo, une figure pas finie fait ca
   assert.ok(reussi.evenements.some((e) => e.type === "turbo"));
   assert.ok(reussi.s.turbo > 0);
   const apres = conduire(reussi.s, plancher, 0.5, 1, [], []).s;
-  assert.ok(apres.v > VITESSES.route, `le turbo pousse au-delà de la pointe (${apres.v.toFixed(1)})`);
+  assert.ok(apres.v > VITESSES.piste, `le turbo pousse au-delà de la pointe (${apres.v.toFixed(1)})`);
   // Un salto lancé trop tard : il n'a pas le temps de finir son tour.
   const rate = conduire(s0, (i) => ({ ...plancher, saut: i === 0, frein: i >= 20 && i < 50 }), 0.9, 0, [], []);
   assert.ok(rate.evenements.some((e) => e.type === "rate"));
-  assert.ok(rate.s.v < VITESSES.route * 0.5);
+  assert.ok(rate.s.v < VITESSES.piste * 0.5);
   assert.ok(TURBO.bonus > 0);
 });
 
@@ -152,7 +159,7 @@ test("voiture : face à un mur, elle le longe au lieu de rester collée", () => 
   // Sur l'herbe du village, droit vers le sud, un mur en travers.
   const mur = { x: 6, z: 0, rot: 0, hx: 3, hz: 0.5, h: 99 };
   let s = { ...nouvelleVoiture({ x: 6.3, z: 6, cap: Math.PI }) };
-  s = conduire(s, plancher, 3.5, 0, [mur]).s;
+  s = conduire(s, plancher, 2.6, 0, [mur]).s;
   assert.ok(Math.abs(s.x - 6) > 3.5, `elle a contourné le mur (x=${s.x.toFixed(1)})`);
   assert.ok(s.v > 3, "elle roule encore");
 });
@@ -271,26 +278,100 @@ test("tremplins : y arriver lancé fait décoller, plus haut sur le grand", () =
   assert.ok(pts.length > 0);
 });
 
-test("murs : la voiture glisse le long du mur sans sortir de la piste", () => {
+// Une voiture lancée sur la piste au point i, tournée de `angle` vers
+// l'extérieur (côté +normale).
+function versTalus(i, angle, v) {
   const pts = piste();
-  const i = 230; // la ligne droite du fond
-  const s0 = { ...nouvelleVoiture({ x: pts[i].x, z: pts[i].z, cap: capPiste(i) + 0.7 }), v: VITESSES.piste, sol: "piste" };
-  const { s, evenements } = conduire(s0, plancher, 1.5, 0, [], []);
-  assert.ok(surLaPiste(s.x, s.z).distance <= MUR.recul, "toujours entre les murs");
-  assert.ok(s.v > 8, `elle roule encore (${s.v.toFixed(1)})`);
-  assert.ok(evenements.some((e) => e.type === "choc"));
-  assert.equal(s.parachute, null);
-});
+  const c = capPiste(i);
+  return { ...nouvelleVoiture({ x: pts[i].x, z: pts[i].z, cap: c + angle }), v, sol: "piste" };
+}
 
-test("murs : ouverts à la jonction de la route d'accès, fermés ailleurs", () => {
+test("talus : une pente qui se redresse, une crête, un dos ; effacés à la route d'accès", () => {
+  assert.equal(profilBerme(BERME.debut - 0.1), 0);
+  assert.ok(profilBerme(BERME.debut + BERME.pente * 0.3) < BERME.hauteur * 0.25, "doux au pied");
+  assert.equal(profilBerme(BERME.sommet), BERME.hauteur);
+  assert.equal(profilBerme(BERME.fin + 0.1), 0);
   const pts = piste();
   const j = jonction();
   const ouverts = pts.map((p, i) => i).filter((i) => {
     const c = capPiste(i);
-    return [-1, 1].some((k) => murOuvert(pts[i].x + Math.cos(c) * k * MUR.recul, pts[i].z - Math.sin(c) * k * MUR.recul));
+    return [-1, 1].some((k) => ouvertureBerme(pts[i].x + Math.cos(c) * k * BERME.sommet, pts[i].z - Math.sin(c) * k * BERME.sommet) < 0.5);
   });
-  assert.ok(ouverts.length >= 4 && ouverts.length <= 12, `${ouverts.length} points ouverts`);
-  for (const i of ouverts) assert.ok(Math.abs(i - j) <= 8);
+  assert.ok(ouverts.length >= 3 && ouverts.length <= 14, `${ouverts.length} points ouverts`);
+  for (const i of ouverts) assert.ok(Math.abs(i - j) <= 9);
+  // Le talus est bien dans le sol (la voiture y monte) et ne mord jamais la piste.
+  const i = 230;
+  const c = capPiste(i);
+  const d = BERME.sommet;
+  assert.ok(hauteurSol(pts[i].x + Math.cos(c) * d, pts[i].z - Math.sin(c) * d) > BERME.hauteur - 0.05);
+  assert.equal(hauteurSol(pts[i].x, pts[i].z), 0);
+});
+
+test("talus : on y monte en biais, on glisse, et la pente ramène sur la piste", () => {
+  for (const [angle, v] of [[0.35, 14], [0.5, 10], [-0.4, 14]]) {
+    const { s, evenements } = conduire(versTalus(230, angle, v), (k, s) => ({ ...plancher, gauche: false, droite: false }), 3, 0, [], []);
+    assert.ok(!evenements.some((e) => e.type === "ejection"), "pas d'éjection");
+    assert.ok(surLaPiste(s.x, s.z).distance < BERME.sommet, `revenue côté piste (${surLaPiste(s.x, s.z).distance.toFixed(1)} m)`);
+    assert.ok(s.v > 5, "elle roule encore");
+  }
+});
+
+test("talus : passer la crête vers l'extérieur à toute vitesse, c'est l'éjection", () => {
+  // Volant tenu vers le talus (sinon on le longe).
+  const { evenements } = conduire(versTalus(230, 0.8, VITESSES.piste), { ...plancher, gauche: true }, 1.5, 0, [], []);
+  assert.ok(evenements.some((e) => e.type === "ejection"));
+});
+
+test("talus : depuis l'intérieur de l'ovale, on remonte le talus et l'on revient sur la piste", () => {
+  const pts = piste();
+  const i = 230;
+  const c = capPiste(i);
+  // Au milieu de l'ovale, côté intérieur, face à la piste.
+  const centre = { x: ILE_CIRCUIT.x, z: ILE_CIRCUIT.z };
+  const k = Math.sign(Math.cos(c) * (centre.x - pts[i].x) - Math.sin(c) * (centre.z - pts[i].z));
+  const d = BERME.fin + 12;
+  const x = pts[i].x + Math.cos(c) * k * d;
+  const z = pts[i].z - Math.sin(c) * k * d;
+  const cap = Math.atan2(pts[i].x - x, pts[i].z - z);
+  let s = nouvelleVoiture({ x, z, cap });
+  // Le pilote fonce vers la piste, puis tourne pour la suivre.
+  const pilote = (s) => {
+    const p = surLaPiste(s.x, s.z);
+    if (s.enLair || p.distance > BERME.debut + 1) return plancher;
+    const d = Math.atan2(Math.sin(capPiste(p.indice) - s.cap), Math.cos(capPiste(p.indice) - s.cap));
+    return { ...plancher, gauche: d > 0.1, droite: d < -0.1 };
+  };
+  const evenements = [];
+  let surPiste = 0;
+  for (let n = 0; n < 8 * 60 && surPiste < 60; n++) {
+    const r = pasVoiture(s, pilote(s), DT, n * DT, [], []);
+    s = r.etat;
+    evenements.push(...r.evenements);
+    surPiste = !s.enLair && s.sol === "piste" ? surPiste + 1 : 0;
+  }
+  assert.equal(surPiste, 60, "une seconde de suite sur la piste");
+  assert.ok(!evenements.some((e) => e.type === "ejection"));
+});
+
+test("voiture : l'herbe ne ralentit pas", () => {
+  const s0 = { ...nouvelleVoiture({ x: 6, z: 3, cap: 0.4 }), v: 0 };
+  const s = conduire(s0, plancher, 0.1).s;
+  assert.equal(s.sol, "herbe");
+  assert.equal(VITESSES.herbe, VITESSES.piste);
+});
+
+test("boost : Maj tenue pousse au-delà de la pointe, vide la jauge, qui se remplit lâchée", () => {
+  const pts = piste();
+  const i = 560; // la ligne droite du départ
+  const s0 = { ...nouvelleVoiture({ x: pts[i].x, z: pts[i].z, cap: capPiste(i) }), v: VITESSES.piste, sol: "piste" };
+  const { s, evenements } = conduire(s0, { ...plancher, boost: true }, 1.2, 0, [], []);
+  assert.ok(s.v > VITESSES.piste + 4, `boost : ${s.v.toFixed(1)}`);
+  assert.equal(evenements.filter((e) => e.type === "boost").length, 1);
+  assert.ok(s.reserve < 0.6);
+  const vide = conduire(s, { ...plancher, boost: true }, 2, 1.2, [], []).s;
+  assert.equal(vide.reserve < 0.05 || !vide.booste, true, "la jauge se vide");
+  const plein = conduire(vide, plancher, 3, 3.2, [], []).s;
+  assert.ok(plein.reserve > vide.reserve + 0.4, "elle se remplit");
 });
 
 test("parachute : le tremplin de sortie éjecte par-dessus le mur ; posé sur l'île, la voiture revient", () => {
@@ -338,9 +419,9 @@ test("parachute : tomber dans l'eau ramène au garage", () => {
 test("voiture : sans accélérateur, elle ne part pas, et lâchée elle ralentit en roue libre", () => {
   const arret = conduire(nouvelleVoiture(), rien, 1).s;
   assert.equal(arret.v, 0);
-  const s0 = { ...nouvelleVoiture({ x: 0, z: 3.5, cap: 0 }), v: VITESSES.route };
+  const s0 = surLaDroite(VITESSES.piste);
   const s = conduire(s0, rien, 1).s;
-  assert.ok(s.v < VITESSES.route - 2 && s.v > 0, `roue libre : ${s.v.toFixed(1)}`);
+  assert.ok(s.v < VITESSES.piste - 2 && s.v > 0, `roue libre : ${s.v.toFixed(1)}`);
 });
 
 test("tremplins : braquer en montant sur un tremplin ne lance pas de tonneau", () => {

@@ -5,7 +5,7 @@
 // Le cap est l'angle de la direction (sin cap, cos cap) dans le plan (x, z).
 
 import { ILE_CIRCUIT, NIVEAU_MER, RAYON_ILE, VERSION_PISTE, contourCircuit, contourIle, pilesPont } from "./geographie.js";
-import { FIGURES, bilanAtterrissage, decoller, messageSaut, sansFigure, suivreDoigt, tournerFigures, tremplinSous, viserTremplin } from "./figures.js";
+import { FIGURES, bilanAtterrissage, decoller, gererBoost, messageSaut, sansFigure, suivreDoigt, tournerFigures, tremplinSous, viserTremplin } from "./figures.js";
 
 export { FIGURES, messageSaut };
 
@@ -13,6 +13,7 @@ export { NIVEAU_MER, RAYON_ILE, contourIle };
 export const LIMITE = 52; // au-delà, on revient vers l'île
 export const VITESSE_MAX = 13;
 export const VITESSE_FREIN = 3.5;
+export const BONUS_BOOST = 7; // Maj (ou 🚀) tenue, tant que la jauge tient
 export const GRAVITE = 14;
 export const SAUT = 4.6; // petit saut au bouton
 const VIRAGE = 1.9; // rad/s à pleine vitesse
@@ -80,7 +81,7 @@ export function nouveauJetski(t = 0) {
   return {
     x: DEPART.x, z: DEPART.z, cap: DEPART.cap,
     y: hauteurMer(DEPART.x, DEPART.z, t), vy: 0, v: 0, guidon: 0,
-    enLair: false, tAir: 0, figures: sansFigure(),
+    enLair: false, tAir: 0, figures: sansFigure(), reserve: 1, booste: false,
     sauts: 0, record: 0, recordFigures: 0,
   };
 }
@@ -95,9 +96,10 @@ export function pas(s, entrees, dt, t) {
   e.guidon = suivreDoigt(e.guidon, e.enLair ? 0 : sens, dt, GUIDON);
 
   // Moteur : il accélère tout seul ; freiner ralentit. En l'air, rien ne change.
+  const booste = gererBoost(e, entrees.boost && !entrees.frein, dt, evenements);
   if (!e.enLair) {
-    const but = entrees.frein ? VITESSE_FREIN : VITESSE_MAX;
-    const rythme = but > e.v ? 0.9 : 2.5;
+    const but = entrees.frein ? VITESSE_FREIN : VITESSE_MAX + (booste ? BONUS_BOOST : 0);
+    const rythme = but > e.v ? (booste ? 2.4 : 0.9) : 2.5;
     e.v += (but - e.v) * Math.min(1, dt * rythme);
     // Tourner à droite fait baisser le cap (voir l'en-tête). En l'air, les
     // côtés servent aux figures.

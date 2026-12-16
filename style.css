@@ -542,3 +542,12 @@ body.pilote .hud, body.pilote .rotation, body.pilote .demo, body.pilote #bulle {
 .records dd { margin: 0; font-size: 20px; font-weight: 800; }
 .bouton.large { width: 100%; padding: 12px; font-size: 17px; }
 .pilotage-saut.vide { background: #9aa3ab; }
+/* Le boost : un bouton à tenir, qui sert aussi de jauge (le remplissage monte). */
+.pilotage-boost {
+  position: absolute; bottom: calc(34px + env(safe-area-inset-bottom)); left: calc(50% + 58px);
+  width: 58px; height: 58px; border-radius: 50%; border: 3px solid #fff; padding: 0;
+  background: linear-gradient(to top, #ff8a1f var(--reserve, 100%), rgba(40, 50, 64, 0.55) var(--reserve, 100%));
+  color: #fff; font-size: 26px; box-shadow: var(--ombre); touch-action: none; cursor: pointer;
+}
+.pilotage-boost.actif { box-shadow: 0 0 0 4px rgba(255, 170, 40, 0.6), var(--ombre); transform: scale(1.06); }
+.pilotage-boost.vide span { opacity: 0.45; }

@@ -15,6 +15,21 @@ export const FIGURES = {
 const TOLERANCE = 0.22; // fraction de tour pardonnée à l'arrivée
 export const sansFigure = () => ({ vrille: 0, tonneau: 0, salto: 0, cibleVrille: 0, sensTonneau: 1 });
 
+// Le boost (Maj, ou le bouton 🚀) : tenu, il pousse tant que la jauge
+// (`reserve`, de 0 à 1) n'est pas vide ; lâché, elle se remplit. Commun à la
+// voiture et au jet ski. Renvoie l'état du boost à cette image.
+export const BOOST = { vidage: 1 / 2.5, recharge: 1 / 6, reprise: 0.15 };
+export function gererBoost(e, tient, dt, evenements) {
+  const avant = !!e.booste;
+  const reserve = e.reserve ?? 1;
+  // Une jauge vidée doit se remplir un peu avant de repartir.
+  const peut = reserve > (avant ? 0 : BOOST.reprise);
+  e.booste = !!tient && peut;
+  e.reserve = e.booste ? Math.max(0, reserve - BOOST.vidage * dt) : Math.min(1, reserve + BOOST.recharge * dt);
+  if (e.booste && !avant) evenements.push({ type: "boost" });
+  return e.booste;
+}
+
 // Le volant ou le guidon suit le doigt en douceur : `reglage` = { tourner, redresser }.
 export function suivreDoigt(actuel, sens, dt, reglage) {
   const vitesse = sens === 0 || Math.sign(sens) !== Math.sign(actuel) ? reglage.redresser : reglage.tourner;

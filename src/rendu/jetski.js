@@ -347,7 +347,7 @@ export function creerBalade(scene) {
     vise.set(s.x + fx * 4, s.y + 0.5, s.z + fz * 4);
     camera.lookAt(vise);
     // Un peu plus large quand on file : la vitesse se sent.
-    const fov = fovBase + Math.max(0, s.v - 7) * 0.7;
+    const fov = fovBase + Math.max(0, s.v - 7) * 0.7 + (s.booste ? 6 : 0);
     camera.fov += (fov - camera.fov) * (dt === null ? 1 : Math.min(1, dt * 3));
     camera.updateProjectionMatrix();
   }
@@ -433,11 +433,12 @@ export function creerBalade(scene) {
       }
       if (s.v > 7) {
         // La gerbe du jet d'eau, à l'arrière : plus haute quand on file.
-        for (let k = 0; k < 2; k++) {
+        // Au boost, une vraie queue de coq.
+        for (let k = 0; k < (s.booste ? 5 : 2); k++) {
           gouttes.lancer({
             x: s.x - fx * 1.1, y: mer + 0.25, z: s.z - fz * 1.1,
             vx: -fx * (2 + Math.random()) + (Math.random() - 0.5) * 0.8, vz: -fz * (2 + Math.random()) + (Math.random() - 0.5) * 0.8,
-            vy: 2.2 + (s.v / 13) * 1.6 + Math.random(), vie: 0.6, taille: 0.9 + Math.random() * 0.6, echelle: goutte,
+            vy: 2.2 + (s.v / 13) * 1.6 + Math.random() + (s.booste ? 2.5 : 0), vie: 0.6, taille: 0.9 + Math.random() * 0.6, echelle: goutte,
           });
         }
       }
