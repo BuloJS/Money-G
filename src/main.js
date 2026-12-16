@@ -21,7 +21,7 @@ import { heureActuelle } from "./rendu/ciel.js";
 import { saisonDe } from "./core/saisons.js";
 import { ajouterCarte, cartesDe, cartesTriees, modifierCarte, supprimerCarte, valeurCollection } from "./core/cartes.js";
 import { CREATURES_MAX } from "./rendu/creatures.js";
-import { accesInterieur, contenuBourse, contenuMairie, contenuMaison, phraseCourtier, phraseOccupant } from "./core/interieurs.js";
+import { accesInterieur, contenuBar, contenuBourse, contenuCinema, contenuMairie, contenuMaison, phraseBarman, phraseCourtier, phraseOccupant, phraseProjectionniste } from "./core/interieurs.js";
 import { titreDe, panneauBatiment, panneauCartes, panneauDeco, panneauParcelle } from "./ui/panneaux.js";
 import { activerSon, clic, jingle, preparerSon, sonActif } from "./ui/son.js";
 import { afficherCarte, fermerCarte } from "./ui/carte.js";
@@ -502,6 +502,8 @@ function ctxInterieur(id, niveaux = calculer().niveaux) {
   const niveau = niveaux[id].niveau;
   const contenu = id === "bourse" ? contenuBourse(instantane, { niveau })
     : id === "mairie" ? contenuMairie(instantane, etat, { niveau, date: dateAchat() })
+    : id === "cinema" ? contenuCinema(instantane, { niveau })
+    : id === "bar" ? contenuBar(instantane, { niveau })
     : contenuMaison(instantane, etat, { niveau });
   return {
     contenu,
@@ -510,11 +512,14 @@ function ctxInterieur(id, niveaux = calculer().niveaux) {
   };
 }
 
-// Les occupants : le maire garde ses phrases de l'île, le courtier commente le portefeuille.
+// Les occupants : le maire garde ses phrases de l'île ; le courtier, le projectionniste
+// et le barman parlent de leurs données.
 function phraseInterieur(id) {
   const heure = heureActuelle();
   if (id === "occupant:maire") return phraseDuMaire(ctxPhrases());
   if (id === "occupant:courtier") return phraseCourtier(instantane, { heure, graine: tour++ });
+  if (id === "occupant:projectionniste") return phraseProjectionniste(instantane, { heure, graine: tour++ });
+  if (id === "occupant:barman") return phraseBarman(instantane, { heure, graine: tour++ });
   return phraseOccupant(id, { instantane, etat, heure, graine: tour++ });
 }
 

@@ -52,7 +52,8 @@ Deux modes :
 | + | Espace cartes Pokémon : collection, créatures dans l'enclos, ligne du bilan | ✅ |
 | + | Intérieurs, étape 1 : entrer dans la Maison (tirelires, cadre du patrimoine, garage, chambre, toi et le chat) | ✅ |
 | + | Intérieurs, étape 2 : Bourse (écrans des lignes, bandeau, courtier) et Mairie (quêtes, médailles, maquettes SCI, maire) | ✅ |
-| + | Intérieurs, étapes 3 et 4 : Cinéma et Bar, mobilier et ambiances sonores | à venir |
+| + | Intérieurs, étape 3 : Cinéma (écran, affiches, fauteuils, projectionniste) et Bar (comptoir, carte des villes, trophées, ardoise, barman) | ✅ |
+| + | Intérieurs, étape 4 : mobilier et ambiances sonores | à venir |
 
 ## Code
 

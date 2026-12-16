@@ -7,8 +7,16 @@ import { reglerLampes, reglerVitres } from "./interieurs/commun.js";
 import { construireInterieurMaison } from "./interieurs/maison.js";
 import { construireInterieurBourse } from "./interieurs/bourse.js";
 import { construireInterieurMairie } from "./interieurs/mairie.js";
+import { construireInterieurCinema } from "./interieurs/cinema.js";
+import { construireInterieurBar } from "./interieurs/bar.js";
 
-const CONSTRUCTEURS = { maison: construireInterieurMaison, bourse: construireInterieurBourse, mairie: construireInterieurMairie };
+const CONSTRUCTEURS = {
+  maison: construireInterieurMaison,
+  bourse: construireInterieurBourse,
+  mairie: construireInterieurMairie,
+  cinema: construireInterieurCinema,
+  bar: construireInterieurBar,
+};
 
 const FOND_JOUR = new THREE.Color(0xd9ecf5);
 const FOND_NUIT = new THREE.Color(0x141a2e);

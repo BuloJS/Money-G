@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { accesInterieur, contenuBourse, contenuMairie, contenuMaison, phraseCourtier, phraseOccupant } from "../src/core/interieurs.js";
+import { accesInterieur, contenuBar, contenuBourse, contenuCinema, contenuMairie, contenuMaison, phraseBarman, phraseCourtier, phraseOccupant, phraseProjectionniste, villesDe } from "../src/core/interieurs.js";
 import { detecterReussites, nouvelleQuete } from "../src/core/quetes.js";
 import { declarerProjet } from "../src/core/sci.js";
 import { nouvelEtat } from "../src/core/village.js";
@@ -20,7 +20,9 @@ test("la cabane se visite dès le niveau 0 ; Bourse et Mairie à partir du nivea
   assert.equal(accesInterieur("bourse", 0).raison, "niveau");
   assert.equal(accesInterieur("bourse", 1).ouvert, true);
   assert.equal(accesInterieur("mairie", 2).ouvert, true);
-  assert.equal(accesInterieur("cinema", 2).raison, "bientot");
+  assert.equal(accesInterieur("cinema", 0).raison, "niveau");
+  assert.equal(accesInterieur("bar", 1).ouvert, true);
+  assert.equal(accesInterieur("sci1", 1).raison, "bientot");
 });
 
 test("une tirelire par enveloppe, la plus remplie à pleine taille", () => {
@@ -103,4 +105,50 @@ test("Mairie : fiches des quêtes, médailles des réussites, maquettes des parc
   assert.equal(c.parcelles[1].ratio, 0.8);
   assert.equal(c.parcelles[1].nom, "Studio");
   assert.match(c.plan.fiche.lignes[1], /chantier 89 %/);
+});
+
+const series = {
+  vues: 3, notees: 3,
+  liste: [
+    { titre: "Bravo", note: 4, statut: "vue", favori: false, priorite: 2, annee: 2020 },
+    { titre: "Alpha", note: 5, statut: "vue", favori: true, priorite: 2, annee: 2019 },
+    { titre: "Charlie", note: 5, statut: "en-cours", favori: false, priorite: 2 },
+    { titre: "Delta", note: null, statut: "a-voir", favori: false, priorite: 1 },
+  ],
+};
+
+test("Cinéma : la meilleure note à l'écran, le podium en affiches, plus de rangs avec le niveau", () => {
+  const c = contenuCinema({ ...instantane, series }, { niveau: 1 });
+  assert.equal(c.ecran.titre, "Alpha"); // à note égale, le favori d'abord
+  assert.deepEqual(c.affiches.map((a) => a.titre), ["Alpha", "Charlie", "Bravo"]);
+  assert.ok(c.affiches[0].fiche.lignes.includes("❤️ Dans tes favoris"));
+  assert.deepEqual([c.rangs, c.places], [2, 4]);
+  assert.deepEqual([contenuCinema({ ...instantane, series }, { niveau: 3 }).rangs], [4]);
+  assert.equal(contenuCinema(instantane, { niveau: 1 }).ecran, null);
+  const phrases = new Set(Array.from({ length: 8 }, (_, graine) => phraseProjectionniste({ ...instantane, series }, { graine })));
+  assert.ok([...phrases].some((p) => p.includes("« Alpha »")));
+  assert.ok([...phrases].some((p) => p.includes("« Delta »")));
+});
+
+const lieu = (nom, ville, cat, lat, lon, note = 4) => ({ nom, ville, cat, lat, lon, note });
+const lieux = {
+  total: 5,
+  parCategorie: { restaurant: 2, bar: 2, ski: 1 },
+  liste: [lieu("A", "Lyon", "bar", 45.7, 4.8), lieu("B", "Paris", "restaurant", 48.8, 2.3), lieu("C", "Lyon", "restaurant", 45.8, 4.9, 5), lieu("D", "", "ski", 45.9, 6.9), lieu("E", "Lyon", "bar", 45.75, 4.85)],
+};
+
+test("Bar : une punaise par ville, une coupe par catégorie, l'ardoise du dernier lieu", () => {
+  assert.deepEqual(villesDe(lieux.liste).map((v) => [v.nom, v.n]), [["Lyon", 3], ["Paris", 1], ["Sans ville", 1]]);
+  const c = contenuBar({ ...instantane, lieux }, { niveau: 1 });
+  assert.equal(c.punaises.length, 3);
+  for (const p of c.punaises) assert.ok(p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1);
+  const paris = c.punaises.find((p) => p.ville === "Paris");
+  assert.ok(paris.y < c.punaises[0].y); // Paris est plus au nord que Lyon
+  assert.deepEqual(c.trophees.map((t) => t.cat), ["restaurant", "bar", "ski"]);
+  assert.deepEqual(c.dernier, { nom: "E", ville: "Lyon", cat: "bar" });
+  assert.equal(c.tables, 2);
+  const phrases = new Set(Array.from({ length: 8 }, (_, graine) => phraseBarman({ ...instantane, lieux }, { graine })));
+  assert.ok([...phrases].some((p) => p.includes("surtout à Lyon : 3 adresses")));
+  assert.ok([...phrases].some((p) => p.includes("coup de cœur : C")));
+  assert.match(phraseBarman({ ...instantane, lieux: { total: 0, parCategorie: {}, liste: [] } }), /premi/);
 });

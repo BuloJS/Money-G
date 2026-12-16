@@ -352,9 +352,12 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
    - **Bourse** : un écran par ligne (vert en plus-value, rouge en moins-value, plus grand
      si la ligne pèse lourd ; 6, 9 puis 12 écrans selon le niveau, les plus grosses lignes
      d'abord), bandeau des cours qui défile, horloge à l'heure, bureau du courtier dont la
-     façade affiche la valeur du portefeuille. **Cinéma** : fauteuils rouges, l'écran passe la série en tête, le
-     podium en affiches dans le hall ; plus de rangs avec les niveaux. **Bar** : comptoir,
-     carte avec une punaise par ville, trophées, ardoise. **Mairie** : tableau en liège des
+     façade affiche la valeur du portefeuille. **Cinéma** : fauteuils rouges en gradins (2 rangs de 4, puis 3 de 5,
+     puis 4 de 6), l'écran passe la série la mieux notée, le podium en trois affiches au mur,
+     le projecteur et son faisceau, le projectionniste. **Bar** : comptoir, tabourets et
+     barman, carte de mes sorties avec une punaise par ville (8, 12 puis 16 villes, placées
+     selon leurs coordonnées), une coupe par catégorie de lieu, ardoise du dernier lieu,
+     tables (2, 3 puis 4). **Mairie** : tableau en liège des
      quêtes en cours avec leurs jauges (4, 6 puis 8 fiches), mur des médailles (une par
      réussite : or pour une quête libre, argent pour un palier, cuivre pour un chantier SCI),
      maquettes des trois parcelles SCI sur la table (libre, chantier, construite, acquise).
@@ -368,11 +371,11 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      juke-box 80, néon 120, billard 250.
    - **Son** (s'il est activé) : une ambiance par lieu ; les vagues se taisent à l'intérieur.
    - **Livraison par étapes** : 1. Maison et tout le système ✅ · 2. Bourse et Mairie ✅ ·
-     3. Cinéma et Bar · 4. Mobilier et son.
+     3. Cinéma et Bar ✅ · 4. Mobilier et son.
    - **Code** : `core/interieurs.js` (accès, contenu de la Maison, phrases des occupants,
      pur et testé), `rendu/interieur.js` (scène à part, murs qui se cachent, lumière),
      `rendu/interieurs/commun.js` (pièce, fenêtres, lampes, tirelire, chat),
-     `rendu/interieurs/maison.js`, `bourse.js`, `mairie.js`.
+     `rendu/interieurs/maison.js`, `bourse.js`, `mairie.js`, `cinema.js`, `bar.js`.
    - **Double tap** : le premier tap ouvre le panneau, qui peut recouvrir le bâtiment ; un
      second tap au même endroit dans la foulée entre quand même.
 

@@ -7,7 +7,7 @@ import * as THREE from "three";
 import { materiaux, couleurs, bloc, cylindre, corps, toit, enseigne, texteEnseigne, parasol, table, auvent } from "./blocs.js";
 import { textureArdoise } from "./textures.js";
 
-const TITRES_ARDOISE = { restaurant: "DERNIÈRE TABLE", bar: "DERNIER BAR", boite: "DERNIÈRE SOIRÉE", ski: "DERNIÈRE STATION", stade: "DERNIER STADE" };
+export const TITRES_ARDOISE = { restaurant: "DERNIÈRE TABLE", bar: "DERNIER BAR", boite: "DERNIÈRE SOIRÉE", ski: "DERNIÈRE STATION", stade: "DERNIER STADE" };
 
 // Ardoise sur chevalet, posée devant le bar.
 function ardoise(lieu, x, z, rot = 0) {
