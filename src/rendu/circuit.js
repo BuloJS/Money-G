@@ -6,7 +6,7 @@
 
 import * as THREE from "three";
 import {
-  BERME, ILE_CIRCUIT, NIVEAU_MER, PISTE, PONT, contourCircuit, hauteurBerme, hauteurPont, hauteurSol, piste, routeAcces,
+  BERME, ILE_CIRCUIT, NIVEAU_MER, PISTE, PONT, RELIEF, contourCircuit, hauteurBerme, hauteurPiste, hauteurPont, hauteurSol, piste, routeAcces,
 } from "../core/geographie.js";
 import { courbure, decorCircuit } from "../core/decorCircuit.js";
 import { pointilles, segmentRoute } from "./ile.js";
@@ -50,7 +50,8 @@ function normale(pts, i) {
 }
 
 // Un ruban le long de la piste, du point i0 au point i1 (i1 peut dépasser n),
-// entre deux décalages latéraux d0 et d1, à la hauteur y. Chaque tronçon a ses
+// entre deux décalages latéraux d0 et d1, à la hauteur y au-dessus du relief
+// (virages relevés, colline). Chaque tronçon a ses
 // propres sommets : les couleurs (vibreurs) restent nettes.
 function ruban(pts, i0, i1, d0, d1, y, materiau, couleur = null) {
   const n = pts.length;
@@ -64,10 +65,15 @@ function ruban(pts, i0, i1, d0, d1, y, materiau, couleur = null) {
     const nq = normale(pts, (i + 1) % n);
     const v0 = (i * PISTE.pas) / 6;
     const v1 = ((i + 1) * PISTE.pas) / 6;
-    const A = [p.x + np.x * d0, y, p.z + np.z * d0];
-    const B = [p.x + np.x * d1, y, p.z + np.z * d1];
-    const C = [q.x + nq.x * d0, y, q.z + nq.z * d0];
-    const D = [q.x + nq.x * d1, y, q.z + nq.z * d1];
+    const sommet = (k, c, nn, d) => {
+      const x = c.x + nn.x * d;
+      const z = c.z + nn.z * d;
+      return [x, hauteurPiste(k % n, x, z) + y, z];
+    };
+    const A = sommet(i, p, np, d0);
+    const B = sommet(i, p, np, d1);
+    const C = sommet(i + 1, q, nq, d0);
+    const D = sommet(i + 1, q, nq, d1);
     pos.push(...A, ...C, ...B, ...B, ...C, ...D);
     uv.push(0, v0, 0, v1, 1, v0, 1, v0, 0, v1, 1, v1);
     if (couleur) {
@@ -190,10 +196,13 @@ function construireTalus() {
   const n = pts.length;
   const { debut, pente, crete, fin } = BERME;
   // Coupe en travers : distances au milieu de la piste.
-  const coupe = [];
+  // Depuis le bord de la piste (la bande d'herbe, relevée dans les virages),
+  // jusqu'au pied de la colline dans l'herbe.
+  const coupe = [PISTE.largeur / 2, (PISTE.largeur / 2 + debut) / 2];
   for (let k = 0; k <= 8; k++) coupe.push(debut + (pente * k) / 8);
   coupe.push(debut + pente + crete / 2, debut + pente + crete);
   for (let k = 1; k <= 3; k++) coupe.push(debut + pente + crete + ((fin - debut - pente - crete) * k) / 3);
+  for (let k = 1; k <= 4; k++) coupe.push(fin + (RELIEF.flanc * k) / 4);
   const pos = [];
   const col = [];
   const C = (h) => new THREE.Color(h);
@@ -225,9 +234,9 @@ function construireTalus() {
         if (Math.max(A[k][1], A[k + 1][1], B[k][1], B[k + 1][1]) < 0.06) continue; // effacé
         const d = coupe[k];
         let couleur;
-        if (d >= debut + pente + crete) couleur = herbeT;
+        if (d >= debut + pente + crete || d < debut) couleur = herbeT;
         else if (d >= debut + pente - 0.01) couleur = Math.floor(i / 2) % 2 ? blancT : rougeT;
-        else if (k >= 4) couleur = Math.floor(i / 5) % 2 ? blancT : bleu;
+        else if (d >= debut + pente / 2) couleur = Math.floor(i / 5) % 2 ? blancT : bleu;
         else couleur = beton;
         // Le dessus vers le haut, quel que soit le côté.
         if (cote > 0) quad(A[k], B[k], B[k + 1], A[k + 1], couleur);
@@ -268,7 +277,7 @@ function construirePortique(p) {
       g.add(f);
     }
   }
-  g.position.set(p.x, 0, p.z);
+  g.position.set(p.x, Math.max(0, hauteurSol(p.x, p.z)), p.z);
   g.rotation.y = p.cap; // la poutre (selon x) en travers de la piste
   return g;
 }
@@ -356,7 +365,7 @@ function construirePanneauPub(p) {
   toile.position.y = 2;
   toile.castShadow = true;
   g.add(toile);
-  g.position.set(p.x, 0, p.z);
+  g.position.set(p.x, Math.max(0, hauteurSol(p.x, p.z)), p.z);
   g.rotation.y = p.cap;
   return g;
 }
@@ -370,7 +379,7 @@ function construireLampadaire(l) {
   const lampe = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.12, 0.5), couleurs.ampoule);
   lampe.position.set(0, 3.86, 1.05);
   g.add(fut, bras, lampe);
-  g.position.set(l.x, 0, l.z);
+  g.position.set(l.x, Math.max(0, hauteurSol(l.x, l.z)), l.z);
   g.rotation.y = l.cap;
   return g;
 }
@@ -383,7 +392,7 @@ function construirePneus(liste) {
   const noir = new THREE.Color(0x24272c);
   liste.forEach((p, i) => {
     for (let k = 0; k < 3; k++) {
-      m.makeTranslation(p.x, 0.15 + k * 0.28, p.z);
+      m.makeTranslation(p.x, hauteurSol(p.x, p.z) + 0.15 + k * 0.28, p.z);
       tas.setMatrixAt(i * 3 + k, m);
       tas.setColorAt(i * 3 + k, k === 1 ? new THREE.Color(p.rouge ? 0xd8413a : 0xf4f1ea) : noir);
     }
@@ -406,19 +415,20 @@ function construireArbres(liste) {
   const s = new THREE.Vector3();
   const p = new THREE.Vector3();
   const haut = new THREE.Vector3(0, 1, 0);
+  for (const a of liste) a.y = Math.max(0, hauteurSol(a.x, a.z));
   liste.forEach((a, i) => {
-    m.compose(p.set(a.x, 0.6 * a.taille, a.z), q.identity(), s.setScalar(a.taille));
+    m.compose(p.set(a.x, a.y + 0.6 * a.taille, a.z), q.identity(), s.setScalar(a.taille));
     troncs.setMatrixAt(i, m);
   });
   feuillus.forEach((a, i) => {
     q.setFromAxisAngle(haut, a.teinte * 6);
-    m.compose(p.set(a.x, 1.9 * a.taille, a.z), q, s.set(a.taille * 1.15, a.taille * 1.05, a.taille * 1.15));
+    m.compose(p.set(a.x, a.y + 1.9 * a.taille, a.z), q, s.set(a.taille * 1.15, a.taille * 1.05, a.taille * 1.15));
     boules.setMatrixAt(i, m);
     boules.setColorAt(i, new THREE.Color().setHSL(0.27 + a.teinte * 0.06, 0.5, 0.36 + a.teinte * 0.1));
   });
   sapins.forEach((a, i) => {
     for (let k = 0; k < 2; k++) {
-      m.compose(p.set(a.x, (1.6 + k * 0.9) * a.taille, a.z), q.identity(), s.setScalar(a.taille * (1 - k * 0.28)));
+      m.compose(p.set(a.x, a.y + (1.6 + k * 0.9) * a.taille, a.z), q.identity(), s.setScalar(a.taille * (1 - k * 0.28)));
       cones.setMatrixAt(i * 2 + k, m);
       cones.setColorAt(i * 2 + k, new THREE.Color().setHSL(0.36 + a.teinte * 0.04, 0.42, 0.27 + a.teinte * 0.06));
     }

@@ -235,6 +235,7 @@ export function creerConduite(scene) {
   let s = null;
   let roulis = 0;
   let tangage = 0;
+  let devers = 0;
   let assiette = 0;
   let vAvant = 0;
   let minuterie = 0;
@@ -303,6 +304,7 @@ export function creerConduite(scene) {
     capCamera = s.cap;
     roulis = 0;
     tangage = 0;
+    devers = 0;
     assiette = 0;
     vAvant = 0;
     poussiere.vider();
@@ -382,13 +384,18 @@ export function creerConduite(scene) {
     const acceleration = s.enLair ? 0 : (s.v - vAvant) / Math.max(dt, 1e-3);
     vAvant = s.v;
     const pente = s.enLair ? -s.vy * 0.035 : -Math.atan2(avant - arriere, 2);
+    // Le dévers (virages relevés, talus) : la caisse se couche avec le sol.
+    const droite = hauteurSol(s.x + fz * 0.6, s.z - fx * 0.6);
+    const gauche = hauteurSol(s.x - fz * 0.6, s.z + fx * 0.6);
+    const penche = s.enLair ? 0 : Math.atan2(droite - gauche, 1.2);
+    devers += (penche - devers) * Math.min(1, dt * (s.enLair ? 4 : 12));
     tangage += (Math.max(-0.05, Math.min(0.05, -acceleration * 0.006)) - tangage) * Math.min(1, dt * 6);
     assiette += (pente - assiette) * Math.min(1, dt * (s.enLair ? 5 : 14));
     roulis += ((s.enLair ? 0 : s.volant * 0.07 * Math.min(1, Math.abs(s.v) / 10)) - roulis) * Math.min(1, dt * 6);
     const f = s.figures;
     caisse.rotation.y = s.cap + f.vrille * Math.PI * 2;
     caisse.rotation.x = assiette + tangage - f.salto * Math.PI * 2;
-    caisse.rotation.z = roulis + f.tonneau * f.sensTonneau * Math.PI * 2 + epave;
+    caisse.rotation.z = roulis + devers + f.tonneau * f.sensTonneau * Math.PI * 2 + epave;
     caisse.rotation.x += epave * 0.4;
     const hauteur = Math.max(0, s.y - sol);
     ombre.position.set(s.x, sol + 0.03, s.z);

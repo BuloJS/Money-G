@@ -33,6 +33,8 @@ const ACCELERATION = { normale: 10, turbo: 14, boost: 18 };
 const LONGER = 3; // par seconde, fois la pente
 // Décoller d'une crête : un saut, pas une catapulte.
 const ENVOL_MAX = 3.5;
+// Décoller de la colline de la piste : un vrai petit saut.
+const ENVOL_COLLINE = 7;
 const ROUE_LIBRE = 3; // m/s², accélérateur lâché
 const MARCHE_ARRIERE = -4;
 // Passer la crête d'un talus vers l'extérieur, avec cette vitesse vers
@@ -212,11 +214,16 @@ function rouler(s, entrees, dt, t, obstacles, tremplins) {
     // Au sol, on suit le terrain ; si le sol se dérobe sous une voiture qui
     // monte (la crête d'un talus), elle décolle — sauf en plongeant vers la
     // piste : on redescend collé à la pente, comme dans une cuvette.
+    // Le sol « tombe » quand sa vitesse verticale chute plus vite que la
+    // pesanteur ne le permet (un peu de marge : les petites ondulations
+    // ne font pas sauter).
     const vy = e.vy ?? 0;
     const balistique = e.y + vy * dt - (GRAVITE * dt * dt) / 2;
-    if (vy > 1 && ici < balistique - 0.03 && !versLaPiste(e) && !retenue(e)) {
+    const vSol = (ici - e.y) / dt;
+    if (vy > 2 && vy - vSol > GRAVITE * dt * 1.3 && ici < balistique && !versLaPiste(e) && !retenue(e)) {
       e.y = balistique;
-      decoller(e, Math.min(vy, ENVOL_MAX), evenements, "envol");
+      const surPiste = !surIleCircuit(e.x, e.z, -12) || surLaPiste(e.x, e.z).distance < BERME.debut;
+      decoller(e, Math.min(vy, surPiste ? ENVOL_COLLINE : ENVOL_MAX), evenements, "envol");
     } else {
       e.vy = Math.max(-30, Math.min(30, (ici - e.y) / dt));
       e.y = ici;
@@ -242,6 +249,7 @@ function tremplin(e, tremplins, evenements) {
     const dansLeSens = Math.sin(e.dir) * ax + Math.cos(e.dir) * az;
     if (dansLeSens > 0.5 && e.v > 3) {
       e.cap = e.dir = b.rot;
+      e.versLaMer = true; // en l'air, ce saut-là passe la crête : éjection
       decoller(e, 16 + e.v * 0.2, evenements, "sortie");
       return;
     }
@@ -290,7 +298,9 @@ function pesanteur(e, dt, sens) {
 
 function longerTalus(e, dt, sens, gx, gz, pente) {
   if (e.v < 3 || !surIleCircuit(e.x, e.z, -12)) return;
-  if (surLaPiste(e.x, e.z).distance > BERME.sommet) return; // le dos du talus : on le franchit
+  const d = surLaPiste(e.x, e.z).distance;
+  // Seulement sur la face d'un talus : dans un virage relevé, on tourne librement.
+  if (d > BERME.sommet || d < BERME.debut - 0.2) return; // le dos du talus : on le franchit
   // Braquer vers le haut de la pente : on laisse faire.
   if (sens * (-gx * Math.cos(e.cap) + gz * Math.sin(e.cap)) > 0) return;
   // Le long du talus : perpendiculaire à la pente, du côté où pointe le nez.
@@ -306,9 +316,9 @@ function versLaPiste(e) {
   if (!surIleCircuit(e.x, e.z, -12)) return false;
   const pts = piste();
   const p = surLaPiste(e.x, e.z, pts);
-  if (p.distance > BERME.fin) return false;
+  if (p.distance > BERME.fin || p.distance < PISTE.largeur / 2) return false;
   const c = pts[p.indice];
-  return Math.sin(e.dir) * (c.x - e.x) + Math.cos(e.dir) * (c.z - e.z) > 0;
+  return (Math.sin(e.dir) * (c.x - e.x) + Math.cos(e.dir) * (c.z - e.z)) / p.distance > 0.3;
 }
 
 // Franchir la crête d'un talus vers l'extérieur, depuis la piste : où, à
@@ -328,14 +338,14 @@ function franchit(e, ax, az) {
   return { distance: p.distance, nx, nz, sortant };
 }
 
-// Passer la crête vers l'extérieur de l'arène, vite : éjection. Au sol, il
-// faut foncer vers l'extérieur (longer le talus à fond n'éjecte pas) ; en
-// l'air (un tremplin), il suffit d'aller vite.
+// Passer la crête vers l'extérieur de l'arène, vite : éjection. Il faut
+// foncer vers l'extérieur (longer le talus à fond n'éjecte pas), au sol comme
+// en l'air ; le tremplin rouge, lui, envoie toujours par-dessus.
 function ejection(e, ax, az, evenements) {
   if (e.v < VITESSE_EJECTION) return;
   const f = franchit(e, ax, az);
   if (!f) return;
-  const vite = e.enLair ? f.sortant > 0.2 : f.sortant * e.v >= VITESSE_EJECTION;
+  const vite = e.enLair && e.versLaMer ? f.sortant > 0.2 : f.sortant * e.v >= VITESSE_EJECTION;
   if (!vite) return;
   e.parachute = nouveauParachute({ x: e.x, y: e.y, z: e.z, cap: e.dir, v: e.v });
   e.tour = { ...e.tour, depart: null, indice: null, sens: 0, attendue: null };
@@ -377,7 +387,8 @@ function retenue(e) {
   if (p.distance < BERME.debut || p.distance > BORD_CRETE || ouvertureBerme(e.x, e.z) < 0.5) return false;
   const c = pts[p.indice];
   const sortant = (Math.sin(e.dir) * (e.x - c.x) + Math.cos(e.dir) * (e.z - c.z)) / (p.distance || 1);
-  return sortant > 0 && sortant * e.v < VITESSE_EJECTION;
+  // Retenu contre la crête, la vitesse vers l'extérieur est nulle : toujours retenue.
+  return sortant > -0.25 && sortant * e.v < VITESSE_EJECTION;
 }
 
 // Retomber : de travers (au milieu d'une figure), on cale presque ; une
@@ -385,6 +396,7 @@ function retenue(e) {
 function atterrir(e, sol, evenements) {
   const { duree, tours, rate, total } = bilanAtterrissage(e, TOLERANCE);
   e.y = sol;
+  e.versLaMer = false;
   if (rate) {
     e.v *= 0.3;
     e.turbo = 0;

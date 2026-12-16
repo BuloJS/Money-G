@@ -222,11 +222,16 @@ export function surLaPiste(x, z, pts = piste()) {
   const p = pts[i0];
   const a = pts[(i0 + n - 1) % n];
   const b = pts[(i0 + 1) % n];
-  const d = Math.min(
-    distanceSegment(x, z, { x0: a.x, z0: a.z, x1: p.x, z1: p.z }),
-    distanceSegment(x, z, { x0: p.x, z0: p.z, x1: b.x, z1: b.z }),
-  );
-  return { indice: i0, distance: d };
+  const da = distanceSegment(x, z, { x0: a.x, z0: a.z, x1: p.x, z1: p.z });
+  const db = distanceSegment(x, z, { x0: p.x, z0: p.z, x1: b.x, z1: b.z });
+  // L'abscisse continue (en indices) : pour un relief sans marches.
+  const projete = (u, v) => {
+    const vx = v.x - u.x;
+    const vz = v.z - u.z;
+    return Math.max(0, Math.min(1, ((x - u.x) * vx + (z - u.z) * vz) / (vx * vx + vz * vz || 1)));
+  };
+  const f = da < db ? i0 - 1 + projete(a, p) : i0 + projete(p, b);
+  return { indice: i0, distance: Math.min(da, db), f: (f + n) % n };
 }
 
 // Accès : du bout du pont tout droit jusqu'à la ligne droite du départ.
@@ -262,11 +267,94 @@ export function ouvertureBerme(x, z) {
   return Math.max(0, Math.min(1, (distanceSegment(x, z, r) - (r.largeur / 2 + 0.4)) / 2.5));
 }
 
+// ------------------------------------------------------------- relief --
+// Le relief de la piste : deux grandes courbes relevées (l'extérieur monte,
+// la pente aide à tenir le virage à fond) et une colline sur la ligne droite
+// du fond, qui fait décoller un peu à fond. Tout passe par la hauteur du sol :
+// la voiture la suit avec la même pesanteur que sur les talus.
+// Virages : indices de la piste (début, fin) et hauteur du bord extérieur.
+export const RELIEF = {
+  virages: [{ de: 108, a: 204, hauteur: 1.7 }, { de: 438, a: 542, hauteur: 1.7 }],
+  entree: 16, // indices pour passer du plat au relevé
+  colline: { centre: 238, demi: 12, hauteur: 1.5 }, // demi-longueur en indices
+  flanc: 6, // la colline s'efface sur 6 m au-delà des talus
+};
+
+let DEVERS = null;
+// Pour chaque point : la hauteur du bord extérieur et la direction de l'extérieur.
+function devers() {
+  if (DEVERS) return DEVERS;
+  const pts = piste();
+  const n = pts.length;
+  DEVERS = pts.map((b, i) => {
+    let h = 0;
+    for (const v of RELIEF.virages) {
+      const k = Math.min(i - v.de, v.a - i) / RELIEF.entree;
+      if (k > 0) h = Math.max(h, v.hauteur * lisse(Math.min(1, k)));
+    }
+    // L'extérieur : opposé au centre du cercle passant par i−6, i, i+6.
+    const a = pts[(i + n - 6) % n];
+    const c = pts[(i + 6) % n];
+    const ex = 2 * b.x - a.x - c.x;
+    const ez = 2 * b.z - a.z - c.z;
+    const l = Math.hypot(ex, ez) || 1;
+    return { h, ex: ex / l, ez: ez / l };
+  });
+  return DEVERS;
+}
+const lisse = (t) => t * t * (3 - 2 * t);
+
+// La hauteur de la colline au point i de la piste.
+export function colline(i) {
+  const n = piste().length;
+  const { centre, demi, hauteur } = RELIEF.colline;
+  let k = Math.abs(i - centre) % n;
+  k = Math.min(k, n - k);
+  return k >= demi ? 0 : hauteur * 0.5 * (1 + Math.cos((Math.PI * k) / demi));
+}
+
+// La hauteur de la piste à l'abscisse f (en indices), à l'aplomb de (x, z) (au-delà du bord,
+// celle du bord) : la colline, plus le dévers, qui monte vers l'extérieur.
+export function hauteurPiste(f, x, z) {
+  const n = piste().length;
+  const i0 = Math.floor(f) % n;
+  const i1 = (i0 + 1) % n;
+  const t0 = f - Math.floor(f);
+  const d0 = devers()[i0];
+  const d1 = devers()[i1];
+  let h = colline(f);
+  const dh = d0.h + (d1.h - d0.h) * t0;
+  if (dh > 0) {
+    const ex = d0.ex + (d1.ex - d0.ex) * t0;
+    const ez = d0.ez + (d1.ez - d0.ez) * t0;
+    const pts = piste();
+    const cx = pts[i0].x + (pts[i1].x - pts[i0].x) * t0;
+    const cz = pts[i0].z + (pts[i1].z - pts[i0].z) * t0;
+    const l = Math.hypot(ex, ez) || 1;
+    const u = ((x - cx) * ex + (z - cz) * ez) / l;
+    const t = Math.max(0, (u + PISTE.largeur / 2) / PISTE.largeur);
+    // Un peu en cuvette : plus raide en haut ; au-delà du bord extérieur, la
+    // pente continue (le talus s'y pose sans cassure qui ferait décoller).
+    h += t <= 1 ? dh * t * (0.4 + 0.6 * t) : dh * (1 + 1.6 * (t - 1));
+  }
+  return h;
+}
+
+// Le relief de l'île du circuit : la piste, ses talus posés sur le bord, et
+// la colline qui s'efface dans l'herbe.
 export function hauteurBerme(x, z) {
   if (!surIleCircuit(x, z, -12)) return 0;
-  const d = surLaPiste(x, z).distance;
-  if (d <= BERME.debut || d >= BERME.fin) return 0;
-  return profilBerme(d) * ouvertureBerme(x, z);
+  const { f, distance: d } = surLaPiste(x, z);
+  const { debut, pente, crete, hauteur, dos } = BERME;
+  const haut = colline(f);
+  if (d >= BERME.fin) return haut > 0 ? haut * (1 - lisse(Math.min(1, (d - BERME.fin) / RELIEF.flanc))) : 0;
+  const base = hauteurPiste(f, x, z);
+  if (d <= debut) return base;
+  const ouvert = ouvertureBerme(x, z);
+  if (d <= debut + pente + crete) return base + profilBerme(d) * ouvert;
+  // Le dos redescend de la crête jusqu'au pied (la colline, sans dévers).
+  const k = (d - debut - pente - crete) / dos;
+  return (base + hauteur * ouvert) * (1 - k) + haut * k;
 }
 
 // ------------------------------------------------------------ surfaces --

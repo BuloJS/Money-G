@@ -62,6 +62,7 @@ Deux modes :
 | + | Voiture conduite comme le jet ski : virages vifs, ⤴ saut, figures, cinq tremplins sur la piste, turbo gagné par les figures | ✅ |
 | + | Accélérateur ↑/Z, drift, piste en arène fermée de murs, éjection en parachute par-dessus le mur (retour au garage si on tombe à l'eau) | ✅ |
 | + | Talus en pente à la place des murs (on glisse dessus, la crête retient sauf à fond), herbe aussi rapide que le goudron, sortie facile du milieu de l'ovale, boost 🚀 sur Maj pour la voiture et le jet ski | ✅ |
+| + | Relief du circuit : deux grandes courbes relevées, une colline qui fait décoller sur la ligne droite du fond | ✅ |
 | + | Intérieurs, étape 4 : mobilier et ambiances sonores | à venir |
 
 ## Code

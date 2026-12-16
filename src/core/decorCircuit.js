@@ -51,10 +51,10 @@ export const GRAND_TREMPLIN = { longueur: 7, largeur: 4.2, hauteur: 1.7 };
 // Le tremplin de sortie, rouge, au bout de la ligne droite du fond : pris dans
 // le sens de la course, il dévie vers la mer et envoie par-dessus le talus
 // (éjection en parachute).
-export const TREMPLIN_SORTIE = { longueur: 4, largeur: 2.6, hauteur: 2.2 };
-const SORTIE = { f: 0.428, deviation: 0.45 };
+export const TREMPLIN_SORTIE = { longueur: 4, largeur: 2, hauteur: 2.2 };
+const SORTIE = { f: 0.428, deviation: 0.35 };
 const POSES_TREMPLINS = [
-  { f: 0.349, cote: -1 }, { f: 0.862, cote: -1 }, { f: 0.928, cote: 1, mega: true },
+  { f: 0.862, cote: -1 }, { f: 0.928, cote: 1, mega: true },
 ];
 
 let CACHE = null;
@@ -158,7 +158,7 @@ function calculer() {
   const is = Math.round(SORTIE.f * n);
   const caps = capPiste(is, pts);
   const ext = Math.sign(Math.cos(caps) * (pts[is].x - ILE_CIRCUIT.x) - Math.sin(caps) * (pts[is].z - ILE_CIRCUIT.z)) || 1;
-  const decaleS = ext * (DEMI - 0.4); // au bord, contre le talus : le milieu de la piste reste libre
+  const decaleS = ext * (DEMI - 0.3); // au bord, contre le talus : le milieu de la piste reste libre
   tremplins.push({
     x: pts[is].x + Math.cos(caps) * decaleS, z: pts[is].z - Math.sin(caps) * decaleS,
     rot: caps + ext * SORTIE.deviation, indice: is, mega: false, sortie: true, ...TREMPLIN_SORTIE,

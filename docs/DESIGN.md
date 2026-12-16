@@ -487,9 +487,9 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      allure la direction rattrape le nez avec retard (adhérence 5/s sur le goudron, moins
      dans l'herbe et le sable) : elle glisse dans les courbes, sans élargir la trajectoire,
      en perdant un peu de vitesse. Fumée blanche des pneus.
-   - **Sauts et figures** : ⤴ (Espace) fait un petit saut (0,65 s) ; trois **tremplins** à
-     deux pentes sur les longues lignes droites (d'un côté de la piste : on peut passer à
-     côté), dont le grand, violet, sur la ligne droite du départ ; chacun a assez de ligne
+   - **Sauts et figures** : ⤴ (Espace) fait un petit saut (0,65 s) ; deux **tremplins** à
+     deux pentes sur la longue ligne droite du départ (d'un côté de la piste : on peut passer à
+     côté), dont le grand, violet, et la colline du fond ; chacun a assez de ligne
      droite derrière lui pour retomber sur la piste. Volant lâché face à un tremplin,
      l'aimant y cale la voiture. En l'air, les mêmes figures que le jet ski (règles
      communes dans `core/figures.js`) : ⤴ vrille, un côté tonneau, les deux salto ; braquer
@@ -505,11 +505,19 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      vite. La **crête retient comme un mur** : on perd la vitesse vers l'extérieur, on garde
      celle le long du talus. **Du milieu de l'ovale**, on remonte le dos et l'on redescend
      sur la piste (pas d'envol en plongeant vers la piste).
+   - **Relief** (`RELIEF` dans `core/geographie.js`) : les **deux grandes courbes sont
+     relevées** (bord extérieur à 1,7 m, un peu en cuvette, entrée progressive sur 16
+     points) : la pente tire vers l'intérieur et aide à tenir la courbe à fond. Une
+     **colline** de 1,5 m sur la ligne droite du fond, avant le tremplin rouge, fait
+     décoller à fond (≈ 0,8 s en l'air, une vrille passe : turbo). Le relief est continu le
+     long de la piste (abscisse interpolée, pas de marches) ; la voiture décolle quand le
+     sol se dérobe plus vite que la pesanteur, pas sur les ondulations. La caisse se couche
+     avec le dévers. Elle remplace le petit tremplin de cette ligne droite.
    - **Éjection en parachute** (`core/parachute.js`) : franchir la crête vers l'extérieur
      éjecte le pilote — au sol, en fonçant dessus à plus de 70 km/h **vers l'extérieur**
-     (longer le talus à fond n'éjecte pas) ; en l'air, à plus de 70 km/h. Le **tremplin rouge
+     (longer le talus à fond n'éjecte pas), au sol comme en l'air ; ailleurs la crête retient. Le **tremplin rouge
      de sortie**, au bord de la piste au bout de la ligne droite du fond (le milieu reste
-     libre) : pris dans le sens de la course, il dévie de 0,45 rad vers la mer et envoie très haut. Le pilote monte à environ
+     libre) : pris dans le sens de la course, il dévie de 0,35 rad vers la mer et envoie toujours par-dessus la crête, très haut. Le pilote monte à environ
      35 m (on voit les deux îles), la voile s'ouvre au sommet, puis on descend à 2,8 m/s en
      avançant à 7 m/s : gauche/droite pour tourner, les deux (ou ↓) pour planer (1,4 m/s),
      ⤴ replie la voile 1,5 s pour piquer. La voiture vide continue sa course en tonneaux.
