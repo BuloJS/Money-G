@@ -1,40 +1,51 @@
 // Caméra isométrique : glisser pour se déplacer, pincer ou molette pour
 // zoomer, tap pour choisir, rotation par pas de 90°.
+// À l'intérieur d'un bâtiment, les réglages changent (voir `configurer`) :
+// caméra plus basse, glisser fait tourner autour de la pièce.
 
 import * as THREE from "three";
 
-const ELEVATION = THREE.MathUtils.degToRad(35);
 const DISTANCE = 60;
-const LIMITE_CIBLE = 16;
-const ZOOM_MIN = 0.75;
-const ZOOM_MAX = 3;
-// Demi-largeur et demi-hauteur du monde visibles au zoom 1. En portrait, on
-// rogne un peu la plage pour que les bâtiments restent assez grands au doigt.
-const DEMI_L = 17;
-const DEMI_H = 14;
+
+// Réglages de l'île. Demi-largeur et demi-hauteur du monde visibles au zoom 1 :
+// en portrait, on rogne un peu la plage pour que les bâtiments restent assez
+// grands au doigt.
+export const REGLAGES_ILE = {
+  elevation: THREE.MathUtils.degToRad(35),
+  demiL: 17,
+  demiH: 14,
+  limite: 16,
+  zoomMin: 0.75,
+  zoomMax: 3,
+  glisser: "deplacer",
+};
 
 export function creerCamera(element, { surTap }) {
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
   const cible = new THREE.Vector3(0, 0, 0);
-  let pas = 0; // nombre de quarts de tour
+  let r = REGLAGES_ILE;
+  let angleBut = Math.PI / 4; // l'île tourne par quarts de tour
   let angle = Math.PI / 4;
-  let demiH = DEMI_H;
+  let demiH = r.demiH;
+  let largeurPx = 1;
   let hauteurPx = 1;
   let butCible = null; // recentrage en cours, annulé dès qu'on fait glisser
+  let butZoom = null; // zoom animé (plongée vers une porte)
 
   function placer() {
     camera.position.set(
-      cible.x + DISTANCE * Math.cos(ELEVATION) * Math.sin(angle),
-      cible.y + DISTANCE * Math.sin(ELEVATION),
-      cible.z + DISTANCE * Math.cos(ELEVATION) * Math.cos(angle),
+      cible.x + DISTANCE * Math.cos(r.elevation) * Math.sin(angle),
+      cible.y + DISTANCE * Math.sin(r.elevation),
+      cible.z + DISTANCE * Math.cos(r.elevation) * Math.cos(angle),
     );
     camera.lookAt(cible);
   }
 
   function redimensionner(largeur, hauteur) {
     const aspect = largeur / hauteur;
+    largeurPx = largeur;
     hauteurPx = hauteur;
-    demiH = Math.max(DEMI_H, DEMI_L / aspect);
+    demiH = Math.max(r.demiH, r.demiL / aspect);
     camera.left = -demiH * aspect;
     camera.right = demiH * aspect;
     camera.top = demiH;
@@ -42,9 +53,43 @@ export function creerCamera(element, { surTap }) {
     camera.updateProjectionMatrix();
   }
 
+  // De quoi revenir exactement à la vue actuelle (voir `restaurer`).
+  function memoriser() {
+    return { reglages: r, cible: (butCible ?? cible).clone(), angleBut, angle: angleBut, zoom: camera.zoom };
+  }
+
+  // Change de réglages (île ↔ intérieur) et renvoie de quoi revenir à l'état d'avant.
+  function configurer(reglages, { centre = new THREE.Vector3(), angleDepart = null, zoom = 1 } = {}) {
+    const avant = memoriser();
+    r = reglages;
+    cible.copy(centre);
+    butCible = null;
+    butZoom = null;
+    if (angleDepart !== null) angle = angleBut = angleDepart;
+    camera.zoom = zoom;
+    redimensionner(largeurPx, hauteurPx);
+    placer();
+    return avant;
+  }
+
+  function restaurer(avant) {
+    r = avant.reglages;
+    cible.copy(avant.cible);
+    angleBut = avant.angleBut;
+    angle = avant.angle;
+    butCible = null;
+    butZoom = null;
+    camera.zoom = avant.zoom;
+    redimensionner(largeurPx, hauteurPx);
+    placer();
+  }
+
   function animer(dt) {
-    const but = Math.PI / 4 + (pas * Math.PI) / 2;
-    angle += (but - angle) * Math.min(1, dt * 9);
+    angle += (angleBut - angle) * Math.min(1, dt * 9);
+    if (butZoom) {
+      camera.zoom += (butZoom - camera.zoom) * Math.min(1, dt * 7);
+      camera.updateProjectionMatrix();
+    }
     if (butCible) {
       cible.lerp(butCible, Math.min(1, dt * 6));
       if (cible.distanceTo(butCible) < 0.01) butCible = null;
@@ -53,30 +98,49 @@ export function creerCamera(element, { surTap }) {
   }
 
   function tourner(sens) {
-    pas += sens;
+    // Sur l'île, on revient toujours sur un quart de tour.
+    if (r.glisser === "deplacer") {
+      const q = Math.round((angleBut - Math.PI / 4) / (Math.PI / 2));
+      angleBut = Math.PI / 4 + (q + sens) * (Math.PI / 2);
+    } else {
+      angleBut += (sens * Math.PI) / 2;
+    }
+  }
+
+  // Plongée vers un point (avant d'entrer dans un bâtiment).
+  function plonger(x, z, zoom) {
+    butCible = new THREE.Vector3(x, 0, z);
+    butZoom = zoom;
   }
 
   // Amène le point (x, z) au centre de l'écran, ou plus haut d'une fraction
   // de la hauteur d'écran (pour le laisser visible au-dessus d'un panneau).
   function viser(x, z, fractionHaut = 0) {
     const avant = new THREE.Vector3(-Math.sin(angle), 0, -Math.cos(angle));
-    const recul = (fractionHaut * 2 * demiH) / camera.zoom / Math.sin(ELEVATION);
+    const recul = (fractionHaut * 2 * demiH) / camera.zoom / Math.sin(r.elevation);
     butCible = new THREE.Vector3(x, 0, z).addScaledVector(avant, -recul);
-    if (butCible.length() > LIMITE_CIBLE) butCible.setLength(LIMITE_CIBLE);
+    if (butCible.length() > r.limite) butCible.setLength(r.limite);
   }
 
   function deplacer(dxPx, dyPx) {
+    if (r.glisser === "tourner") {
+      // Dans une pièce : glisser fait tourner autour, sans à-coups.
+      angleBut -= dxPx * 0.008;
+      angle = angleBut;
+      return;
+    }
     butCible = null;
     const parPixel = (2 * demiH) / camera.zoom / hauteurPx;
     const droite = new THREE.Vector3(Math.cos(angle), 0, -Math.sin(angle));
     const avant = new THREE.Vector3(-Math.sin(angle), 0, -Math.cos(angle));
     cible.addScaledVector(droite, -dxPx * parPixel);
-    cible.addScaledVector(avant, (dyPx * parPixel) / Math.sin(ELEVATION));
-    if (cible.length() > LIMITE_CIBLE) cible.setLength(LIMITE_CIBLE);
+    cible.addScaledVector(avant, (dyPx * parPixel) / Math.sin(r.elevation));
+    if (cible.length() > r.limite) cible.setLength(r.limite);
   }
 
   function zoomer(facteur) {
-    camera.zoom = THREE.MathUtils.clamp(camera.zoom * facteur, ZOOM_MIN, ZOOM_MAX);
+    butZoom = null;
+    camera.zoom = THREE.MathUtils.clamp(camera.zoom * facteur, r.zoomMin, r.zoomMax);
     camera.updateProjectionMatrix();
   }
 
@@ -140,5 +204,5 @@ export function creerCamera(element, { surTap }) {
   }
 
   placer();
-  return { camera, redimensionner, animer, tourner, zoomer, viser };
+  return { camera, redimensionner, animer, tourner, zoomer, viser, plonger, memoriser, configurer, restaurer };
 }

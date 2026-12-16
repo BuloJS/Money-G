@@ -31,6 +31,20 @@
   <button id="rot-d" class="rond" aria-label="Tourner à droite">⟳</button>
 </div>
 
+<!-- À l'intérieur d'un bâtiment. -->
+<div id="barre-interieur" class="barre-interieur" hidden>
+  <button id="sortir" class="bouton sortir">🚪 Sortir</button>
+  <button id="interieur-panneau" class="rond" aria-label="Ouvrir le panneau du bâtiment" title="Panneau">📋</button>
+</div>
+
+<div id="fiche" class="fiche" hidden role="status">
+  <button id="fiche-fermer" class="rond" aria-label="Fermer la fiche">✕</button>
+  <h3 id="fiche-titre"></h3>
+  <ul id="fiche-lignes"></ul>
+</div>
+
+<div id="fondu" class="fondu" aria-hidden="true"></div>
+
 <footer class="demo">
   <label for="demo-mois">Le temps passe</label>
   <input id="demo-mois" type="range" min="0" max="60" step="1" value="0">
@@ -65,7 +79,8 @@
         <li>🏛️ <b>Mairie</b> : les quêtes que tu réussis</li>
         <li>🏗️ <b>Parcelles</b> : les projets de ta SCI</li>
       </ul>
-      <p>Leur taille suit tes données : on ne l'achète pas. Touche un bâtiment pour tout voir.</p>
+      <p>Leur taille suit tes données : on ne l'achète pas. Touche un bâtiment pour tout voir,
+        et touche-le deux fois (ou « Entrer ») pour visiter l'intérieur.</p>
     </section>
     <section class="etape" data-etape="3" hidden>
       <h2>Deux monnaies</h2>

@@ -3,9 +3,11 @@
 
 import * as THREE from "three";
 import { creerCamera } from "./camera.js";
+import { creerInterieur } from "./interieur.js";
 import { construireIle, construireMer, EMPLACEMENTS } from "./ile.js";
 import { CONSTRUCTEURS, construireParcelle } from "./batiments.js";
 import { DEFILANTS } from "./textures.js";
+import { liberer } from "./liberer.js";
 import { creerCiel, heureActuelle } from "./ciel.js";
 import { creerHabitants } from "./habitants.js";
 import { creerDecos } from "./deco.js";
@@ -13,7 +15,7 @@ import { creerSaisons } from "./saisons.js";
 import { construireEnclos, creerCreatures } from "./creatures.js";
 import { poserTexte } from "../ui/icones.js";
 
-export function creerMonde(canvas, { surChoix, bulle }) {
+export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
   const petitEcran = Math.min(window.innerWidth, window.innerHeight) < 700;
   const moteur = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   moteur.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -118,6 +120,11 @@ export function creerMonde(canvas, { surChoix, bulle }) {
     const r = canvas.getBoundingClientRect();
     ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
     lanceur.setFromCamera(ndc, vue.camera);
+    if (dedans) {
+      // Dans une pièce : un occupant (son id) ou un objet ({ fiche }).
+      const touche = interieur.choisir(lanceur);
+      return touche?.id ?? (touche ? { fiche: touche.fiche } : null);
+    }
     // Les habitants et les créatures d'abord : ils passent devant les bâtiments.
     for (const t of lanceur.intersectObjects([habitants.groupe, creatures.groupe], true)) {
       for (let o = t.object; o; o = o.parent) if (o.userData.id && o.visible !== false) return o.userData.id;
@@ -149,7 +156,9 @@ export function creerMonde(canvas, { surChoix, bulle }) {
   let finBulle = 0;
   const tete = new THREE.Vector3();
   function parler(id, texte, duree = 5) {
-    const o = id.startsWith("carte:") ? creatures.objet(id, duree) : habitants.parler(id, duree);
+    const o = id.startsWith("carte:") ? creatures.objet(id, duree)
+      : id.startsWith("occupant:") ? interieur.objet(id)
+      : habitants.parler(id, duree);
     if (!o || !bulle) return;
     parleur = o;
     finBulle = performance.now() + duree * 1000;
@@ -202,6 +211,68 @@ export function creerMonde(canvas, { surChoix, bulle }) {
     decosVues = true;
   }
 
+  // ------------------------------------------------------- intérieurs --
+  // On entre par la porte : la caméra plonge vers elle, l'écran passe au noir,
+  // puis la pièce apparaît en maison de poupée. Sortir fait l'inverse.
+  const interieur = creerInterieur({ petitEcran });
+  let dedans = null; // id du bâtiment où l'on est
+  let enTransition = false;
+  let vueIle = null; // la vue de l'île à retrouver en sortant
+  const attendre = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  async function voiler(actif) {
+    if (!fondu) return;
+    fondu.classList.toggle("actif", actif);
+    await attendre(260);
+  }
+
+  async function entrer(id, ctx) {
+    const g = emplacements[id];
+    if (!g || dedans || enTransition) return false;
+    enTransition = true;
+    taire();
+    surligner(null);
+    vueIle = vue.memoriser();
+    const porte = new THREE.Vector3(0, 0, 2.4).applyAxisAngle(new THREE.Vector3(0, 1, 0), g.rotation.y).add(g.position);
+    vue.plonger(porte.x, porte.z, Math.min(5, vue.camera.zoom * 2.4));
+    await attendre(380);
+    await voiler(true);
+    interieur.afficher(id, ctx);
+    const c = interieur.cadrage();
+    vue.configurer(
+      {
+        elevation: THREE.MathUtils.degToRad(28),
+        demiL: c.rayon * 1.12,
+        demiH: c.rayon * 0.6 + c.hauteur * 0.45,
+        limite: 0,
+        zoomMin: 0.7,
+        zoomMax: 2.6,
+        glisser: "tourner",
+      },
+      { centre: c.centre, angleDepart: 0.55 },
+    );
+    dedans = id;
+    await voiler(false);
+    enTransition = false;
+    return true;
+  }
+
+  async function sortir() {
+    if (!dedans || enTransition) return false;
+    enTransition = true;
+    taire();
+    await voiler(true);
+    dedans = null;
+    interieur.vider();
+    vue.restaurer(vueIle);
+    await voiler(false);
+    enTransition = false;
+    return true;
+  }
+
+  function majInterieur(ctx) {
+    if (dedans) interieur.afficher(dedans, ctx);
+  }
+
   function redimensionner() {
     const l = canvas.clientWidth;
     const h = canvas.clientHeight;
@@ -217,11 +288,16 @@ export function creerMonde(canvas, { surChoix, bulle }) {
     const dt = Math.min(horloge.getDelta(), 0.1);
     const t = horloge.getElapsed();
     vue.animer(dt);
-    mer.userData.onduler(t);
-    habitants.animer(dt, t, ciel.etat.nuit);
-    decos.animer(t, ciel.etat.nuit);
-    saisons.animer(dt, t, ciel.etat.nuit);
-    creatures.animer(dt, t);
+    if (dedans) {
+      interieur.regler(ciel.etat.nuit);
+      interieur.animer(dt, t, vue.camera);
+    } else {
+      mer.userData.onduler(t);
+      habitants.animer(dt, t, ciel.etat.nuit);
+      decos.animer(t, ciel.etat.nuit);
+      saisons.animer(dt, t, ciel.etat.nuit);
+      creatures.animer(dt, t);
+    }
     placerBulle();
     for (const tex of DEFILANTS) tex.offset.x = (t * tex.userData.vitesse) % 1;
     anneau.material.opacity = 0.55 + 0.3 * Math.sin(t * 4);
@@ -231,12 +307,13 @@ export function creerMonde(canvas, { surChoix, bulle }) {
       a.objet.scale.setScalar(rebond(a.t) * (a.echelle ?? 1));
       if (a.t >= 1) apparitions.splice(i, 1);
     }
-    moteur.render(scene, vue.camera);
+    moteur.render(dedans ? interieur.scene : scene, vue.camera);
   });
 
   return {
     mettreAJour, surligner, viser, tourner: vue.tourner, zoomer: vue.zoomer, moteur,
     parler, taire, afficherDecos, afficherCartes,
+    entrer, sortir, majInterieur, dedans: () => dedans,
     habitantAuHasard: habitants.auHasard,
     regler: ciel.regler,
     saison: saisons.regler,
@@ -247,19 +324,4 @@ export function creerMonde(canvas, { surChoix, bulle }) {
 function rebond(t) {
   const c = 1.70158;
   return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2);
-}
-
-// Libère les géométries. Les matériaux sont partagés et gardés en cache, sauf
-// ceux des enseignes (texte propre à chaque construction), marqués « jetables ».
-function liberer(objet) {
-  objet.traverse((o) => {
-    if (o.geometry) o.geometry.dispose();
-    for (const m of [o.material].flat()) {
-      if (m?.userData?.jetable) {
-        if (m.map) DEFILANTS.delete(m.map);
-        m.map?.dispose();
-        m.dispose();
-      }
-    }
-  });
 }

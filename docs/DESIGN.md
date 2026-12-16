@@ -325,8 +325,52 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      peu plus grande si la carte vaut cher ; la toucher montre sa carte. La valeur de la
      collection est une ligne du bilan du patrimoine ; elle ne rapporte pas de 🪙.
 
+6. **Intérieurs** — on entre dans les bâtiments, vue en maison de poupée.
+   - **Lesquels** : Maison, Bourse, Cinéma, Bar, Mairie (la SCI plus tard). La cabane de la
+     Maison a déjà son intérieur au niveau 0 ; les autres sont en plein air au niveau 0 et
+     affichent « 🔒 Intérieur au niveau 1 ».
+   - **Entrer** : bouton « 🚪 Entrer » en tête du panneau, ou **deux taps** sur le bâtiment.
+     Une astuce l'explique dans le panneau jusqu'à la première visite ; le maire le dit dans
+     sa visite. La caméra plonge vers la porte, court fondu au noir, la pièce apparaît.
+   - **Vue** : plein écran, caméra plus basse ; glisser (ou ⟲ ⟳) fait tourner tout autour.
+     Les murs du côté de la caméra se cachent tout seuls (normale du mur · direction de la
+     caméra > 0,25).
+   - **Sortir** : bouton « 🚪 Sortir », bouton retour du téléphone (une entrée d'historique
+     est poussée en entrant) ou Échap. 📋 rouvre le panneau complet du bâtiment ; 🌸 est
+     caché à l'intérieur ; en démo, le curseur du temps reste et la pièce suit en direct.
+   - **Contenu** : les données deviennent des objets ; toucher un objet ouvre une petite
+     **fiche**. Les **occupants** parlent quand on les touche (toi et le chat à la Maison,
+     le courtier, le projectionniste, le barman, le maire).
+   - **Grandit avec le niveau** ; les murs suivent le matériau acheté.
+   - **Jour et nuit** : les vitres prennent la couleur du ciel, les lampes s'allument le
+     soir. En décembre, un petit sapin à la Maison et une guirlande au Bar.
+   - **Maison** : une **tirelire cochon** par enveloppe (Livret, PEA, PEL, CTO), de la couleur
+     de l'enveloppe, plus grosse si elle est remplie (√ du solde rapporté à la plus pleine),
+     grise si vide ; le cadre **Patrimoine** (total et barre des parts du bilan). Niveau 1 :
+     salon et **garage** avec la voiture déclarée. Niveau 2 : **chambre** en mezzanine,
+     escalier (le cadre monte au mur de la chambre). Niveau 3 : salon plus grand.
+   - **Bourse** : un écran par ligne (vert ou rouge, taille selon le poids), bandeau qui
+     défile, horloge. **Cinéma** : fauteuils rouges, l'écran passe la série en tête, le
+     podium en affiches dans le hall ; plus de rangs avec les niveaux. **Bar** : comptoir,
+     carte avec une punaise par ville, trophées, ardoise. **Mairie** : tableau en liège des
+     quêtes en cours avec leurs jauges, mur des médailles, plan des parcelles SCI.
+   - **Mobilier** (🛋️, boutique dans la pièce) : acheté une fois, posé à une place fixe,
+     purement décoratif (journal, aucun effet sur les niveaux ni le patrimoine).
+     Maison 🪙 : plante 200, tapis 300, canapé 600, bibliothèque 900, cheminée 1 500 (feu la
+     nuit). Bourse 🪙 : plante 200, fontaine à eau 300, fauteuil cuir 600, aquarium 1 000,
+     grand tableau 1 800. Mairie 🪙 : drapeaux 200, globe 400, portrait officiel 600, horloge
+     comtoise 900, lustre 1 500. Cinéma 🎟️ : pop-corn 60, bonbons 80, fauteuils VIP 150,
+     projecteur ancien 200, rideau rouge 300. Bar 🎟️ : plantes suspendues 50, fléchettes 60,
+     juke-box 80, néon 120, billard 250.
+   - **Son** (s'il est activé) : une ambiance par lieu ; les vagues se taisent à l'intérieur.
+   - **Livraison par étapes** : 1. Maison et tout le système ✅ · 2. Bourse et Mairie ·
+     3. Cinéma et Bar · 4. Mobilier et son.
+   - **Code** : `core/interieurs.js` (accès, contenu de la Maison, phrases des occupants,
+     pur et testé), `rendu/interieur.js` (scène à part, murs qui se cachent, lumière),
+     `rendu/interieurs/commun.js` (pièce, fenêtres, lampes, tirelire, chat),
+     `rendu/interieurs/maison.js`.
+
 ## 9. Hors v1
 
-La colonne « Achats » de Finance, les films, un avatar en 3ᵉ personne, les intérieurs
-en 3D, la météo, une version en fichier unique pour un artefact Claude, le placement
+La colonne « Achats » de Finance, les films, un avatar en 3ᵉ personne, la météo, une version en fichier unique pour un artefact Claude, le placement
 libre des bâtiments.

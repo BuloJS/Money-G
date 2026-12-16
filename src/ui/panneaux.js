@@ -405,9 +405,21 @@ const SECTIONS = {
   mairie: sectionMairie,
 };
 
-// ctx : { progression, materiau, offre, instantane, liens }
+// Porte de l'intérieur : bouton « Entrer », ou pourquoi c'est encore fermé.
+function blocEntrer(id, acces, astuce) {
+  if (!acces) return "";
+  if (acces.ouvert) {
+    return `<button class="bouton principal entrer" data-action="entrer" data-batiment="${id}">🚪 Entrer</button>
+      ${astuce ? `<p class="astuce">💡 Astuce : touche deux fois un bâtiment pour entrer directement.</p>` : ""}`;
+  }
+  const raison = acces.raison === "niveau" ? "🔒 Intérieur au niveau 1" : "🚧 Intérieur en construction";
+  return `<p class="discret entrer-ferme">${raison}</p>`;
+}
+
+// ctx : { progression, materiau, offre, instantane, liens, acces }
 export function panneauBatiment(id, ctx) {
   return `
+    ${blocEntrer(id, ctx.acces, ctx.astuce)}
     ${blocNiveau(id, ctx.progression)}
     ${blocMateriaux(id, ctx.materiau, ctx.offre)}
     ${SECTIONS[id](ctx)}`;

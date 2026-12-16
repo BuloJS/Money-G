@@ -102,7 +102,7 @@ function construireNeige(n) {
 // Le sapin de Noël, entre la place et la mairie, avec ses boules et ses cadeaux.
 export const SAPIN_NOEL = { x: -3.6, z: -4.3 };
 
-function construireSapinNoel() {
+export function construireSapinNoel() {
   const g = new THREE.Group();
   const vert = mat(0x2f6b3a);
   g.add(cylindre(0.16, 0.5, mat(0x6b4426), 0, 0, 0, 8));

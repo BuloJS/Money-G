@@ -50,6 +50,8 @@ Deux modes :
 | M4 | Jour et nuit, habitants, maire, récap, déco, son | ✅ |
 | + | Bilan du patrimoine, objectifs datés, saisons, affiches du Cinéma, ardoise du Bar | ✅ |
 | + | Espace cartes Pokémon : collection, créatures dans l'enclos, ligne du bilan | ✅ |
+| + | Intérieurs, étape 1 : entrer dans la Maison (tirelires, cadre du patrimoine, garage, chambre, toi et le chat) | ✅ |
+| + | Intérieurs, étapes 2 à 4 : Bourse et Mairie, Cinéma et Bar, mobilier et ambiances sonores | à venir |
 
 ## Code
 

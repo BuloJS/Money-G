@@ -451,3 +451,45 @@ body[data-mode="reel"] .panneau { bottom: max(10px, env(safe-area-inset-bottom))
 .collection .ligne.total strong { font-size: 20px; }
 .formulaire .deux > * { min-width: 0; }
 .formulaire .deux input, .formulaire .deux select { width: 100%; box-sizing: border-box; }
+
+/* ---------------------------------------------------------- intérieurs -- */
+.bouton.entrer { margin: 4px 0 10px; font-size: 16px; }
+.entrer-ferme { margin: 4px 0 10px; text-align: center; }
+.astuce { margin: -4px 0 10px; font-size: 13px; color: var(--encre-2); text-align: center; }
+
+/* Fondu au noir entre l'île et l'intérieur. */
+.fondu {
+  position: fixed; inset: 0; background: #0d1418; opacity: 0;
+  pointer-events: none; transition: opacity 0.25s ease; z-index: 20;
+}
+.fondu.actif { opacity: 1; pointer-events: auto; }
+
+.barre-interieur {
+  position: fixed;
+  left: 10px;
+  bottom: calc(76px + env(safe-area-inset-bottom));
+  display: flex;
+  gap: 8px;
+}
+.barre-interieur[hidden] { display: none; }
+.bouton.sortir {
+  border-radius: 999px; min-height: 44px; padding: 0 16px; font-weight: 700;
+  background: var(--papier); border: none; box-shadow: var(--ombre);
+}
+body[data-mode="reel"] .barre-interieur { bottom: max(10px, env(safe-area-inset-bottom)); }
+body.dedans #bouton-deco { display: none; }
+
+/* Fiche d'un objet touché dans une pièce. */
+.fiche {
+  position: fixed; z-index: 6;
+  left: 50%; transform: translateX(-50%);
+  bottom: calc(132px + env(safe-area-inset-bottom));
+  width: min(300px, calc(100vw - 20px));
+  background: var(--papier); border-radius: var(--rayon); box-shadow: var(--ombre);
+  padding: 12px 44px 12px 14px; animation: entree 0.2s ease-out;
+}
+.fiche[hidden] { display: none; }
+.fiche h3 { margin: 0 0 6px; font-size: 16px; }
+.fiche ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; font-size: 14px; }
+.fiche .rond { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; font-size: 14px; box-shadow: none; background: var(--papier-2); }
+body[data-mode="reel"] .fiche { bottom: calc(66px + env(safe-area-inset-bottom)); }

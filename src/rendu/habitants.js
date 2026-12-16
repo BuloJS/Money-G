@@ -15,7 +15,7 @@ const HABITS = [
   { haut: 0xe0a32f, bas: 0x5a6b7a, cheveux: 0x8a4b2a },
 ];
 
-function silhouette(peau, habit, chapeau = null) {
+export function silhouette(peau, habit, chapeau = null) {
   const g = new THREE.Group();
   const corps = new THREE.Group(); // ce qui se balance
   for (const x of [-0.11, 0.11]) corps.add(bloc(0.14, 0.42, 0.16, mat(habit.bas), x, 0, 0));

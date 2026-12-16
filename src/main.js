@@ -21,6 +21,7 @@ import { heureActuelle } from "./rendu/ciel.js";
 import { saisonDe } from "./core/saisons.js";
 import { ajouterCarte, cartesDe, cartesTriees, modifierCarte, supprimerCarte, valeurCollection } from "./core/cartes.js";
 import { CREATURES_MAX } from "./rendu/creatures.js";
+import { accesInterieur, contenuMaison, phraseOccupant } from "./core/interieurs.js";
 import { titreDe, panneauBatiment, panneauCartes, panneauDeco, panneauParcelle } from "./ui/panneaux.js";
 import { activerSon, clic, jingle, preparerSon, sonActif } from "./ui/son.js";
 import { afficherCarte, fermerCarte } from "./ui/carte.js";
@@ -49,10 +50,35 @@ function sauver(e) {
 }
 let dateAchat = () => new Date().toISOString().slice(0, 10);
 
-const monde = creerMonde($("#scene"), { surChoix: choisir, bulle: $("#bulle") });
+const monde = creerMonde($("#scene"), { surChoix: choisir, bulle: $("#bulle"), fondu: $("#fondu") });
 
 // Un tap : un habitant parle, un bâtiment ouvre son panneau, le vide ferme.
+// Deux taps rapides sur un bâtiment : on entre. Dans une pièce : un objet
+// montre sa fiche, un occupant parle.
+let dernierTap = { id: null, t: 0 };
 function choisir(id) {
+  if (id && typeof id === "object") {
+    montrerFiche(id.fiche);
+    clic();
+    return;
+  }
+  if (id?.startsWith("occupant:")) {
+    fermerFiche();
+    monde.parler(id, phraseOccupant(id, { instantane, etat, heure: heureActuelle(), graine: tour++ }), 4.5);
+    clic();
+    return;
+  }
+  if (monde.dedans()) {
+    fermerFiche();
+    return;
+  }
+  const maintenant = performance.now();
+  const double = id && id === dernierTap.id && maintenant - dernierTap.t < 450;
+  dernierTap = { id, t: maintenant };
+  if (double && id in BATIMENTS) {
+    entrer(id);
+    return;
+  }
   if (id === "maire" || id?.startsWith("habitant:")) {
     faireParler(id);
     clic();
@@ -194,6 +220,7 @@ function rafraichir() {
   }
   precedents = niveaux;
   if (ouvert) remplirPanneau(ouvert, niveaux, soldes);
+  if (monde.dedans()) monde.majInterieur(ctxInterieur(monde.dedans(), niveaux));
 }
 
 // -------------------------------------------------------------- panneau --
@@ -204,7 +231,7 @@ let dernierHtml = "";
 function ouvrir(id) {
   if (!instantane) return;
   ouvert = id;
-  monde.surligner(id);
+  if (!monde.dedans()) monde.surligner(id);
   if (id) monde.taire();
   dernierHtml = "";
   if (!id) {
@@ -216,7 +243,7 @@ function ouvrir(id) {
   remplirPanneau(id, niveaux, soldes);
   panneau.hidden = false;
   // Sur téléphone, le panneau occupe le bas de l'écran : on remonte le bâtiment.
-  if (window.matchMedia("(max-width: 640px)").matches) monde.viser(id, 0.26);
+  if (window.matchMedia("(max-width: 640px)").matches && !monde.dedans()) monde.viser(id, 0.26);
 }
 
 function remplirPanneau(id, niveaux, soldes) {
@@ -245,6 +272,9 @@ function remplirPanneau(id, niveaux, soldes) {
       seuils: Object.fromEntries(Object.keys(BATIMENTS).map((b) => [b, seuilsDe(b, etat)])),
       seuilsModifies: Object.keys(etat?.seuils ?? {}).length > 0,
       date: dateAchat(),
+      // Dans la pièce, pas de bouton « Entrer » : on y est déjà.
+      acces: monde.dedans() ? null : accesInterieur(id, niveaux[id].niveau),
+      astuce: !astuceVue(),
     });
   } else {
     const projet = projetDe(etat, id);
@@ -423,8 +453,89 @@ $("#panneau-corps").addEventListener("click", async (e) => {
 
 $("#panneau-fermer").addEventListener("click", () => ouvrir(null));
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && !panneau.hidden) ouvrir(null);
+  if (e.key !== "Escape" || document.querySelector("dialog[open]")) return;
+  if (!panneau.hidden) ouvrir(null);
+  else if (!$("#fiche").hidden) fermerFiche();
+  else if (monde.dedans()) quitter();
 });
+
+// ------------------------------------------------------------ intérieurs --
+// On entre par le bouton « Entrer » du panneau ou d'un double tap. Le bouton
+// retour du téléphone (et Échap) fait sortir.
+const CLE_ASTUCE = "money-g:astuce-entrer";
+const astuceVue = () => {
+  try {
+    return localStorage.getItem(CLE_ASTUCE) === "1";
+  } catch {
+    return true;
+  }
+};
+
+function ctxInterieur(id, niveaux = calculer().niveaux) {
+  const niveau = niveaux[id].niveau;
+  return {
+    contenu: contenuMaison(instantane, etat, { niveau }),
+    materiau: materiauActuel(etat?.journal ?? [], id),
+    noel: saisonDe(dateAchat(), SAISON_FORCEE).noel,
+  };
+}
+
+async function entrer(id) {
+  if (!instantane || monde.dedans()) return;
+  const acces = accesInterieur(id, calculer().niveaux[id].niveau);
+  if (!acces.ouvert) {
+    notifier(acces.raison === "niveau" ? `🔒 ${BATIMENTS[id].nom} : intérieur au niveau 1` : `🚧 ${BATIMENTS[id].nom} : intérieur en construction`);
+    return;
+  }
+  ouvrir(null);
+  fermerFiche();
+  try {
+    localStorage.setItem(CLE_ASTUCE, "1");
+  } catch {
+    // stockage indisponible : l'astuce restera affichée
+  }
+  if (!(await monde.entrer(id, ctxInterieur(id)))) return;
+  document.body.classList.add("dedans");
+  $("#barre-interieur").hidden = false;
+  history.pushState({ interieur: id }, "");
+  clic();
+}
+
+async function sortir() {
+  ouvrir(null);
+  fermerFiche();
+  if (!(await monde.sortir())) return;
+  document.body.classList.remove("dedans");
+  $("#barre-interieur").hidden = true;
+}
+
+// Sortir passe par l'historique, pour que le bouton retour reste cohérent.
+function quitter() {
+  if (history.state?.interieur) history.back();
+  else sortir();
+}
+window.addEventListener("popstate", () => {
+  if (monde.dedans()) sortir();
+});
+$("#sortir").addEventListener("click", quitter);
+$("#interieur-panneau").addEventListener("click", () => ouvrir(ouvert ? null : monde.dedans()));
+$("#panneau-corps").addEventListener("click", (e) => {
+  const bouton = e.target.closest("[data-action='entrer']");
+  if (bouton) entrer(bouton.dataset.batiment);
+});
+
+function montrerFiche(fiche) {
+  ouvrir(null);
+  monde.taire();
+  $("#fiche-titre").textContent = "";
+  poserTexte($("#fiche-titre"), fiche.titre);
+  $("#fiche-lignes").replaceChildren(...fiche.lignes.map((l) => poserTexte(document.createElement("li"), l)));
+  $("#fiche").hidden = false;
+}
+function fermerFiche() {
+  $("#fiche").hidden = true;
+}
+$("#fiche-fermer").addEventListener("click", fermerFiche);
 
 $("#rot-g").addEventListener("click", () => monde.tourner(-1));
 $("#rot-d").addEventListener("click", () => monde.tourner(1));
@@ -548,7 +659,7 @@ function faireParler(id) {
 
 // De temps en temps, un habitant donne des nouvelles tout seul.
 setInterval(() => {
-  if (document.hidden || !instantane || !panneau.hidden || document.querySelector("dialog[open]")) return;
+  if (document.hidden || !instantane || !panneau.hidden || monde.dedans() || document.querySelector("dialog[open]")) return;
   const id = monde.habitantAuHasard(Math.random() * 1000);
   if (id) faireParler(id);
 }, 22_000);

@@ -104,7 +104,7 @@ const MODELES = {
   sportive: { l: 2.15, la: 1.0, h: 0.34, cl: 0.85, ch: 0.28, cz: -0.25, couleur: couleurs.rouge, aileron: true },
 };
 
-function construireVoiture(modele) {
+export function construireVoiture(modele) {
   const c = MODELES[modele] ?? MODELES.citadine;
   const g = new THREE.Group();
   const garde = 0.16;
