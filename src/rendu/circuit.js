@@ -6,10 +6,11 @@
 
 import * as THREE from "three";
 import {
-  ILE_CIRCUIT, NIVEAU_MER, PISTE, PONT, contourCircuit, hauteurPont, piste, routeAcces,
+  ILE_CIRCUIT, NIVEAU_MER, PISTE, PONT, contourCircuit, hauteurPont, hauteurSol, piste, routeAcces,
 } from "../core/geographie.js";
 import { courbure, decorCircuit } from "../core/decorCircuit.js";
 import { pointilles, segmentRoute } from "./ile.js";
+import { construireBosse } from "./jetski.js";
 import { couleurs, panneau } from "./blocs.js";
 
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, flatShading: true, ...extra });
@@ -464,6 +465,13 @@ export function construireArchipel() {
   for (const p of d.panneaux) g.add(construirePanneauPub(p));
   for (const l of d.lampadaires) g.add(construireLampadaire(l));
   g.add(construirePneus(d.pneus), construireArbres(d.arbres));
+  // Les tremplins de la voiture, sur les lignes droites.
+  for (const t of d.tremplins) {
+    const o = construireBosse(t, { flotteurs: false });
+    o.position.set(t.x, hauteurSol(t.x, t.z) + 0.02, t.z);
+    o.rotation.y = t.rot;
+    g.add(o);
+  }
 
   // Fanions sur la plage.
   const teintes = [0xd8413a, 0xf2c94c, 0x3d7fd8];

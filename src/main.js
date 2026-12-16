@@ -669,9 +669,8 @@ function majHud() {
     const t = s.tour;
     const enCours = t.depart !== null ? ` · ⏱ ${chrono(monde.temps() - t.depart)}` : "";
     const meilleur = recordCircuit > 0 ? ` · 🏆 ${chrono(recordCircuit)}` : "";
-    const turbo = s.recharge > 0 ? "" : " · 🚀";
+    const turbo = s.turbo > 0 ? " · 🚀" : "";
     $("#pilotage-hud").textContent = `${Math.round(Math.abs(s.v) * 6)} km/h${enCours}${meilleur}${turbo}`;
-    $("#pilotage-saut").classList.toggle("vide", s.recharge > 0);
     return;
   }
   regimeJetski(s.v, s.enLair);
@@ -694,7 +693,12 @@ function surEvenementBalade(e) {
 // Les tours du circuit : le record de toujours, pour annoncer un nouveau.
 let recordCircuit = 0;
 function surEvenementVoiture(e) {
-  if (e.type === "depart") annoncer("🚦 C'est parti ! Le chrono tourne");
+  if (e.type === "atterrissage" || e.type === "rate") {
+    const texte = messageSaut(e, "💥 Raté ! Figure pas finie");
+    const turbo = e.total > 0 ? " · 🚀 Turbo !" : "";
+    if (texte || turbo) annoncer(`${texte ?? "Bien retombé"}${turbo}`);
+    plouf(e.type === "rate" ? 0.6 : 0.25);
+  } else if (e.type === "depart") annoncer("🚦 C'est parti ! Le chrono tourne");
   else if (e.type === "tour") {
     const record = recordCircuit === 0 || e.duree < recordCircuit;
     if (record) recordCircuit = e.duree;
@@ -708,7 +712,7 @@ function surEvenementVoiture(e) {
 const MOTS_PILOTAGE = {
   jetski: { quitter: "⚓ Ponton", bouton: "⤴", aide: "Maintiens à gauche ou à droite pour tourner · lâche face à un tremplin, tu y vas tout droit · ⤴ saut, puis figures" },
   monture: { quitter: "🏠 Enclos", bouton: "⤴", aide: "Maintiens à gauche ou à droite pour tourner · les deux pour t'arrêter · ⤴ pour sauter" },
-  voiture: { quitter: "🏠 Garage", bouton: "🚀", aide: "Maintiens à gauche ou à droite pour tourner · lâche, elle reste dans sa voie · les deux pour freiner · 🚀 turbo" },
+  voiture: { quitter: "🏠 Garage", bouton: "⤴", aide: "Maintiens à gauche ou à droite pour tourner · les deux pour freiner · ⤴ saut, puis figures : une figure réussie donne un turbo 🚀" },
 };
 function montrerPilotage(type) {
   const mots = MOTS_PILOTAGE[type];
@@ -717,7 +721,7 @@ function montrerPilotage(type) {
   $("#pilotage").dataset.engin = type;
   $("#pilotage-quitter").textContent = mots.quitter;
   $("#pilotage-saut").textContent = mots.bouton;
-  $("#pilotage-saut").setAttribute("aria-label", type === "voiture" ? "Turbo" : "Sauter");
+  $("#pilotage-saut").setAttribute("aria-label", "Sauter");
   $("#pilotage-saut").classList.remove("vide");
   $("#pilotage-aide").firstChild.textContent = mots.aide;
   $("#pilotage-aide").classList.remove("vue");

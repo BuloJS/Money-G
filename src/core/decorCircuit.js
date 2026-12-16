@@ -40,6 +40,16 @@ const hasard = (k) => {
   return s - Math.floor(s);
 };
 
+// Tremplins sur les lignes droites, pour la voiture : à des fractions du tour,
+// d'un côté ou de l'autre de la piste (on choisit de sauter ou de passer à
+// côté). Deux pentes dos à dos, comme les bosses du jet ski : on décolle dans
+// les deux sens. Le grand est au milieu de la ligne droite du fond.
+export const TREMPLIN = { longueur: 4.2, largeur: 3.4, hauteur: 0.9 };
+export const GRAND_TREMPLIN = { longueur: 7, largeur: 4.2, hauteur: 1.7 };
+const POSES_TREMPLINS = [
+  { f: 0.047, cote: 1 }, { f: 0.153, cote: -1 }, { f: 0.393, cote: 1, mega: true }, { f: 0.574, cote: -1 }, { f: 0.912, cote: 1 },
+];
+
 let CACHE = null;
 export const decorCircuit = () => (CACHE ??= calculer());
 
@@ -123,5 +133,13 @@ function calculer() {
     obstacles.push({ x, z, r: 0.6, h: 99 });
   }
 
-  return { portique, tribune, tour, panneaux, lampadaires, pneus, arbres, obstacles };
+  const tremplins = POSES_TREMPLINS.map(({ f, cote, mega }) => {
+    const i = Math.round(f * n);
+    const cap = capPiste(i, pts);
+    const taille = mega ? GRAND_TREMPLIN : TREMPLIN;
+    const decale = cote * (DEMI - taille.largeur / 2 - 0.3);
+    return { x: pts[i].x + Math.cos(cap) * decale, z: pts[i].z - Math.sin(cap) * decale, rot: cap, indice: i, mega: !!mega, ...taille };
+  });
+
+  return { portique, tribune, tour, panneaux, lampadaires, pneus, arbres, obstacles, tremplins };
 }

@@ -243,39 +243,6 @@ export function routeAcces() {
 let ROUTES = null;
 export const routes = () => (ROUTES ??= [...chemins(), ...ROUTE_PONT, routeAcces()]);
 
-// L'aide au volant : le cap qui ramène doucement au milieu de la piste, de la
-// route ou du pont, en visant un point de l'axe quelques mètres devant (dans
-// le sens où l'on roule). null hors des routes.
-const VISEE = 6.4; // m
-export function capGuide(x, z, cap) {
-  const fx = Math.sin(cap);
-  const fz = Math.cos(cap);
-  const vers = (px, pz) => Math.atan2(px - x, pz - z);
-  const surAxe = (s) => {
-    const vx = s.x1 - s.x0;
-    const vz = s.z1 - s.z0;
-    const l = Math.hypot(vx, vz) || 1;
-    const t = ((x - s.x0) * vx + (z - s.z0) * vz) / l;
-    const sens = fx * vx + fz * vz >= 0 ? 1 : -1;
-    return vers(s.x0 + (vx / l) * (t + sens * VISEE), s.z0 + (vz / l) * (t + sens * VISEE));
-  };
-  if (surLePont(x, z).dedans) return surAxe({ x0: PONT.x0, z0: PONT.z0, x1: PONT.x1, z1: PONT.z1 });
-  if (surIleCircuit(x, z)) {
-    const pts = piste();
-    const p = surLaPiste(x, z, pts);
-    if (p.distance <= PISTE.largeur / 2) {
-      const n = pts.length;
-      const sens = Math.cos(capPiste(p.indice, pts) - cap) >= 0 ? 1 : -1;
-      const c = pts[(p.indice + sens * Math.round(VISEE / PISTE.pas) + n) % n];
-      return vers(c.x, c.z);
-    }
-  }
-  for (const s of routes()) {
-    if (distanceSegment(x, z, s) <= s.largeur / 2) return surAxe(s);
-  }
-  return null;
-}
-
 // Sur quoi roule-t-on en (x, z) : "piste", "route", "herbe", "sable", ou
 // null (dans l'eau).
 export function surface(x, z) {

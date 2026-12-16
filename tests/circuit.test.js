@@ -4,9 +4,9 @@ import {
   ILE_CIRCUIT, PISTE, PONT, contourCircuit, hauteurPont, jonction, longueurPiste, hauteurSol, piste, surLaPiste, surLePont, surface, chemins, EMPLACEMENTS,
   capPiste, routeAcces, VERSION_PISTE,
 } from "../src/core/geographie.js";
-import { decorCircuit } from "../src/core/decorCircuit.js";
+import { courbure, decorCircuit } from "../src/core/decorCircuit.js";
 import { dedansObstacle } from "../src/core/monture.js";
-import { DEPART_GARAGE, VITESSES, chrono, noterCircuit, nouvelleVoiture, nouveauTour, pasVoiture, suivreTour } from "../src/core/voiture.js";
+import { DEPART_GARAGE, TURBO, VITESSES, chrono, noterCircuit, nouvelleVoiture, nouveauTour, pasVoiture, suivreTour } from "../src/core/voiture.js";
 import { validerJeux } from "../src/core/jetski.js";
 
 const rien = { gauche: false, droite: false, frein: false, saut: false };
@@ -108,12 +108,33 @@ test("voiture : freiner arrête puis recule ; elle ne tourne pas à l'arrêt", (
   assert.ok(Math.abs(Math.sin(r.etat.cap - arret.cap)) < 0.01);
 });
 
-test("voiture : le turbo pousse au-delà de la pointe, puis se recharge", () => {
+test("voiture : ⤴ la fait sauter, et elle retombe sur ses roues", () => {
   // Sur le chemin du ponton, vers le sud.
   const s0 = { ...nouvelleVoiture({ x: 0, z: 3.5, cap: 0 }), v: VITESSES.route };
-  const { s, evenements } = conduire(s0, (i) => ({ ...rien, saut: i === 0 || i === 10 }), 0.6);
-  assert.equal(evenements.filter((e) => e.type === "turbo").length, 1, "un seul turbo avant recharge");
-  assert.ok(s.v > VITESSES.route + 3);
+  const { s, evenements } = conduire(s0, (i) => ({ ...rien, saut: i === 0 }), 1.2, 0, [], []);
+  assert.equal(evenements[0].type, "saut");
+  const a = evenements.find((e) => e.type === "atterrissage");
+  assert.ok(a && a.duree > 0.5 && a.duree < 0.8, `saut de ${a?.duree} s`);
+  assert.equal(s.enLair, false);
+  assert.equal(s.sauts, 1);
+  assert.equal(s.turbo, 0, "pas de figure, pas de turbo");
+});
+
+test("voiture : une figure réussie lance le turbo, une figure pas finie fait caler", () => {
+  const s0 = { ...nouvelleVoiture({ x: 0, z: 3.5, cap: 0 }), v: VITESSES.route };
+  // Un saut, puis deux appuis en l'air : une vrille... et une seconde pas finie.
+  const reussi = conduire(s0, (i) => ({ ...rien, saut: i === 0 || i === 2 }), 0.66, 0, [], []);
+  const a = reussi.evenements.find((e) => e.type === "atterrissage");
+  assert.equal(a?.tours.vrille, 1);
+  assert.ok(reussi.evenements.some((e) => e.type === "turbo"));
+  assert.ok(reussi.s.turbo > 0);
+  const apres = conduire(reussi.s, rien, 0.5, 1, [], []).s;
+  assert.ok(apres.v > VITESSES.route, `le turbo pousse au-delà de la pointe (${apres.v.toFixed(1)})`);
+  // Le salto tenu jusqu'au sol : il n'a pas le temps de finir son tour.
+  const rate = conduire(s0, (i) => ({ ...rien, saut: i === 0, frein: i > 0 && i < 36 }), 0.9, 0, [], []);
+  assert.ok(rate.evenements.some((e) => e.type === "rate"));
+  assert.ok(rate.s.v < VITESSES.route * 0.5);
+  assert.ok(TURBO.bonus > 0);
 });
 
 test("voiture : elle ne roule pas dans l'eau", () => {
@@ -128,7 +149,7 @@ test("voiture : face à un mur, elle le longe au lieu de rester collée", () => 
   // Sur l'herbe du village, droit vers le sud, un mur en travers.
   const mur = { x: 6, z: 0, rot: 0, hx: 3, hz: 0.5, h: 99 };
   let s = { ...nouvelleVoiture({ x: 6.3, z: 6, cap: Math.PI }) };
-  s = conduire(s, rien, 2.5, 0, [mur]).s;
+  s = conduire(s, rien, 3.5, 0, [mur]).s;
   assert.ok(Math.abs(s.x - 6) > 3.5, `elle a contourné le mur (x=${s.x.toFixed(1)})`);
   assert.ok(s.v > 3, "elle roule encore");
 });
@@ -216,15 +237,55 @@ test("décor du circuit : rien sur la piste ni sur la route d'accès, et de quoi
   }
 });
 
-test("voiture : volant lâché, l'aide la ramène dans l'axe de la ligne droite", () => {
+test("tremplins : sur les lignes droites, d'un côté de la piste, et on peut passer à côté", () => {
+  const { tremplins } = decorCircuit();
   const pts = piste();
-  const i = pts.length - 30; // la ligne droite du départ
-  const s0 = { ...nouvelleVoiture({ x: pts[i].x, z: pts[i].z, cap: capPiste(i) + 0.25 }), v: 10 };
-  const s = conduire(s0, rien, 1.2).s;
-  const p = surLaPiste(s.x, s.z);
-  assert.ok(p.distance < PISTE.largeur / 2, "toujours sur la piste");
-  const ecart = Math.atan2(Math.sin(s.cap - capPiste(p.indice)), Math.cos(s.cap - capPiste(p.indice)));
-  assert.ok(Math.abs(ecart) < 0.2, `écart au cap de la piste : ${ecart.toFixed(2)}`);
+  assert.ok(tremplins.length >= 4);
+  assert.equal(tremplins.filter((t) => t.mega).length, 1);
+  for (const t of tremplins) {
+    for (let k = -6; k <= 6; k++) assert.ok(courbure((t.indice + k + pts.length) % pts.length).rayon > 60, `tremplin en ligne droite (${t.indice})`);
+    const p = surLaPiste(t.x, t.z);
+    assert.ok(p.distance + t.largeur / 2 <= PISTE.largeur / 2, "sur le goudron");
+    assert.ok(PISTE.largeur - t.largeur > 2.4, "la place de passer à côté");
+  }
+});
+
+test("tremplins : y arriver lancé fait décoller, plus haut sur le grand", () => {
+  const pts = piste();
+  const vols = decorCircuit().tremplins.map((t) => {
+    const recul = 14;
+    const cap = t.rot;
+    const s0 = { ...nouvelleVoiture({ x: t.x - Math.sin(cap) * recul, z: t.z - Math.cos(cap) * recul, cap }), v: VITESSES.piste, sol: "piste" };
+    const { evenements } = conduire(s0, rien, 3);
+    const a = evenements.find((e) => e.type === "atterrissage");
+    assert.ok(evenements.some((e) => e.type === (t.mega ? "mega" : "bosse")), `décollage au tremplin ${t.indice}`);
+    return { mega: t.mega, duree: a.duree };
+  });
+  const grand = vols.find((v) => v.mega).duree;
+  for (const v of vols.filter((v) => !v.mega)) assert.ok(v.duree > 0.8 && v.duree < grand);
+  assert.ok(grand >= 1.4, `grand saut de ${grand} s`);
+  assert.ok(pts.length > 0);
+});
+
+test("tremplins : braquer en montant sur un tremplin ne lance pas de tonneau", () => {
+  const t = decorCircuit().tremplins[1];
+  const cap = t.rot;
+  const s0 = { ...nouvelleVoiture({ x: t.x - Math.sin(cap) * 6, z: t.z - Math.cos(cap) * 6, cap }), v: VITESSES.piste, sol: "piste" };
+  // On tient la gauche jusqu'au décollage, puis on lâche.
+  let enLair = false;
+  const { evenements } = conduire(s0, (i, s) => ({ ...rien, gauche: !(enLair ||= s.enLair) }), 2);
+  const a = evenements.find((e) => e.type === "atterrissage");
+  assert.equal(a?.tours.tonneau, 0);
+});
+
+test("tremplins : volant lâché, l'aimant cale la voiture sur un tremplin droit devant", () => {
+  const t = decorCircuit().tremplins[0];
+  const cap = t.rot;
+  const decale = 1.6; // un peu à côté de l'axe
+  const x = t.x - Math.sin(cap) * 18 + Math.cos(cap) * decale;
+  const z = t.z - Math.cos(cap) * 18 - Math.sin(cap) * decale;
+  const { evenements } = conduire({ ...nouvelleVoiture({ x, z, cap }), v: VITESSES.piste, sol: "piste" }, rien, 1.2);
+  assert.ok(evenements.some((e) => e.type === "bosse"));
 });
 
 test("voiture : sans toucher au volant, elle ne boucle pas le tour toute seule", () => {

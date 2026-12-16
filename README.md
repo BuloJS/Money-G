@@ -59,6 +59,7 @@ Deux modes :
 | + | Île du circuit : routes élargies, pont, conduite de sa voiture, tours chronométrés | ✅ |
 | + | Grand circuit de 240 m, petite voiture de course facile à conduire, jet ski plus maniable et plus beau | ✅ |
 | + | Île du circuit en ovale de 240 × 120 m, piste rapide de 510 m (longues lignes droites, larges courbes, 130 km/h) | ✅ |
+| + | Voiture conduite comme le jet ski : virages vifs, ⤴ saut, figures, cinq tremplins sur la piste, turbo gagné par les figures | ✅ |
 | + | Intérieurs, étape 4 : mobilier et ambiances sonores | à venir |
 
 ## Code

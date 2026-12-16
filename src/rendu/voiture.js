@@ -195,8 +195,11 @@ export function creerConduite(scene) {
 
   // Phares : un faisceau pour la nuit (ajouté seulement pendant la conduite).
   const phares = new THREE.SpotLight(0xfff0c8, 0, 28, 0.6, 0.5, 1.2);
-  phares.position.set(0, 0.5, 1.1);
-  phares.target.position.set(0, -0.3, 9);
+  // La caisse tourne autour de son centre (pour les figures) : la voiture y
+  // est posée CENTRE plus bas.
+  const CENTRE = 0.35;
+  phares.position.set(0, 0.5 - CENTRE, 1.1);
+  phares.target.position.set(0, -0.3 - CENTRE, 9);
   caisse.add(phares.target);
 
   const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 500);
@@ -205,10 +208,12 @@ export function creerConduite(scene) {
   const DISTANCE = 5;
   let capCamera = 0;
   let recul = DISTANCE;
+  let hauteurCam = 0;
   let fovBase = 60;
   let s = null;
   let roulis = 0;
   let tangage = 0;
+  let assiette = 0;
   let vAvant = 0;
   let minuterie = 0;
 
@@ -220,12 +225,14 @@ export function creerConduite(scene) {
     recul = dt === null || voulu < recul ? voulu : recul + (voulu - recul) * Math.min(1, dt * 2);
     const fx = Math.sin(capCamera);
     const fz = Math.cos(capCamera);
-    but.set(s.x - fx * recul, s.y + 1.9 + (DISTANCE - recul) * 0.4, s.z - fz * recul);
+    // En l'air, la caméra monte moins vite que la voiture : on la voit s'envoler.
+    hauteurCam = dt === null ? s.y : hauteurCam + (s.y - hauteurCam) * Math.min(1, dt * (s.enLair ? 2.5 : 8));
+    but.set(s.x - fx * recul, hauteurCam + 1.9 + (DISTANCE - recul) * 0.4, s.z - fz * recul);
     if (dt === null) camera.position.copy(but);
     else camera.position.lerp(but, Math.min(1, dt * 6));
     // On regarde un peu plus loin quand on va vite.
     const loin = 3.5 + Math.max(0, s.v) * 0.12;
-    vise.set(s.x + fx * loin, s.y + 0.6, s.z + fz * loin);
+    vise.set(s.x + fx * loin, (hauteurCam + s.y) / 2 + 0.6, s.z + fz * loin);
     camera.lookAt(vise);
     const fov = fovBase + (s.turbo > 0 ? 8 : 0) + Math.max(0, s.v - 8) * 0.5;
     camera.fov += (fov - camera.fov) * (dt === null ? 1 : Math.min(1, dt * 3));
@@ -237,6 +244,7 @@ export function creerConduite(scene) {
     if (modele !== modeleVoiture) {
       if (auto) caisse.remove(auto);
       auto = construireBolide(modeleVoiture);
+      auto.position.y = -CENTRE;
       caisse.add(auto);
       modele = modeleVoiture;
     }
@@ -244,6 +252,7 @@ export function creerConduite(scene) {
     capCamera = s.cap;
     roulis = 0;
     tangage = 0;
+    assiette = 0;
     vAvant = 0;
     poussiere.vider();
     flammes.vider();
@@ -253,7 +262,7 @@ export function creerConduite(scene) {
   }
 
   function arreter() {
-    const bilan = s ? { meilleur: s.tour.meilleur, tours: s.tour.tours } : null;
+    const bilan = s ? { meilleur: s.tour.meilleur, tours: s.tour.tours, sauts: s.sauts } : null;
     s = null;
     groupe.visible = false;
     caisse.remove(phares);
@@ -267,20 +276,42 @@ export function creerConduite(scene) {
 
     const fx = Math.sin(s.cap);
     const fz = Math.cos(s.cap);
-    caisse.position.set(s.x, s.y, s.z);
-    caisse.rotation.y = s.cap;
-    // Le nez suit la pente (le pont), plonge au freinage, se cabre au turbo ;
-    // la caisse penche dans les virages.
+    // Un nuage de poussière en retombant, plus gros si c'est raté.
+    for (const ev of r.evenements) {
+      if (ev.type === "atterrissage" || ev.type === "rate") {
+        const n = ev.type === "rate" ? 14 : 8;
+        for (let k = 0; k < n; k++) {
+          const a = (k / n) * Math.PI * 2;
+          poussiere.lancer({
+            x: s.x + Math.cos(a) * 0.6, y: s.y + 0.1, z: s.z + Math.sin(a) * 0.6,
+            vx: Math.cos(a) * 2.2, vz: Math.sin(a) * 2.2, vy: 0.9, vie: 0.7, taille: 1 + Math.random(), echelle: nuageK,
+          });
+        }
+      }
+    }
+
+    caisse.position.set(s.x, s.y + CENTRE, s.z);
+    // Le nez suit la pente (le pont) ou la trajectoire en l'air, plonge au
+    // freinage, se cabre au turbo ; la caisse penche dans les virages. Les
+    // figures ajoutent leurs tours (vrille, tonneau, salto), comme le jet ski.
+    const sol = hauteurSol(s.x, s.z);
     const avant = hauteurSol(s.x + fx, s.z + fz);
     const arriere = hauteurSol(s.x - fx, s.z - fz);
-    const acceleration = (s.v - vAvant) / Math.max(dt, 1e-3);
+    const acceleration = s.enLair ? 0 : (s.v - vAvant) / Math.max(dt, 1e-3);
     vAvant = s.v;
+    const pente = s.enLair ? -s.vy * 0.035 : -Math.atan2(avant - arriere, 2);
     tangage += (Math.max(-0.05, Math.min(0.05, -acceleration * 0.006)) - tangage) * Math.min(1, dt * 6);
-    caisse.rotation.x = -Math.atan2(avant - arriere, 2) + tangage;
-    roulis += (s.volant * 0.06 * Math.min(1, Math.abs(s.v) / 10) - roulis) * Math.min(1, dt * 6);
-    caisse.rotation.z = roulis;
-    ombre.position.set(s.x, s.y + 0.03, s.z);
+    assiette += (pente - assiette) * Math.min(1, dt * (s.enLair ? 5 : 14));
+    roulis += ((s.enLair ? 0 : s.volant * 0.07 * Math.min(1, Math.abs(s.v) / 10)) - roulis) * Math.min(1, dt * 6);
+    const f = s.figures;
+    caisse.rotation.y = s.cap + f.vrille * Math.PI * 2;
+    caisse.rotation.x = assiette + tangage - f.salto * Math.PI * 2;
+    caisse.rotation.z = roulis + f.tonneau * f.sensTonneau * Math.PI * 2;
+    const hauteur = Math.max(0, s.y - sol);
+    ombre.position.set(s.x, sol + 0.03, s.z);
     ombre.rotation.z = s.cap;
+    ombre.scale.setScalar(1 / (1 + hauteur * 0.3));
+    ombre.material.opacity = 0.32 / (1 + hauteur * 0.5);
 
     // Les roues tournent avec la vitesse ; les avant braquent avec le volant.
     const u = auto.userData;
@@ -294,7 +325,7 @@ export function creerConduite(scene) {
     minuterie -= dt;
     if (minuterie <= 0 && Math.abs(s.v) > 3) {
       minuterie = 0.05;
-      if (s.sol === "herbe" || s.sol === "sable") {
+      if (!s.enLair && (s.sol === "herbe" || s.sol === "sable")) {
         for (const c of [-1, 1]) {
           poussiere.lancer({
             x: s.x - fx * 0.9 + fz * c * 0.45, y: s.y + 0.08, z: s.z - fz * 0.9 - fx * c * 0.45,

@@ -115,9 +115,11 @@ export function construireJetski({ pilote = false, couleur = PEINTURE } = {}) {
 // Deux pentes dos à dos (orange, dessus clair), sur des flotteurs jaunes, avec
 // un fanion pour les repérer de loin. Les méga-tremplins sont violets, plus
 // hauts, avec un plateau plus long et deux grands fanions.
-function construireBosse(b) {
+// Un tremplin à deux pentes. Sur l'eau (jet ski) il flotte sur deux boudins ;
+// sur la piste (voiture), il est posé sur le goudron avec des bords à damier.
+export function construireBosse(b, { flotteurs = true } = {}) {
   const g = new THREE.Group();
-  const { longueur: L, largeur: W, hauteur: H } = tailleBosse(b);
+  const { longueur: L, largeur: W, hauteur: H } = b.longueur ? b : tailleBosse(b);
   const plateau = b.mega ? 0.9 : 0.35;
   const profil = new THREE.Shape([
     new THREE.Vector2(-L / 2, 0), new THREE.Vector2(L / 2, 0),
@@ -147,7 +149,17 @@ function construireBosse(b) {
   }
   const jaune = mat(0xffd23f);
   const rf = b.mega ? 0.32 : 0.2;
-  for (const s of [-1, 1]) {
+  if (!flotteurs) {
+    // Des bordures rouge et blanc au pied des pentes, pour les voir de loin.
+    for (const s of [-1, 1]) {
+      for (let k = 0; k < 6; k++) {
+        const plot = new THREE.Mesh(new THREE.BoxGeometry(W / 6, 0.12, 0.3), mat(k % 2 ? 0xffffff : 0xd8413a));
+        plot.position.set(-W / 2 + W / 12 + (k * W) / 6, 0.06, s * (L / 2 + 0.15));
+        g.add(plot);
+      }
+    }
+  }
+  for (const s of flotteurs ? [-1, 1] : []) {
     const flotteur = new THREE.Mesh(new THREE.CylinderGeometry(rf, rf, L * 0.9, 8), jaune);
     flotteur.rotation.x = Math.PI / 2;
     flotteur.position.set(s * (W / 2 + rf * 0.6), rf * 0.6, 0);

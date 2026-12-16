@@ -5,6 +5,9 @@
 // Le cap est l'angle de la direction (sin cap, cos cap) dans le plan (x, z).
 
 import { ILE_CIRCUIT, NIVEAU_MER, RAYON_ILE, VERSION_PISTE, contourCircuit, contourIle, pilesPont } from "./geographie.js";
+import { FIGURES, bilanAtterrissage, decoller, messageSaut, sansFigure, suivreDoigt, tournerFigures, tremplinSous, viserTremplin } from "./figures.js";
+
+export { FIGURES, messageSaut };
 
 export { NIVEAU_MER, RAYON_ILE, contourIle };
 export const LIMITE = 52; // au-delà, on revient vers l'île
@@ -18,7 +21,6 @@ const GUIDON = { tourner: 5, redresser: 8 };
 // Aimant à tremplin : guidon lâché, si un tremplin est droit devant, dans son
 // axe, on se cale doucement sur son milieu.
 const AIMANT = { portee: 18, force: 1.6 };
-const TOURS_PAR_SECONDE = 1.7; // vitesse d'une vrille
 
 
 // Distance au centre en dessous de laquelle on touche la plage.
@@ -51,6 +53,7 @@ function bosse(rayon, deg) {
   return { x: Math.cos(a) * rayon, z: Math.sin(a) * rayon, rot: Math.atan2(-Math.sin(a), Math.cos(a)) };
 }
 export const tailleBosse = (b) => (b.mega ? MEGA : BOSSE);
+const TREMPLINS = BOSSES.map((b) => ({ ...b, ...tailleBosse(b) }));
 
 // Îlots au loin, au-delà de la limite : du décor pour l'horizon.
 export const ILOTS = [
@@ -73,18 +76,6 @@ export function rivageCircuit(angle) {
   return (ILE_CIRCUIT.plage + 0.6) * contourCircuit(angle);
 }
 
-// Figures en l'air, en tours : la vrille (bouton ⤴, autour de la verticale),
-// le tonneau (tenir à gauche ou à droite, autour de l'axe de l'engin) et le
-// salto (tenir les deux côtés, ou ↓ : la tête en bas). Une figure lancée va
-// jusqu'au bout de son tour ; retomber au milieu d'un tour, c'est plouf.
-export const FIGURES = {
-  vrille: { nom: "Vrille", icone: "🌀", vitesse: 1.7 },
-  tonneau: { nom: "Tonneau", icone: "🔄", vitesse: 1.4 },
-  salto: { nom: "Salto", icone: "🤸", vitesse: 1.15 },
-};
-const TOLERANCE = 0.22; // fraction de tour pardonnée à l'arrivée
-const sansFigure = () => ({ vrille: 0, tonneau: 0, salto: 0, cibleVrille: 0, sensTonneau: 1 });
-
 export function nouveauJetski(t = 0) {
   return {
     x: DEPART.x, z: DEPART.z, cap: DEPART.cap,
@@ -101,8 +92,7 @@ export function pas(s, entrees, dt, t) {
   const e = { ...s, figures: { ...s.figures }, guidon: s.guidon ?? 0 };
   const evenements = [];
   const sens = (entrees.droite ? 1 : 0) - (entrees.gauche ? 1 : 0);
-  const vitesseGuidon = sens === 0 || Math.sign(sens) !== Math.sign(e.guidon) ? GUIDON.redresser : GUIDON.tourner;
-  e.guidon += Math.max(-vitesseGuidon * dt, Math.min(vitesseGuidon * dt, (e.enLair ? 0 : sens) - e.guidon));
+  e.guidon = suivreDoigt(e.guidon, e.enLair ? 0 : sens, dt, GUIDON);
 
   // Moteur : il accélère tout seul ; freiner ralentit. En l'air, rien ne change.
   if (!e.enLair) {
@@ -113,7 +103,7 @@ export function pas(s, entrees, dt, t) {
     // côtés servent aux figures.
     const prise = 0.35 + 0.65 * Math.min(1, e.v / 6);
     e.cap -= e.guidon * VIRAGE * prise * dt;
-    if (sens === 0 && !entrees.frein && e.v > 4) aimanter(e, dt);
+    if (sens === 0 && !entrees.frein && e.v > 4) viserTremplin(e, dt, TREMPLINS, AIMANT);
   }
 
   e.x += Math.sin(e.cap) * e.v * dt;
@@ -138,7 +128,8 @@ export function pas(s, entrees, dt, t) {
     e.tAir += dt;
     e.vy -= GRAVITE * dt;
     e.y += e.vy * dt;
-    tournerFigures(e.figures, entrees, sens, dt);
+    // Pas de figure à l'image du décollage : le volant tenu en montant ne lance rien.
+    if (s.enLair) tournerFigures(e.figures, entrees, dt);
     if (e.y <= mer && e.vy < 0) atterrir(e, evenements);
   } else {
     e.y = mer;
@@ -146,44 +137,9 @@ export function pas(s, entrees, dt, t) {
   return { etat: e, evenements };
 }
 
-function tournerFigures(f, entrees, sens, dt) {
-  const { vrille, tonneau, salto } = FIGURES;
-  if (f.vrille < f.cibleVrille) f.vrille = Math.min(f.cibleVrille, f.vrille + vrille.vitesse * dt);
-  // Tenir fait tourner ; lâché, on finit le tour commencé.
-  const tenir = (cle, tient, vitesse) => {
-    const fin = Math.ceil(f[cle] - 1e-6);
-    if (tient) f[cle] += vitesse * dt;
-    else if (f[cle] < fin) f[cle] = Math.min(fin, f[cle] + vitesse * dt);
-  };
-  const salto0 = entrees.frein || (entrees.gauche && entrees.droite);
-  if (sens !== 0 && !salto0 && f.tonneau === Math.floor(f.tonneau)) f.sensTonneau = sens;
-  tenir("tonneau", sens !== 0 && !salto0, tonneau.vitesse);
-  tenir("salto", salto0, salto.vitesse);
-}
-
-function decoller(e, vy, evenements, type) {
-  e.enLair = true;
-  e.vy = vy;
-  e.tAir = 0;
-  e.figures = sansFigure();
-  evenements.push({ type, vy });
-}
-
-// Tours entiers réussis d'une figure, ou null si l'on retombe au milieu d'un tour.
-function toursReussis(valeur) {
-  const reste = valeur - Math.floor(valeur);
-  if (reste > TOLERANCE && reste < 1 - TOLERANCE) return null;
-  return Math.round(valeur);
-}
-
 function atterrir(e, evenements) {
-  const duree = Math.round(e.tAir * 10) / 10;
-  const tours = Object.fromEntries(Object.keys(FIGURES).map((k) => [k, toursReussis(e.figures[k])]));
-  const rate = Object.values(tours).some((n) => n === null);
-  e.enLair = false;
-  e.vy = 0;
+  const { duree, tours, rate, total } = bilanAtterrissage(e);
   e.y = Math.max(e.y, NIVEAU_MER - 0.3);
-  e.figures = sansFigure();
   if (rate) {
     // Retombé de travers : plouf, on repart doucement.
     e.v *= 0.25;
@@ -192,7 +148,6 @@ function atterrir(e, evenements) {
   }
   e.v *= 0.85;
   e.sauts += 1;
-  const total = tours.vrille + tours.tonneau + tours.salto;
   const record = duree > e.record;
   if (record) e.record = duree;
   const recordFigures = total > 0 && total > e.recordFigures;
@@ -200,48 +155,21 @@ function atterrir(e, evenements) {
   evenements.push({ type: "atterrissage", duree, tours, total, vrille: tours.vrille > 0, record, recordFigures });
 }
 
-// Le tremplin droit devant (dans son axe, à portée), s'il y en a un : on
-// tourne doucement vers son milieu.
-function aimanter(e, dt) {
-  const fx = Math.sin(e.cap);
-  const fz = Math.cos(e.cap);
-  for (const b of BOSSES) {
-    const dx = b.x - e.x;
-    const dz = b.z - e.z;
-    const devant = dx * fx + dz * fz;
-    if (devant < tailleBosse(b).longueur / 2 + 1 || devant > AIMANT.portee) continue;
-    const travers = dx * fz - dz * fx;
-    const dansLAxe = Math.abs(Math.sin(b.rot) * fx + Math.cos(b.rot) * fz);
-    if (dansLAxe < 0.85 || Math.abs(travers) > tailleBosse(b).largeur * 1.5) continue;
-    const ecart = Math.atan2(Math.sin(Math.atan2(dx, dz) - e.cap), Math.cos(Math.atan2(dx, dz) - e.cap));
-    e.cap += ecart * Math.min(1, AIMANT.force * dt);
-    return;
-  }
-}
-
 // Bosses : arriver par une pente (assez dans l'axe) fait décoller d'autant
 // plus haut qu'on va vite ; par le côté, c'est un obstacle.
 function bosses(e, evenements) {
-  for (const b of BOSSES) {
-    const taille = tailleBosse(b);
-    const dx = e.x - b.x;
-    const dz = e.z - b.z;
-    const ax = Math.sin(b.rot);
-    const az = Math.cos(b.rot);
-    const u = dx * ax + dz * az; // le long de l'axe
-    const w = dx * az - dz * ax; // en travers
-    if (Math.abs(u) > taille.longueur / 2 || Math.abs(w) > taille.largeur / 2) continue;
-    const dansLAxe = Math.abs(Math.sin(e.cap) * ax + Math.cos(e.cap) * az);
-    if (dansLAxe > 0.35 && e.v > 2) {
-      decoller(e, b.mega ? 5 + e.v * 0.6 : 3 + e.v * 0.45, evenements, b.mega ? "mega" : "bosse");
-      return;
-    }
-    // Repoussé sur le côté le plus proche.
-    const sortie = Math.sign(w || 1) * (taille.largeur / 2 + 0.05);
-    e.x = b.x + u * ax + sortie * az;
-    e.z = b.z + u * az - sortie * ax;
-    glisser(e, Math.sign(w || 1) * az, -Math.sign(w || 1) * ax, evenements);
+  const sous = tremplinSous(e, TREMPLINS);
+  if (!sous) return;
+  const { tremplin: b, dansLAxe, u, w, ax, az } = sous;
+  if (dansLAxe > 0.35 && e.v > 2) {
+    decoller(e, b.mega ? 5 + e.v * 0.6 : 3 + e.v * 0.45, evenements, b.mega ? "mega" : "bosse");
+    return;
   }
+  // Repoussé sur le côté le plus proche.
+  const sortie = Math.sign(w || 1) * (b.largeur / 2 + 0.05);
+  e.x = b.x + u * ax + sortie * az;
+  e.z = b.z + u * az - sortie * ax;
+  glisser(e, Math.sign(w || 1) * az, -Math.sign(w || 1) * ax, evenements);
 }
 
 function collisions(e, evenements) {
@@ -347,20 +275,4 @@ export function noterBalade(etat, { record, sauts, figures = 0 }) {
   };
   if (apres.record === avant.record && apres.sauts === avant.sauts && apres.figures === avant.figures) return null;
   return { ...etat, jeux: { ...jeux, jetski: apres } };
-}
-
-// Les mots de la balade (affichés quelques secondes à l'écran).
-export function messageSaut(ev) {
-  const s = `${String(ev.duree).replace(".", ",")} s`;
-  if (ev.type === "plouf") return "💦 Plouf ! Figure pas finie";
-  const faites = Object.entries(FIGURES)
-    .filter(([k]) => ev.tours?.[k] > 0)
-    .map(([k, f]) => `${f.icone} ${f.nom}${ev.tours[k] > 1 ? ` ×${ev.tours[k]}` : ""}`);
-  if (faites.length) {
-    const fin = ev.recordFigures ? " · 🏆 record" : ev.record ? ` · 🏆 ${s}` : ` · ${s}`;
-    return `${faites.join(" + ")}${fin}`;
-  }
-  if (ev.record && ev.duree >= 0.8) return `🏆 Record : ${s} en l'air`;
-  if (ev.duree >= 1.2) return `🤩 Beau saut ! ${s}`;
-  return null;
 }

@@ -466,15 +466,21 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
    - **Conduite** : une **petite voiture de course** d'après le modèle du garage (citadine
      verte n° 3, berline bleue n° 5, sportive rouge n° 7 à aileron : carrosserie arrondie,
      vitres fumées, pilote casqué, bandes, roues qui tournent et braquent, feux stop),
-     caméra derrière qui suit en douceur. Elle avance toute seule à la vitesse du sol
-     (piste 22 m/s, soit 130 km/h > route 11 > herbe 7 > sable 5 ; turbo +6 pendant 1,8 s) ; tenir un côté pour tourner — le volant se
-     tourne et se redresse **progressivement**, et serre plus à basse vitesse ; braquer fort
-     ralentit un peu, et à haute vitesse l'adhérence limite le virage : les grandes courbes
-     se prennent à fond, les plus serrées demandent de lever un peu le pied. Les deux côtés (ou ↓)
-     freinent puis reculent ; 🚀 turbo (recharge 4 s).
-   - **Aide au volant** : volant lâché, la voiture vise un point de l'axe 6 m devant et
-     revient doucement au milieu de la piste, de la route ou du pont. Elle est plafonnée :
-     sans rien toucher, on sort au premier virage (testé).
+     caméra derrière qui suit en douceur (en l'air, elle monte moins vite : on voit la
+     voiture s'envoler).
+   - **Conduite « fun », comme le jet ski** : elle accélère toute seule, en douceur, jusqu'à
+     la vitesse du sol (piste 22 m/s, soit 130 km/h > route 11 > herbe 7 > sable 5). Tenir
+     un côté pour tourner : le volant suit le doigt **progressivement**, et elle tourne
+     aussi vif à fond qu'à mi-vitesse (1,9 rad/s, comme le guidon du jet ski), sans aide
+     qui recentre. Les deux côtés (ou ↓) freinent puis reculent.
+   - **Sauts et figures** : ⤴ fait un petit saut (0,65 s) ; cinq **tremplins** à deux pentes
+     sur les lignes droites (d'un côté de la piste, on peut passer à côté ; le grand, violet,
+     au milieu de la ligne droite du fond) envoient plus haut, d'autant plus qu'on va vite
+     (1,1 à 1,7 s en l'air). Volant lâché face à un tremplin, l'aimant y cale la voiture.
+     En l'air, les mêmes figures que le jet ski (règles communes dans `core/figures.js`) :
+     ⤴ vrille, un côté tonneau, les deux salto ; braquer en montant ne lance rien.
+     **Une figure réussie donne un turbo 🚀** (+6 m/s, 1,8 s par figure, 3,6 s au plus) ;
+     retomber au milieu d'une figure fait caler. Il n'y a plus de bouton turbo.
    - **Limites** : elle ne va pas dans l'eau et longe les murs au lieu d'y rester collée.
      Phares la nuit, poussière hors de la route. Le soleil suit l'engin pendant une balade :
      les ombres restent nettes loin du village.
@@ -485,8 +491,9 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
    - **Records** : meilleur tour et tours bouclés, dans `etat.jeux.circuit`, enregistrés au
      retour au garage, avec la version du tracé (`piste`) : un meilleur tour fait sur un
      ancien tracé est oublié, les tours bouclés restent. Jamais de 🪙 ni de 🎟️.
-   - **Code** : `core/geographie.js`, `core/decorCircuit.js`, `core/voiture.js` (conduite,
-     sol, aide, obstacles, chrono), `rendu/circuit.js` (île, piste, décor, pont),
+   - **Code** : `core/geographie.js`, `core/decorCircuit.js` (décor et tremplins),
+     `core/figures.js` (sauts, figures, aimant, communs au jet ski), `core/voiture.js`
+     (conduite, sol, sauts, obstacles, chrono), `rendu/circuit.js` (île, piste, décor, pont),
      `rendu/voiture.js` (voiture, caméra, effets).
 
 ## 9. Hors v1

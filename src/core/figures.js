@@ -1,0 +1,126 @@
+// Sauts et figures, communs au jet ski et à la voiture : règles pures.
+//
+// Un engin a { x, z, cap, v, y, vy, enLair, tAir, figures }. Le cap est
+// l'angle de la direction (sin cap, cos cap) dans le plan (x, z).
+
+// Figures en l'air, en tours : la vrille (bouton ⤴, autour de la verticale),
+// le tonneau (tenir à gauche ou à droite, autour de l'axe de l'engin) et le
+// salto (tenir les deux côtés, ou ↓ : la tête en bas). Une figure lancée va
+// jusqu'au bout de son tour ; retomber au milieu d'un tour, c'est raté.
+export const FIGURES = {
+  vrille: { nom: "Vrille", icone: "🌀", vitesse: 1.7 },
+  tonneau: { nom: "Tonneau", icone: "🔄", vitesse: 1.4 },
+  salto: { nom: "Salto", icone: "🤸", vitesse: 1.15 },
+};
+const TOLERANCE = 0.22; // fraction de tour pardonnée à l'arrivée
+export const sansFigure = () => ({ vrille: 0, tonneau: 0, salto: 0, cibleVrille: 0, sensTonneau: 1 });
+
+// Le volant ou le guidon suit le doigt en douceur : `reglage` = { tourner, redresser }.
+export function suivreDoigt(actuel, sens, dt, reglage) {
+  const vitesse = sens === 0 || Math.sign(sens) !== Math.sign(actuel) ? reglage.redresser : reglage.tourner;
+  return actuel + Math.max(-vitesse * dt, Math.min(vitesse * dt, sens - actuel));
+}
+
+export function decoller(e, vy, evenements, type) {
+  e.enLair = true;
+  e.vy = vy;
+  e.tAir = 0;
+  e.figures = sansFigure();
+  evenements.push({ type, vy });
+}
+
+// En l'air : ⤴ ajoute une vrille (une de plus à chaque appui) ; tenir un côté
+// fait un tonneau, les deux (ou ↓) un salto. Lâché, on finit le tour commencé.
+export function tournerFigures(f, entrees, dt) {
+  const { vrille, tonneau, salto } = FIGURES;
+  const sens = (entrees.droite ? 1 : 0) - (entrees.gauche ? 1 : 0);
+  if (f.vrille < f.cibleVrille) f.vrille = Math.min(f.cibleVrille, f.vrille + vrille.vitesse * dt);
+  const tenir = (cle, tient, vitesse) => {
+    const fin = Math.ceil(f[cle] - 1e-6);
+    if (tient) f[cle] += vitesse * dt;
+    else if (f[cle] < fin) f[cle] = Math.min(fin, f[cle] + vitesse * dt);
+  };
+  const salto0 = entrees.frein || (entrees.gauche && entrees.droite);
+  if (sens !== 0 && !salto0 && f.tonneau === Math.floor(f.tonneau)) f.sensTonneau = sens;
+  tenir("tonneau", sens !== 0 && !salto0, tonneau.vitesse);
+  tenir("salto", salto0, salto.vitesse);
+}
+
+// Tours entiers réussis d'une figure, ou null si l'on retombe au milieu d'un tour.
+function toursReussis(valeur) {
+  const reste = valeur - Math.floor(valeur);
+  if (reste > TOLERANCE && reste < 1 - TOLERANCE) return null;
+  return Math.round(valeur);
+}
+
+// À l'arrivée : la durée du saut, les tours réussis de chaque figure, et si
+// l'on est retombé de travers. Remet l'engin au sol (sans toucher à y).
+export function bilanAtterrissage(e) {
+  const duree = Math.round(e.tAir * 10) / 10;
+  const tours = Object.fromEntries(Object.keys(FIGURES).map((k) => [k, toursReussis(e.figures[k])]));
+  const rate = Object.values(tours).some((n) => n === null);
+  const total = rate ? 0 : tours.vrille + tours.tonneau + tours.salto;
+  e.enLair = false;
+  e.vy = 0;
+  e.figures = sansFigure();
+  return { duree, tours, rate, total };
+}
+
+// Un tremplin : { x, z, rot, longueur, largeur } ; `rot` donne son axe.
+// Dans le repère du tremplin : u le long de l'axe, w en travers.
+function repere(e, b) {
+  const ax = Math.sin(b.rot);
+  const az = Math.cos(b.rot);
+  const dx = e.x - b.x;
+  const dz = e.z - b.z;
+  return { ax, az, u: dx * ax + dz * az, w: dx * az - dz * ax };
+}
+
+// L'aimant : volant lâché, si un tremplin est droit devant, dans son axe et à
+// portée, on se cale doucement sur son milieu.
+export function viserTremplin(e, dt, tremplins, { portee, force }) {
+  const fx = Math.sin(e.cap);
+  const fz = Math.cos(e.cap);
+  for (const b of tremplins) {
+    const dx = b.x - e.x;
+    const dz = b.z - e.z;
+    const devant = dx * fx + dz * fz;
+    if (devant < b.longueur / 2 + 1 || devant > portee) continue;
+    const travers = dx * fz - dz * fx;
+    const dansLAxe = Math.abs(Math.sin(b.rot) * fx + Math.cos(b.rot) * fz);
+    if (dansLAxe < 0.85 || Math.abs(travers) > b.largeur * 1.5) continue;
+    const vise = Math.atan2(dx, dz);
+    const ecart = Math.atan2(Math.sin(vise - e.cap), Math.cos(vise - e.cap));
+    e.cap += ecart * Math.min(1, force * dt);
+    return;
+  }
+}
+
+// Le tremplin sous l'engin, s'il y en a un : { tremplin, dansLAxe, w, ax, az, u }.
+// Arriver par une pente (assez dans l'axe) fait décoller ; par le côté, c'est un obstacle.
+export function tremplinSous(e, tremplins) {
+  for (const b of tremplins) {
+    const r = repere(e, b);
+    if (Math.abs(r.u) > b.longueur / 2 || Math.abs(r.w) > b.largeur / 2) continue;
+    const dansLAxe = Math.abs(Math.sin(e.cap) * r.ax + Math.cos(e.cap) * r.az);
+    return { tremplin: b, dansLAxe, ...r };
+  }
+  return null;
+}
+
+// Les mots d'un saut (affichés quelques secondes à l'écran). `rate` : le
+// message quand on retombe au milieu d'une figure.
+export function messageSaut(ev, rate = "💦 Plouf ! Figure pas finie") {
+  const s = `${String(ev.duree).replace(".", ",")} s`;
+  if (ev.type === "plouf" || ev.type === "rate") return rate;
+  const faites = Object.entries(FIGURES)
+    .filter(([k]) => ev.tours?.[k] > 0)
+    .map(([k, f]) => `${f.icone} ${f.nom}${ev.tours[k] > 1 ? ` ×${ev.tours[k]}` : ""}`);
+  if (faites.length) {
+    const fin = ev.recordFigures ? " · 🏆 record" : ev.record ? ` · 🏆 ${s}` : ` · ${s}`;
+    return `${faites.join(" + ")}${fin}`;
+  }
+  if (ev.record && ev.duree >= 0.8) return `🏆 Record : ${s} en l'air`;
+  if (ev.duree >= 1.2) return `🤩 Beau saut ! ${s}`;
+  return null;
+}

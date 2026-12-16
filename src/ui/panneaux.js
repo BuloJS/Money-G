@@ -578,14 +578,15 @@ export function panneauCircuit(ctx) {
     : `<p class="discret">Déclare ta voiture dans le garage (panneau de la Maison 🏠) pour venir rouler ici.</p>`;
   return `
     <p>Un grand circuit de 510 m sur la longue île d'à côté, par le pont : deux
-      longues lignes droites et de larges courbes pour rouler à fond. Pars du garage, traverse le pont et boucle des
-      tours : chacun est chronométré.</p>
+      longues lignes droites, de larges courbes et cinq tremplins. Elle se conduit
+      comme le jet ski : vive, avec sauts et figures. Pars du garage, traverse le pont
+      et boucle des tours : chacun est chronométré.</p>
     ${action}
     <ul class="commandes">
       <li><b>Tourner</b> : maintiens le côté gauche ou droit de l'écran (← →)</li>
       <li><b>Freiner, reculer</b> : les deux côtés à la fois (↓)</li>
-      <li><b>Turbo</b> : bouton 🚀 (Espace), puis il se recharge</li>
-      <li><b>Aide</b> : volant lâché, la voiture revient doucement au milieu de la piste ; les virages serrés, c'est à toi.</li>
+      <li><b>Sauter</b> : bouton ⤴ (Espace), ou les tremplins de la piste. Volant lâché face à un tremplin, tu y vas tout droit.</li>
+      <li><b>Figures</b> en l'air : ⤴ vrille, un côté tonneau, les deux salto. Retombe bien et c'est un turbo 🚀 ; pas finie, tu cales.</li>
       <li>Plus vite sur le goudron, plus lent dans l'herbe et le sable.</li>
     </ul>
     <h3>Records</h3>
