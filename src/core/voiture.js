@@ -10,7 +10,7 @@
 // parachute. De l'intérieur de l'ovale, on remonte le talus pour revenir.
 
 import {
-  BERME, NIVEAU_MER, PONT, hauteurSol, ileSecrete, ouvertureBerme, penteSol, piste, surface, surIleCircuit, surIleSecrete, surLaPiste, PISTE,
+  BERME, NIVEAU_MER, PONT, hangarSecret, hauteurSol, ileSecrete, ouvertureBerme, penteSol, piste, surface, surIleCircuit, surIleSecrete, surLaPiste, PISTE,
 } from "./geographie.js";
 import { nouveauParachute, pasParachute } from "./parachute.js";
 import { decorCircuit } from "./decorCircuit.js";
@@ -266,6 +266,11 @@ function secrets(e, evenements) {
     e.secret = { ...e.secret, decouverte: true };
     evenements.push({ type: "decouverte" });
   }
+  // Entrer dans le hangar de l'aérodrome (une fois par passage) : c'est là
+  // qu'on prend l'avion, s'il est acheté.
+  const auHangar = hangarSecret().dedans(e.x, e.z);
+  if (auHangar && !e.auHangar) evenements.push({ type: "hangar" });
+  e.auHangar = auHangar;
   const { bouche, porte } = ileSecrete();
   const entre = (lieu) => Math.hypot(e.x - lieu.x, e.z - lieu.z) < TUNNEL.rayon
     && e.v > 0.5 && Math.sin(e.dir) * (lieu.x - e.x) + Math.cos(e.dir) * (lieu.z - e.z) > 0;

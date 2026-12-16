@@ -4,7 +4,7 @@
 // calculé d'après la piste, et jamais posé dessus ni sur la route d'accès.
 
 import {
-  BERME, ILE_CIRCUIT, PISTE, SECRET, capPiste, contourCircuit, depuisCircuit, distanceSegment, ileSecrete, piste, routeAcces, surIleCircuit,
+  BERME, ILE_CIRCUIT, PISTE, SECRET, capPiste, contourCircuit, depuisCircuit, distanceSegment, hangarSecret, ileSecrete, piste, routeAcces, surIleCircuit,
   surLaPiste,
 } from "./geographie.js";
 
@@ -126,9 +126,10 @@ function calculer() {
   const rocher = { x: secrete.porte.x - fp.x * 1.6, z: secrete.porte.z - fp.z * 1.6, rot: secrete.porte.cap, hx: 2.4, hz: 1.6, h: 99 };
   obstacles.push(rocher);
   // Sur l'île secrète : le hangar, la tour, la manche à air.
-  const { hangar, tour: tourS, manche } = SECRET;
-  const ph = secrete.depuis(hangar.u, hangar.w);
-  obstacles.push({ ...ph, rot: secrete.cap, hx: hangar.large / 2, hz: hangar.long / 2, h: 99 });
+  const { tour: tourS, manche } = SECRET;
+  // Le hangar est ouvert vers la piste : on y entre en voiture (pour
+  // prendre l'avion) ; seuls ses trois murs arrêtent.
+  obstacles.push(...hangarSecret().murs);
   obstacles.push({ ...secrete.depuis(tourS.u, tourS.w), rot: secrete.cap, hx: 1.6, hz: 1.6, h: 99 });
   obstacles.push({ ...secrete.depuis(manche.u, manche.w), r: 0.2, h: 99 });
   // La falaise de la cascade, au pied du volcan : la bouche du tunnel est devant.

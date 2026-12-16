@@ -14,8 +14,10 @@ import { creerDecos } from "./deco.js";
 import { construireHorizon, creerBalade } from "./jetski.js";
 import { creerChevauchee } from "./monture.js";
 import { creerConduite } from "./voiture.js";
+import { creerVol } from "./avion.js";
 import { construireArchipel } from "./circuit.js";
 import { DEPART_GARAGE } from "../core/voiture.js";
+import { departAvion } from "../core/geographie.js";
 import { departEnclos, obstaclesVillage } from "../core/monture.js";
 import { creerSaisons } from "./saisons.js";
 import { construireEnclos, creerCreatures } from "./creatures.js";
@@ -136,6 +138,10 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
     if (engin) return null;
     if (lanceur.intersectObjects(decos.touchables(), true).length) return "jetski";
     for (const t of lanceur.intersectObjects([archipel], true)) {
+      // Ce qui est caché (l'avion pas encore acheté) ne se touche pas.
+      let visible = true;
+      for (let o = t.object; o; o = o.parent) visible &&= o.visible;
+      if (!visible) continue;
       for (let o = t.object; o; o = o.parent) if (o.userData.id) return o.userData.id;
     }
     // Les habitants et les créatures d'abord : ils passent devant les bâtiments.
@@ -213,7 +219,10 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
 
   // Déco posée : ce qui vient d'être acheté pousse comme un bâtiment.
   let decosVues = false;
+  let avionAchete = false; // garé au hangar, sauf pendant qu'on vole
   function afficherDecos(ids) {
+    avionAchete = ids.has("avion");
+    if (engin !== "avion") archipel.userData.garerAvion(avionAchete);
     const nouveaux = decos.afficher(ids);
     if (decosVues) {
       for (const o of nouveaux) {
@@ -292,7 +301,7 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
   // Deux engins : le jet ski autour de l'île, une créature dans le village.
   const horizon = construireHorizon(mer);
   scene.add(horizon);
-  const engins = { jetski: creerBalade(scene), monture: creerChevauchee(scene), voiture: creerConduite(scene) };
+  const engins = { jetski: creerBalade(scene), monture: creerChevauchee(scene), voiture: creerConduite(scene), avion: creerVol(scene) };
   let engin = null; // le nom de l'engin en route
   let commandes = null;
   let surEvenement = null;
@@ -362,8 +371,9 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
     commandes = options.commandes;
     surEvenement = options.surEvenement;
     const teinte = getComputedStyle(document.documentElement).getPropertyValue("--ciel-bas").trim() || "#5fb7d8";
-    // En voiture on va vite et loin : la brume recule.
-    scene.fog = type === "voiture" ? new THREE.Fog(teinte, 80, 240) : new THREE.Fog(teinte, 40, 120);
+    // En voiture on va vite et loin : la brume recule ; en avion, plus encore.
+    scene.fog = type === "avion" ? new THREE.Fog(teinte, 140, 420)
+      : type === "voiture" ? new THREE.Fog(teinte, 80, 240) : new THREE.Fog(teinte, 40, 120);
     horizon.visible = true;
     if (type === "jetski") {
       decos.amarrer(false);
@@ -374,6 +384,11 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
       garee(false);
       obstacles = [...obstaclesTerre(), ...archipel.userData.obstacles];
       engins.voiture.demarrer(options.modele, DEPART_GARAGE, obstacles, options.secret);
+    } else if (type === "avion") {
+      // Il part du seuil de la piste ; le hangar est vide pendant le vol.
+      archipel.userData.garerAvion(false);
+      obstacles = [...obstaclesTerre(), ...archipel.userData.obstacles];
+      engins.avion.demarrer(departAvion());
     } else {
       carteMontee = options.carte.id;
       creatures.cacher(carteMontee);
@@ -396,6 +411,7 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
     decos.amarrer(true);
     creatures.cacher(null);
     garee(true);
+    archipel.userData.garerAvion(avionAchete);
     carteMontee = null;
     engin = null;
     commandes = null;
@@ -441,6 +457,7 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
       decos.animer(t, ciel.etat.nuit);
       saisons.animer(dt, t, ciel.etat.nuit);
       creatures.animer(dt, t);
+      archipel.userData.allumerAvion(ciel.etat.nuit, t);
       if (engin && commandes && !enTransition) {
         const e = engins[engin];
         for (const ev of e.animer(dt, t, commandes(), ciel.etat.nuit, obstacles)) surEvenement?.(ev, e.etat());

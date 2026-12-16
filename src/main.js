@@ -23,10 +23,11 @@ import { ajouterCarte, cartesDe, cartesTriees, modifierCarte, supprimerCarte, va
 import { CREATURES_MAX } from "./rendu/creatures.js";
 import { accesInterieur, contenuBar, contenuBourse, contenuCinema, contenuMairie, contenuMaison, phraseBarman, phraseCourtier, phraseOccupant, phraseProjectionniste } from "./core/interieurs.js";
 import { messageSaut, noterBalade, validerJeux } from "./core/jetski.js";
-import { titreDe, panneauBatiment, panneauCartes, panneauCircuit, panneauDeco, panneauJetski, panneauParcelle } from "./ui/panneaux.js";
+import { titreDe, panneauAvion, panneauBatiment, panneauCartes, panneauCircuit, panneauDeco, panneauJetski, panneauParcelle } from "./ui/panneaux.js";
 import { chrono, noterCircuit, noterSecret } from "./core/voiture.js";
 import { solSous } from "./core/parachute.js";
-import { activerSon, clic, jingle, moteurJetski, plouf, preparerSon, regimeJetski, sonActif } from "./ui/son.js";
+import { noterVol } from "./core/avion.js";
+import { activerSon, clic, jingle, moteurAvion, moteurJetski, plouf, preparerSon, regimeAvion, regimeJetski, sonActif } from "./ui/son.js";
 import { afficherCarte, fermerCarte } from "./ui/carte.js";
 import { euros, eurosPrecis, mesure, nombre, mois as libelleMois } from "./ui/format.js";
 import { avecPieces, poserTexte } from "./ui/icones.js";
@@ -111,7 +112,7 @@ function choisir(id) {
     entrer(id);
     return;
   }
-  if (id === "jetski" || id === "circuit") {
+  if (id === "jetski" || id === "circuit" || id === "avion") {
     ouvrir(ouvert === id ? null : id);
     clic();
     return;
@@ -298,9 +299,11 @@ function remplirPanneau(id, niveaux, soldes) {
     html = panneauJetski(validerJeux(etat?.jeux).jetski);
   } else if (id === "circuit") {
     html = panneauCircuit({ voiture: voitureDe(etat), ...validerJeux(etat?.jeux).circuit, secret: validerJeux(etat?.jeux).secret, chrono });
+  } else if (id === "avion") {
+    html = panneauAvion({ posee: avionAchete(), ...validerJeux(etat?.jeux).avion, chrono });
   } else if (id === "deco") {
     const journal = etat?.journal ?? [];
-    html = panneauDeco({ offres: DECOS.map((d) => offreDeco(d.id, journal, soldes)) });
+    html = panneauDeco({ offres: DECOS.map((d) => offreDeco(d.id, journal, soldes, debloque())) });
   } else if (id === "cartes") {
     html = panneauCartes({ cartes: cartesTriees(etat), total: valeurCollection(etat), max: CREATURES_MAX });
   } else if (id in BATIMENTS) {
@@ -463,7 +466,7 @@ $("#panneau-corps").addEventListener("click", async (e) => {
     const nouveau = essayer(() => supprimerProjet(etat, ouvert));
     if (nouveau) await enregistrer(nouveau, "La parcelle est de nouveau libre.", bouton);
   } else if (action === "acheter-deco") {
-    const r = essayer(() => acheterDeco(etat, bouton.dataset.id, calculer().soldes, dateAchat()));
+    const r = essayer(() => acheterDeco(etat, bouton.dataset.id, calculer().soldes, dateAchat(), debloque()));
     const deco = r && DECOS.find((d) => d.id === r.achat.valeur);
     if (r && (await enregistrer(r.etat, `${deco.icone} ${deco.nom} : c'est installé !`, bouton))) {
       clic();
@@ -495,6 +498,8 @@ $("#panneau-corps").addEventListener("click", async (e) => {
     piloter();
   } else if (action === "conduire") {
     conduire();
+  } else if (action === "voler") {
+    voler();
   } else if (action === "monter") {
     chevaucher(bouton.dataset.id);
   } else if (action === "revoir-maire") {
@@ -627,8 +632,9 @@ $("#bouton-deco").addEventListener("click", () => ouvrir(ouvert === "deco" ? nul
 // freiner), le bouton ⤴ fait sauter, et une vrille en l'air. Au clavier :
 // flèches, Espace. Le retour au ponton passe par l'historique, comme la sortie
 // d'un bâtiment.
-const touches = { gauche: false, droite: false, frein: false, gaz: false, boost: false };
+const touches = { gauche: false, droite: false, frein: false, gaz: false, boost: false, monte: false };
 let doigtBoost = false; // le bouton 🚀 tenu
+let doigtSaut = false; // le bouton ⤴ tenu (l'avion monte tant qu'on le tient)
 const doigts = new Map(); // doigt → "gauche" | "droite"
 let appuiSaut = false;
 // En voiture, on accélère avec ↑ ou Z. Sur un écran tactile (dernier geste au
@@ -643,7 +649,10 @@ function lireCommandes() {
   const g = touches.gauche || cotes.includes("gauche");
   const d = touches.droite || cotes.includes("droite");
   const deuxCotes = cotes.includes("gauche") && cotes.includes("droite");
-  const c = { gauche: g && !deuxCotes, droite: d && !deuxCotes, frein: touches.frein || deuxCotes, saut: appuiSaut, gaz: touches.gaz || tactile, boost: touches.boost || doigtBoost };
+  const c = {
+    gauche: g && !deuxCotes, droite: d && !deuxCotes, frein: touches.frein || deuxCotes, saut: appuiSaut,
+    gaz: touches.gaz || tactile, boost: touches.boost || doigtBoost, monte: touches.monte || doigtSaut,
+  };
   appuiSaut = false;
   if (c.gauche || c.droite) $("#pilotage-aide").classList.add("vue");
   return c;
@@ -669,6 +678,22 @@ function majHud() {
   if (!s) return;
   if (monde.pilote() === "monture") {
     $("#pilotage-hud").textContent = `🐾 ${montee?.nom ?? ""} · ${Math.round(s.v * 6)} km/h`;
+    return;
+  }
+  if (monde.pilote() === "avion") {
+    majJauge(s);
+    if (s.parachute) {
+      const p = s.parachute;
+      regimeAvion(0, false, true);
+      $("#pilotage-hud").textContent = `🪂 ${Math.max(0, Math.round(p.y - solSous(p.x, p.z)))} m · ${Math.round(p.v * 6)} km/h`;
+      return;
+    }
+    regimeAvion(s.v, s.phase === "vol" && s.tangage > 0.1);
+    const kmh = `${Math.round(s.v * 6)} km/h`;
+    const poses = s.poses > 0 ? ` · 🛬 ${s.poses}` : "";
+    $("#pilotage-hud").textContent = s.phase === "vol"
+      ? `✈️ ${kmh} · ↥ ${Math.max(0, Math.round(s.y - solSous(s.x, s.z)))} m · ⏱ ${chrono(s.tVol)}${poses}`
+      : `✈️ ${kmh} · au sol${poses}`;
     return;
   }
   if (monde.pilote() === "voiture" && s.parachute) {
@@ -756,29 +781,87 @@ function surEvenementVoiture(e) {
     annoncer(e.vers === "circuit"
       ? (e.premier ? "🕳️ Un tunnel sous la mer ! La porte près de la brèche est ouverte" : "🕳️ Retour près de la brèche")
       : "🕳️ Le tunnel : direction l'île secrète");
+  } else if (e.type === "hangar") {
+    if (avionAchete()) basculerAvion();
+    else annoncer("🛩️ Un hangar vide… L'avion s'achète à la boutique 🌸 (3 000 🪙)");
   } else if (e.type === "turbo" || e.type === "boost") clic();
   else if (e.type === "choc") plouf(0.3);
+}
+
+// ----------------------------------------------------------------- avion --
+const avionAchete = () => !!etat && decosPosees(etat.journal).has("avion");
+// Ce qui débloque des objets de la boutique.
+const debloque = () => ({ secret: validerJeux(etat?.jeux).secret.decouverte });
+
+let recordVol = 0; // le plus long vol de toujours, pour annoncer un nouveau
+function surEvenementAvion(e) {
+  if (e.type === "decollage") {
+    annoncer(e.auto ? "✈️ Bout de piste : il décolle tout seul !" : "✈️ Décollage !");
+    clic();
+  } else if (e.type === "aide") annoncer("🛬 Dans l'axe : l'aide te pose, laisse-toi guider");
+  else if (e.type === "pose") {
+    const record = e.duree > recordVol;
+    if (record) recordVol = e.duree;
+    const ou = e.surPiste ? "sur la piste" : "dans l'herbe";
+    annoncer(`🛬 Posé ${ou} · ${chrono(e.duree)} de vol${record ? " · 🏆 record !" : ""} · ⤴ pour repartir`);
+    jingle();
+  } else if (e.type === "relance") clic();
+  else if (e.type === "limite") annoncer("↩️ Trop loin des îles : demi-tour");
+  else if (e.type === "crash") {
+    const pourquoi = { eau: "dans l'eau", relief: "contre le relief", batiment: "contre un bâtiment", dur: "atterrissage trop dur" }[e.raison] ?? "";
+    annoncer(`💥 Crash ${pourquoi} ! Éjection 🪂 · tourne pour viser une île`);
+    plouf(1.2);
+  } else if (e.type === "voile") clic();
+  else if (e.type === "fin") {
+    annoncer(e.ile ? "🪂 Posé · fin du vol, l'avion retourne au hangar" : "💦 Plouf ! Fin du vol, retour au village");
+    plouf(e.ile ? 0.3 : 1.4);
+    setTimeout(quitterBalade, 1800);
+  } else if (e.type === "boost") clic();
+  else if (e.type === "choc") plouf(0.3);
+}
+
+async function voler({ remplacer = false } = {}) {
+  if (!avionAchete() || monde.dedans() || monde.pilote()) return;
+  ouvrir(null);
+  fermerFiche();
+  recordVol = validerJeux(etat.jeux).avion.plusLong;
+  if (!(await monde.piloter("avion", { commandes: lireCommandes, surEvenement: surEvenementAvion }))) return;
+  moteurAvion(true);
+  montrerPilotage("avion", { remplacer });
+}
+
+// En voiture, entrer dans le hangar : on range la voiture et on prend l'avion.
+let bascule = false;
+async function basculerAvion() {
+  if (bascule) return;
+  bascule = true;
+  await debarquer({ suite: "avion" });
+  await voler({ remplacer: true });
+  bascule = false;
 }
 
 // Les commandes sont les mêmes pour tous les engins ; seuls les mots changent.
 const MOTS_PILOTAGE = {
   jetski: { quitter: "⚓ Ponton", bouton: "⤴", boost: true, aide: "Maintiens à gauche ou à droite pour tourner · lâche face à un tremplin, tu y vas tout droit · ⤴ saut, puis figures · 🚀 boost" },
   monture: { quitter: "🏠 Enclos", bouton: "⤴", aide: "Maintiens à gauche ou à droite pour tourner · les deux pour t'arrêter · ⤴ pour sauter" },
+  avion: { quitter: "🏠 Village", bouton: "⤴", boost: true, aide: "Il roule tout seul · ⤴ tenu : décoller, puis monter · un côté pour virer · les deux pour descendre · lâche, il se remet à plat · pose-toi bas, dans l'axe de la piste", clavier: " · ← → · ↑ ou Espace monte · ↓ descend · Maj" },
   voiture: { quitter: "🏠 Garage", bouton: "⤴", boost: true, aide: "↑ ou Z accélère (au doigt, elle avance seule) · 🚀 boost · un côté pour tourner, les deux pour freiner · glisse sur les talus · ⤴ saut et figures · fonce sur la crête : parachute 🪂" },
 };
-function montrerPilotage(type) {
+function montrerPilotage(type, { remplacer = false } = {}) {
   const mots = MOTS_PILOTAGE[type];
   document.body.classList.add("pilote");
   $("#pilotage").hidden = false;
   $("#pilotage").dataset.engin = type;
   $("#pilotage-quitter").textContent = mots.quitter;
   $("#pilotage-saut").textContent = mots.bouton;
-  $("#pilotage-saut").setAttribute("aria-label", "Sauter");
+  $("#pilotage-saut").setAttribute("aria-label", type === "avion" ? "Monter" : "Sauter");
   $("#pilotage-saut").classList.remove("vide");
   $("#pilotage-boost").hidden = !mots.boost;
   $("#pilotage-aide").firstChild.textContent = mots.aide;
+  $("#pilotage-aide .clavier").textContent = mots.clavier ?? " · ← → Espace · Maj";
   $("#pilotage-aide").classList.remove("vue");
-  history.pushState({ pilote: type }, "");
+  if (remplacer) history.replaceState({ pilote: type }, "");
+  else history.pushState({ pilote: type }, "");
   majHud();
   minuterieHud = setInterval(majHud, 150);
   clic();
@@ -822,13 +905,15 @@ async function chevaucher(id) {
   montrerPilotage("monture");
 }
 
-async function debarquer() {
+async function debarquer({ suite = null } = {}) {
   sortieBalade = false;
   clearInterval(minuterieHud);
   moteurJetski(false);
+  moteurAvion(false);
   doigts.clear();
   doigtBoost = false;
-  Object.assign(touches, { gauche: false, droite: false, frein: false, gaz: false, boost: false });
+  doigtSaut = false;
+  Object.assign(touches, { gauche: false, droite: false, frein: false, gaz: false, boost: false, monte: false });
   const type = monde.pilote();
   const bilan = await monde.debarquer();
   if (!bilan) return;
@@ -841,6 +926,14 @@ async function debarquer() {
     montee = null;
     return;
   }
+  if (type === "avion") {
+    const nouveau = noterVol(etat, bilan, validerJeux);
+    const posesTxt = bilan.poses ? `${bilan.poses} atterrissage${bilan.poses > 1 ? "s" : ""}, plus long vol ${chrono(bilan.plusLong)}` : "pas d'atterrissage";
+    const resume = `✈️ Retour au village : ${posesTxt}`;
+    if (nouveau) await enregistrer(nouveau, resume);
+    else notifier(resume);
+    return;
+  }
   if (type === "voiture") {
     const circuit = noterCircuit(etat, bilan, validerJeux);
     const avant = validerJeux(etat.jeux).secret;
@@ -849,6 +942,7 @@ async function debarquer() {
     let resume = bilan.tours
       ? `🏎️ Retour au garage : ${bilan.tours} tour${bilan.tours > 1 ? "s" : ""}, meilleur ${chrono(bilan.meilleur)}`
       : "🏎️ Retour au garage";
+    if (suite === "avion") resume = "🛩️ Voiture rangée au hangar : en piste !";
     if (!avant.decouverte && bilan.secret?.decouverte) resume += " · 🗺️ Île secrète découverte !";
     if (fait) await enregistrer(fait, resume);
     else notifier(resume);
@@ -869,10 +963,18 @@ function quitterBalade() {
 }
 
 $("#pilotage-quitter").addEventListener("click", quitterBalade);
-$("#pilotage-saut").addEventListener("pointerdown", (e) => {
+const boutonSaut = $("#pilotage-saut");
+boutonSaut.addEventListener("pointerdown", (e) => {
   e.preventDefault();
   appuiSaut = true;
+  doigtSaut = true;
+  boutonSaut.setPointerCapture(e.pointerId);
 });
+for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+  boutonSaut.addEventListener(type, () => {
+    doigtSaut = false;
+  });
+}
 const boutonBoost = $("#pilotage-boost");
 boutonBoost.addEventListener("pointerdown", (e) => {
   e.preventDefault();
@@ -913,6 +1015,7 @@ document.addEventListener("keydown", (e) => {
   if (cle === "Shift") touches.boost = monde.pilote() !== "monture";
   else if (CLAVIER[cle]) touches[CLAVIER[cle]] = true;
   else if (monde.pilote() === "voiture" && GAZ.includes(cle)) touches.gaz = true;
+  else if (monde.pilote() === "avion" && [" ", ...GAZ].includes(cle)) touches.monte = true;
   else if ([" ", ...GAZ].includes(cle)) {
     if (!e.repeat) appuiSaut = true;
   } else return;
@@ -922,10 +1025,12 @@ document.addEventListener("keyup", (e) => {
   const cle = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (CLAVIER[cle]) touches[CLAVIER[cle]] = false;
   if (GAZ.includes(cle)) touches.gaz = false;
+  if ([" ", ...GAZ].includes(cle)) touches.monte = false;
   if (cle === "Shift") touches.boost = false;
 });
 window.addEventListener("blur", () => {
-  Object.assign(touches, { gauche: false, droite: false, frein: false, gaz: false, boost: false });
+  Object.assign(touches, { gauche: false, droite: false, frein: false, gaz: false, boost: false, monte: false });
+  doigtSaut = false;
   doigtBoost = false;
   doigts.clear();
 });

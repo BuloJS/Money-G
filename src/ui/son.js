@@ -139,6 +139,50 @@ export function regimeJetski(vitesse, enLair) {
   moteur.osc.frequency.setTargetAtTime(50 + vitesse * 8 + (enLair ? 45 : 0), ctx.currentTime, 0.12);
 }
 
+// ---------------------------------------------------------------- avion --
+// Un ronronnement grave, battu par l'hélice (un trémolo qui accélère).
+let helice = null;
+
+export function moteurAvion(marche) {
+  if (marche && actif && ctx && !helice) {
+    const osc = ctx.createOscillator();
+    osc.type = "sawtooth";
+    osc.frequency.value = 45;
+    const filtre = ctx.createBiquadFilter();
+    filtre.type = "lowpass";
+    filtre.frequency.value = 520;
+    const battement = ctx.createGain();
+    battement.gain.value = 0.7;
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 12;
+    const profondeur = ctx.createGain();
+    profondeur.gain.value = 0.3;
+    lfo.connect(profondeur).connect(battement.gain);
+    const volume = ctx.createGain();
+    volume.gain.value = 0;
+    volume.gain.setTargetAtTime(0.07, ctx.currentTime, 0.3);
+    osc.connect(filtre).connect(battement).connect(volume).connect(maitre);
+    osc.start();
+    lfo.start();
+    helice = { osc, lfo, volume };
+  } else if (!marche && helice) {
+    const { osc, lfo, volume } = helice;
+    volume.gain.setTargetAtTime(0, ctx.currentTime, 0.15);
+    osc.stop(ctx.currentTime + 0.6);
+    lfo.stop(ctx.currentTime + 0.6);
+    helice = null;
+  }
+}
+
+// `coupe` : après un crash, le moteur se tait.
+export function regimeAvion(vitesse, monte, coupe = false) {
+  if (!helice) return;
+  const t = ctx.currentTime;
+  helice.osc.frequency.setTargetAtTime(coupe ? 30 : 42 + vitesse * 2.6 + (monte ? 10 : 0), t, 0.2);
+  helice.lfo.frequency.setTargetAtTime(coupe ? 2 : 8 + vitesse * 0.9, t, 0.2);
+  helice.volume.gain.setTargetAtTime(coupe ? 0 : 0.07, t, 0.2);
+}
+
 // Plouf : un souffle de bruit qui retombe.
 export function plouf(force = 1) {
   if (!actif || !ctx) return;

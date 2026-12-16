@@ -266,6 +266,11 @@ export function validerJeux(brut) {
     // L'île secrète : découverte (on y a posé les roues), tunnel pris (la
     // porte près de la brèche est ouverte).
     secret: { decouverte: !!brut?.secret?.decouverte, tunnel: !!brut?.secret?.tunnel },
+    // L'avion : atterrissages réussis et plus long vol posé (secondes).
+    avion: {
+      poses: Math.floor(positif(brut?.avion?.poses, 1e9)),
+      plusLong: Math.round(positif(brut?.avion?.plusLong, 3600) * 10) / 10,
+    },
   };
 }
 

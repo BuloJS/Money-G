@@ -6,6 +6,7 @@
 
 import * as THREE from "three";
 import { SECRET, TREMPLIN_SECRET, hauteurSol, ileSecrete, surIleSecrete } from "../core/geographie.js";
+import { AXE_AVION, construireAvion } from "./avion.js";
 
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, flatShading: true, ...extra });
 
@@ -351,8 +352,18 @@ export function construireIleSecrete() {
   sable.position.y = -1.65;
   const fond = galette(k + 0.05, k + 0.18, 4, mat(0xc9b27a, { roughness: 1 }));
   fond.position.y = -4.6;
-  ile.add(herbe, sable, fond, volcan(), cascade(S), aerodrome(), palmiers(S));
+  // L'avion, garé dans le hangar, le nez vers la piste (visible une fois acheté).
+  const avion = construireAvion();
+  avion.position.set(SECRET.hangar.w + 0.6, AXE_AVION + 0.04, SECRET.hangar.u);
+  avion.rotation.y = Math.PI / 2;
+  avion.visible = false;
+  avion.userData.id = "avion";
+  ile.add(herbe, sable, fond, volcan(), cascade(S), aerodrome(), palmiers(S), avion);
   g.add(ile);
+  g.userData.garerAvion = (oui) => {
+    avion.visible = oui;
+  };
+  g.userData.allumerAvion = (nuit, t) => avion.userData.allumer(nuit, t);
   g.add(cheminEtTremplin(S));
   const porte = porteTunnel(S);
   g.add(porte);

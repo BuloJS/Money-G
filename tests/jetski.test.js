@@ -118,7 +118,7 @@ test("jet ski : s'achète une fois à la boutique, en pièces", () => {
 });
 
 test("jet ski : les records restent dans l'état du village", () => {
-  const vide = { jetski: { record: 0, sauts: 0, figures: 0 }, circuit: { tour: 0, tours: 0, piste: VERSION_PISTE }, secret: { decouverte: false, tunnel: false } };
+  const vide = { jetski: { record: 0, sauts: 0, figures: 0 }, circuit: { tour: 0, tours: 0, piste: VERSION_PISTE }, secret: { decouverte: false, tunnel: false }, avion: { poses: 0, plusLong: 0 } };
   assert.deepEqual(validerJeux(undefined), vide);
   assert.deepEqual(validerJeux({ jetski: { record: -2, sauts: "x" } }), vide);
   const base = { version: 1, depart: { entreesCumulees: 0, seriesNotees: 0, lieux: 0 }, dotation: { pieces: 0, tickets: 0 } };

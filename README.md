@@ -64,6 +64,7 @@ Deux modes :
 | + | Talus en pente à la place des murs (on glisse dessus, la crête retient sauf à fond), herbe aussi rapide que le goudron, sortie facile du milieu de l'ovale, boost 🚀 sur Maj pour la voiture et le jet ski | ✅ |
 | + | Relief du circuit : deux grandes courbes relevées, une colline qui fait décoller sur la ligne droite du fond | ✅ |
 | + | Île secrète : brèche cachée, tremplin à prendre avec le boost, aérodrome, volcan, cascade et tunnel sous la mer | ✅ |
+| + | Avion (3 000 🪙, après la découverte de l'île secrète) : décollage de l'aérodrome, vol d'arcade au-dessus des îles, aide à l'atterrissage, crash en parachute | ✅ |
 | + | Intérieurs, étape 4 : mobilier et ambiances sonores | à venir |
 
 ## Code

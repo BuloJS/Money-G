@@ -54,18 +54,23 @@ export function decosPosees(journal) {
 }
 
 // Ce que montre la boutique pour un objet : déjà posé, possible, ou ce qui manque.
-export function offreDeco(id, journal, soldes) {
+// `ouvert` : ce qui est débloqué ({ secret: l'île secrète découverte }) ; un
+// objet qui attend autre chose reste caché (`cachee`).
+export function offreDeco(id, journal, soldes, ouvert = {}) {
   const deco = DECOS.find((d) => d.id === id);
   if (!deco) return null;
   const monnaie = COLLECTIONS[deco.collection].monnaie;
+  if (deco.requis && !ouvert[deco.requis] && !decosPosees(journal).has(id)) {
+    return { deco, monnaie, posee: false, possible: false, cachee: true, raison: "Découvre d'abord l'île secrète" };
+  }
   const posee = decosPosees(journal).has(id);
   let raison = null;
   if (!posee && soldes[monnaie] < deco.prix) raison = `Il te manque ${deco.prix - soldes[monnaie]} ${MONNAIES[monnaie].icone}`;
   return { deco, monnaie, posee, possible: !posee && raison === null, raison };
 }
 
-export function acheterDeco(etat, id, soldes, date) {
-  const offre = offreDeco(id, etat.journal, soldes);
+export function acheterDeco(etat, id, soldes, date, ouvert = {}) {
+  const offre = offreDeco(id, etat.journal, soldes, ouvert);
   if (!offre) throw new Error("Décoration inconnue.");
   if (offre.posee) throw new Error("Déjà posée sur l'île.");
   if (!offre.possible) throw new Error(offre.raison);

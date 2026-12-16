@@ -265,6 +265,8 @@ tests/                  node --test, sur src/core et les calculs copiés
   jeux: {                                          // records des mini-jeux
     jetski: { record: 1.3, sauts: 42, figures: 2 },
     circuit: { tour: 23.7, tours: 9, piste: 3 },   // meilleur tour (s), tours bouclés, version du tracé
+    secret: { decouverte: true, tunnel: true },    // l'île secrète trouvée, le tunnel pris
+    avion: { poses: 4, plusLong: 71.5 },           // atterrissages réussis, plus long vol posé (s)
   },
 }
 ```
@@ -542,7 +544,7 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
        le **boost** (ou un turbo) ; à 130 km/h, plouf. En l'air on survole la mer ;
        **retomber dans l'eau** : plouf, retour au garage (records, jauge, meilleur tour et
        secrets gardés).
-     - **Sur l'île** : on roule librement. Un **aérodrome** (piste goudronnée de 52 m,
+     - **Sur l'île** : on roule librement. Un **aérodrome** (piste goudronnée de 66 m,
        hangar à voûte rouge, tour de contrôle, manche à air), un **volcan éteint** (11 m,
        cratère ; ses pentes freinent et font redescendre) et, à son pied, une **falaise et
        sa cascade** (eau qui défile, bassin) ; des palmiers.
@@ -556,6 +558,9 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
        Elle est enregistrée au retour, avec le tunnel, dans `etat.jeux.secret`
        (`{ decouverte, tunnel }`, jamais oubliés) ; le journal le dit. Le panneau du
        circuit donne un indice tant qu'on ne l'a pas trouvée.
+     - **Le hangar** est ouvert vers la piste (seuls ses trois murs arrêtent) : y entrer en
+       voiture range la voiture et fait prendre l'**avion** (s'il est acheté ; sinon, un
+       message dit où l'acheter).
    - **Records** : meilleur tour et tours bouclés, dans `etat.jeux.circuit`, enregistrés au
      retour au garage, avec la version du tracé (`piste`) : un meilleur tour fait sur un
      ancien tracé est oublié, les tours bouclés restent. Jamais de 🪙 ni de 🎟️.
@@ -563,6 +568,39 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      `core/figures.js` (sauts, figures, aimant, communs au jet ski), `core/voiture.js`
      (conduite, drift, talus, boost, sauts, obstacles, chrono), `core/parachute.js` (vol), `rendu/circuit.js` (île, piste, décor, pont),
      `rendu/voiture.js` (voiture, caméra, effets), `rendu/parachute.js` (parachutiste).
+
+10. **Avion** — voler au-dessus des îles depuis l'aérodrome de l'île secrète.
+   - **Achat** : à la boutique de déco (Port et nature), **3 000 🪙**, une fois. Il
+     n'apparaît qu'une fois l'île secrète découverte (`requis: "secret"` dans `DECOS` ;
+     `offreDeco(…, ouvert)` le cache sinon, et l'achat est refusé). Garé dans le hangar, le
+     nez vers la piste ; le toucher ouvre sa fiche (records, commandes, ✈️ Piloter).
+   - **Partir** : « ✈️ Piloter » (boutique ou fiche) met au **seuil de la piste** après un
+     fondu ; ou bien entrer **en voiture dans le hangar**.
+   - **Look** : petit monoplan à hélice rouge et blanc, aile basse, verrière, **pilote
+     casqué**, train fixe ; **feux de navigation** la nuit (rouge à gauche, vert à droite,
+     blanc à la queue, flash qui clignote). Pas un modèle réel.
+   - **Commandes d'arcade** (mêmes zones que les autres engins) : il **avance tout seul** ;
+     un côté = virer (il s'incline tout seul) ; **⤴ tenu = monter** ; les deux côtés =
+     descendre ; 🚀/Maj = boost ; lâché, il se remet à plat. Clavier ← → ↑ (ou Espace) ↓ Maj.
+   - **Décollage** : il accélère seul sur la piste ; ⤴ le lève dès 90 km/h, sinon il se lève
+     tout seul au bout de la piste, puis monte 1,5 s quoi qu'il arrive.
+   - **Atterrissage** libre, sur la piste ou de l'herbe plate (pente < 15 %), en douceur
+     (moins de 4,5 m/s vers le bas, pas trop penché). Arrivé **bas, avant le seuil et dans
+     l'axe** (±10 m, ±30°, sous 14 m), une **aide** l'aligne, règle la descente pour toucher
+     au premier tiers et arrondit près du sol. Posé : il ralentit et s'arrête (au bord de
+     l'eau il s'arrête sur la plage) ; ⤴ pour repartir.
+   - **Crash** : le relief (le volcan, les talus), un **bâtiment** (boîtes, ou ronds assez
+     gros : phare, fontaine, kiosque ; les **arbres ne comptent pas**), l'**eau**, ou un
+     toucher trop dur → **éjection en parachute** (le même que la voiture), puis fin du
+     vol : l'avion retourne au hangar, on revient au village.
+   - **Limites** : au-delà de **60 m** des îles, il fait demi-tour tout seul ; **plafond
+     60 m**. Brouillard repoussé (140 à 420 m).
+   - **Records** : atterrissages réussis et plus long vol posé, dans `etat.jeux.avion`,
+     enregistrés au retour. Jamais de 🪙 ni de 🎟️. Son : un ronronnement grave battu par
+     l'hélice, qui suit la vitesse.
+   - **Code** : `core/avion.js` (vol pur et testé), `core/geographie.js` (`hangarSecret`,
+     `departAvion`, `versPisteAvion`, `distanceTerre`), `rendu/avion.js` (modèle, caméra,
+     fumée, traînées), `ui/son.js` (`moteurAvion`).
 
 ## 9. Hors v1
 

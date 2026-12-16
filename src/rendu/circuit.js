@@ -569,5 +569,7 @@ export function construireArchipel() {
   const secrete = construireIleSecrete();
   g.add(secrete);
   g.userData.ouvrirPorte = secrete.userData.ouvrirPorte;
+  g.userData.garerAvion = secrete.userData.garerAvion;
+  g.userData.allumerAvion = secrete.userData.allumerAvion;
   return g;
 }

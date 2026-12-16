@@ -378,7 +378,7 @@ export const SECRET = {
   demiLarge: 30,
   plage: 3,
   volcan: { u: 20, w: 9, rayon: 15, hauteur: 11, cratere: 3 },
-  aerodrome: { u0: -40, u1: 12, w: -13, largeur: 8 },
+  aerodrome: { u0: -38, u1: 28, w: -13, largeur: 8 },
   hangar: { u: 0, w: -24, long: 11, large: 8, haut: 5 },
   tour: { u: 17, w: -22 },
   manche: { u: -30, w: -22 },
@@ -446,6 +446,47 @@ function rapportSecret(x, z) {
 }
 export function surIleSecrete(x, z, avecPlage = false) {
   return rapportSecret(x, z) <= 1 + (avecPlage ? SECRET.plage / SECRET.demiLarge : 0);
+}
+
+// Le hangar de l'aérodrome : trois murs (le fond et les côtés), grand ouvert
+// vers la piste ; `dedans` dit si l'on est entré.
+export function hangarSecret() {
+  const S = ileSecrete();
+  const h = SECRET.hangar;
+  const murs = [
+    { ...S.depuis(h.u, h.w - h.large / 2), rot: S.cap, hx: 0.25, hz: h.long / 2, h: h.haut },
+    ...[-1, 1].map((s) => ({ ...S.depuis(h.u + (s * h.long) / 2, h.w), rot: S.cap, hx: h.large / 2, hz: 0.25, h: h.haut })),
+  ];
+  const dedans = (x, z) => {
+    const { u, w } = versIleSecrete(x, z);
+    return Math.abs(u - h.u) < h.long / 2 - 0.6 && w - h.w > -h.large / 2 + 0.6 && w - h.w < h.large / 2 - 0.4;
+  };
+  return { ...S.depuis(h.u, h.w), cap: S.cap, murs, dedans };
+}
+
+// L'avion part du seuil de la piste, nez vers l'autre bout (+u).
+export function departAvion() {
+  const S = ileSecrete();
+  const a = SECRET.aerodrome;
+  return { ...S.depuis(a.u0 + 4, a.w), cap: S.cap };
+}
+
+// La piste de l'aérodrome dans son repère : u le long, w en travers (0 = l'axe).
+export function versPisteAvion(x, z) {
+  const { u, w } = versIleSecrete(x, z);
+  return { u, w: w - SECRET.aerodrome.w };
+}
+
+// À quelle distance (m, à peu près) de la terre la plus proche : le village,
+// l'île du circuit ou l'île secrète. Négatif au-dessus d'une île.
+export function distanceTerre(x, z) {
+  const d0 = Math.hypot(x, z) - (RAYON_ILE + 2) * contourIle(Math.atan2(z, x));
+  const dx = x - ILE_CIRCUIT.x;
+  const dz = z - ILE_CIRCUIT.z;
+  const d1 = Math.hypot(dx, dz) - ILE_CIRCUIT.plage * contourCircuit(Math.atan2(dz, dx));
+  const { u, w } = versIleSecrete(x, z);
+  const d2 = (Math.hypot(u / SECRET.demiLong, w / SECRET.demiLarge) - 1) * SECRET.demiLarge;
+  return Math.min(d0, d1, d2);
 }
 
 // La hauteur sur l'île secrète : l'herbe, la plage qui descend, le volcan.

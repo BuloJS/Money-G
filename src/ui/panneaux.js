@@ -29,6 +29,7 @@ export function titreDe(id, projet = null) {
   if (id === "cartes") return "🃏 Cartes Pokémon";
   if (id === "jetski") return "🚤 Jet ski";
   if (id === "circuit") return "🏁 Circuit";
+  if (id === "avion") return "✈️ Avion";
   if (id.startsWith("sci")) {
     if (!projet) return "🏗️ Parcelle SCI";
     const statut = projet.acquise ? "acquise" : projet.construite ? "construite" : "chantier";
@@ -518,10 +519,12 @@ export function panneauParcelle(ctx) {
 export function panneauDeco(ctx) {
   const blocs = Object.entries(COLLECTIONS).map(([cle, col]) => {
     const m = MONNAIES[col.monnaie];
-    const items = ctx.offres.filter((o) => o.deco.collection === cle).map((o) => {
+    const items = ctx.offres.filter((o) => o.deco.collection === cle && !o.cachee).map((o) => {
       const d = o.deco;
       const action = o.posee && d.id === "jetski"
         ? `<button class="bouton principal" data-action="piloter">🌊 Piloter</button>`
+        : o.posee && d.id === "avion"
+        ? `<button class="bouton principal" data-action="voler">✈️ Piloter</button>`
         : o.posee
         ? `<span class="pose">✓ Posée</span>`
         : `<button class="bouton ${o.possible ? "principal" : ""}" data-action="acheter-deco" data-id="${d.id}" ${o.possible ? "" : "disabled"}>${nombre(d.prix)} ${m.icone}</button>`;
@@ -539,8 +542,9 @@ export function panneauDeco(ctx) {
       </section>`;
   }).join("");
   const posees = ctx.offres.filter((o) => o.posee).length;
+  const visibles = ctx.offres.filter((o) => !o.cachee).length;
   return `
-    <p class="discret">Chaque objet s'achète une fois et prend sa place sur l'île. ${posees} sur ${DECOS.length} posés.</p>
+    <p class="discret">Chaque objet s'achète une fois et prend sa place sur l'île. ${posees} sur ${visibles} posés.</p>
     ${blocs}`;
 }
 
@@ -604,10 +608,42 @@ export function panneauCircuit(ctx) {
     <p class="discret">Pour le plaisir : le circuit ne rapporte ni pièces ni tickets.</p>`;
 }
 
+// ------------------------------------------------------------------- avion --
+// ctx : { posee (acheté), poses, plusLong (s), chrono (fn) }
+
+export function panneauAvion(ctx) {
+  if (!ctx.posee) {
+    return `
+      <p>Un hangar vide, au bord de la piste de l'île secrète… Un petit avion
+        à hélice t'attend à la boutique 🌸 (collection Port et nature, 3 000 🪙).</p>
+      <p class="discret">Pour le plaisir : l'avion ne rapporte ni pièces ni tickets.</p>`;
+  }
+  return `
+    <p>Un petit monoplan à hélice, garé dans le hangar de l'île secrète. Décolle
+      de la piste, survole les trois îles, et pose-toi où tu veux : sur la piste
+      ou sur de l'herbe bien plate. Entre dans le hangar en voiture pour le prendre.</p>
+    <p><button class="bouton principal large" data-action="voler">✈️ Piloter</button></p>
+    <ul class="commandes">
+      <li><b>Décoller</b> : il roule tout seul ; tiens ⤴ (↑, Espace) dès qu'il va assez vite, sinon il se lève au bout de la piste.</li>
+      <li><b>Virer</b> : maintiens le côté gauche ou droit de l'écran (← →) ; il s'incline tout seul.</li>
+      <li><b>Monter</b> : tiens ⤴ (↑) · <b>descendre</b> : les deux côtés à la fois (↓) · lâché, il se remet à plat.</li>
+      <li><b>Boost</b> : tiens 🚀 (Maj).</li>
+      <li><b>Se poser</b> : arrive bas, dans l'axe de la piste ; une aide te guide jusqu'au sol. Posé, il s'arrête ; ⤴ pour repartir.</li>
+      <li><b>Crash</b> : le volcan, un bâtiment ou l'eau (les arbres, ça passe) : tu t'éjectes en parachute 🪂 et le vol s'arrête là.</li>
+      <li>Trop loin des îles, il fait demi-tour tout seul ; au-dessus de 60 m, il ne monte plus.</li>
+    </ul>
+    <h3>Records</h3>
+    <dl class="records">
+      <div><dt>Atterrissages réussis</dt><dd>${nombre(ctx.poses)}</dd></div>
+      <div><dt>Plus long vol</dt><dd>${ctx.plusLong > 0 ? ctx.chrono(ctx.plusLong) : "—"}</dd></div>
+    </dl>
+    <p class="discret">Pour le plaisir : l'avion ne rapporte ni pièces ni tickets.</p>`;
+}
+
 // L'île secrète : un indice tant qu'on ne l'a pas trouvée, puis ce qu'on sait.
 function ligneSecret(secret = {}) {
   if (!secret.decouverte) return `<p class="discret">🤫 On raconte qu'une île se cache derrière le circuit… et qu'un passage y mène, pour qui va assez vite.</p>`;
-  return `<p>🗺️ <b>Île secrète découverte</b> · ${secret.tunnel ? "🕳️ tunnel ouvert : la porte près de la brèche y mène" : "la cascade cache peut-être quelque chose…"}</p>`;
+  return `<p>🗺️ <b>Île secrète découverte</b> · ${secret.tunnel ? "🕳️ tunnel ouvert : la porte près de la brèche y mène" : "la cascade cache peut-être quelque chose…"} · ✈️ un aérodrome t'y attend</p>`;
 }
 
 // ----------------------------------------------------------- espace cartes --
