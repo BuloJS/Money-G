@@ -9,7 +9,7 @@ import { textureTexte } from "../textures.js";
 import { silhouette } from "../habitants.js";
 import { construireVoiture } from "../maison.js";
 import { construireSapinNoel } from "../saisons.js";
-import { piece, lampe, tirelire, chat, tapis, meubles, jetable } from "./commun.js";
+import { piece, lampe, tirelire, chat, tapis, meubles, jetable, toutJetable } from "./commun.js";
 
 const DIMENSIONS = [
   { w: 3.4, d: 3, h: 2.2 },
@@ -153,13 +153,6 @@ export function construireInterieurMaison(ctx) {
       toi.userData.corps.rotation.z = Math.sin(t * 1.3) * 0.03;
     },
   };
-}
-
-// Les silhouettes et le sapin créent leurs propres matériaux : on les libère avec la pièce.
-function toutJetable(objet) {
-  objet.traverse((o) => {
-    if (o.material) jetable(o.material);
-  });
 }
 
 // --------------------------------------------------------------- l'étage --

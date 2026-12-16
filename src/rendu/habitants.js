@@ -34,6 +34,20 @@ export function silhouette(peau, habit, chapeau = null) {
   return g;
 }
 
+// Le maire : costume, haut-de-forme et écharpe tricolore.
+export function silhouetteMaire() {
+  const chapeau = new THREE.Group();
+  chapeau.add(cylindre(0.24, 0.04, mat(0x1d1d1d), 0, 1.25, 0, 12));
+  chapeau.add(cylindre(0.16, 0.3, mat(0x1d1d1d), 0, 1.27, 0, 12));
+  const maire = silhouette(0xf1c7a0, { haut: 0x2b2f3a, bas: 0x2b2f3a }, chapeau);
+  for (const [k, c] of [[-1, couleurs.bleu], [0, couleurs.blanc], [1, couleurs.rouge]]) {
+    const bande = bloc(0.07, 0.62, 0.05, c, k * 0.07, 0.4, 0.22);
+    bande.rotation.z = 0.55;
+    maire.userData.corps.add(bande);
+  }
+  return maire;
+}
+
 // Points de passage : le centre de la place et le bout de chaque chemin.
 function destinations() {
   const points = [];
@@ -69,16 +83,7 @@ export function creerHabitants() {
     return p;
   });
 
-  // Le maire : costume, haut-de-forme et écharpe tricolore.
-  const chapeau = new THREE.Group();
-  chapeau.add(cylindre(0.24, 0.04, mat(0x1d1d1d), 0, 1.25, 0, 12));
-  chapeau.add(cylindre(0.16, 0.3, mat(0x1d1d1d), 0, 1.27, 0, 12));
-  const maire = silhouette(0xf1c7a0, { haut: 0x2b2f3a, bas: 0x2b2f3a }, chapeau);
-  for (const [k, c] of [[-1, couleurs.bleu], [0, couleurs.blanc], [1, couleurs.rouge]]) {
-    const bande = bloc(0.07, 0.62, 0.05, c, k * 0.07, 0.4, 0.22);
-    bande.rotation.z = 0.55;
-    maire.userData.corps.add(bande);
-  }
+  const maire = silhouetteMaire();
   maire.userData.id = "maire";
   maire.position.set(EMPLACEMENTS.mairie.x + 2.3, 0, EMPLACEMENTS.mairie.z + 3.6);
   maire.rotation.y = -0.3;

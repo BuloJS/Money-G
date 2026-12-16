@@ -200,6 +200,65 @@ export function tapis(w, d, couleur, rond = false) {
 // Matériaux communs aux meubles.
 export { jetable };
 
+// Les silhouettes et le sapin créent leurs propres matériaux : on les libère avec la pièce.
+export function toutJetable(objet) {
+  objet.traverse((o) => {
+    for (const m of [o.material].flat()) if (m && !m.userData.partage) jetable(m);
+  });
+  return objet;
+}
+
+// Sols.
+export const sols = {
+  parquet: mat(0xb98a5a, { roughness: 0.8 }),
+  marbre: mat(0xe9e4d8, { roughness: 0.35 }),
+  sombre: mat(0x4d5560, { roughness: 0.4, metalness: 0.1 }),
+  damier: damier(),
+};
+
+function damier() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const g = c.getContext("2d");
+  g.fillStyle = "#efe8d8";
+  g.fillRect(0, 0, 64, 64);
+  g.fillStyle = "#7a6a58";
+  g.fillRect(0, 0, 32, 32);
+  g.fillRect(32, 32, 32, 32);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(4, 4);
+  t.magFilter = THREE.NearestFilter;
+  return mat(0xffffff, { map: t, roughness: 0.5 });
+}
+
+// Texture de texte libre dessinée par `dessin(g, largeur, hauteur)` (jetable avec son matériau).
+export function textureDessin(largeur, hauteur, dessin) {
+  const c = document.createElement("canvas");
+  c.width = largeur;
+  c.height = hauteur;
+  dessin(c.getContext("2d"), largeur, hauteur);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+// Panneau plat portant une texture (face vers +z local).
+export function plaque(largeur, hauteur, texture, { brille = 0 } = {}) {
+  const m = jetable(new THREE.MeshStandardMaterial({ map: texture, roughness: 0.7, emissive: brille ? 0xffffff : 0x000000, emissiveMap: brille ? texture : null, emissiveIntensity: brille }));
+  return new THREE.Mesh(new THREE.PlaneGeometry(largeur, hauteur), m);
+}
+
+// Ajuste la police pour qu'un texte tienne dans `largeur`.
+export function ajuster(g, texte, largeur, taille, gras = true, min = 12) {
+  let t = taille;
+  do g.font = `${gras ? "bold " : ""}${t}px system-ui, sans-serif`;
+  while (g.measureText(texte).width > largeur && --t > min);
+  return t;
+}
+
 export const meubles = {
   bois: mat(0x9b6a3f),
   boisClair: mat(0xc99a63),

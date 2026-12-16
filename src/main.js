@@ -21,7 +21,7 @@ import { heureActuelle } from "./rendu/ciel.js";
 import { saisonDe } from "./core/saisons.js";
 import { ajouterCarte, cartesDe, cartesTriees, modifierCarte, supprimerCarte, valeurCollection } from "./core/cartes.js";
 import { CREATURES_MAX } from "./rendu/creatures.js";
-import { accesInterieur, contenuMaison, phraseOccupant } from "./core/interieurs.js";
+import { accesInterieur, contenuBourse, contenuMairie, contenuMaison, phraseCourtier, phraseOccupant } from "./core/interieurs.js";
 import { titreDe, panneauBatiment, panneauCartes, panneauDeco, panneauParcelle } from "./ui/panneaux.js";
 import { activerSon, clic, jingle, preparerSon, sonActif } from "./ui/son.js";
 import { afficherCarte, fermerCarte } from "./ui/carte.js";
@@ -55,7 +55,32 @@ const monde = creerMonde($("#scene"), { surChoix: choisir, bulle: $("#bulle"), f
 // Un tap : un habitant parle, un bâtiment ouvre son panneau, le vide ferme.
 // Deux taps rapides sur un bâtiment : on entre. Dans une pièce : un objet
 // montre sa fiche, un occupant parle.
-let dernierTap = { id: null, t: 0 };
+let dernierTap = { id: null, t: 0, x: 0, y: 0 };
+let dernierAppui = { x: 0, y: 0 };
+$("#scene").addEventListener("pointerdown", (e) => {
+  dernierAppui = { x: e.clientX, y: e.clientY };
+});
+// Le premier tap ouvre le panneau, qui peut recouvrir le bâtiment (à droite sur
+// ordinateur) : un second tap au même endroit compte quand même comme double tap.
+let avalerClic = false;
+document.addEventListener("pointerdown", (e) => {
+  if (e.target === $("#scene") || !(dernierTap.id in BATIMENTS) || monde.dedans()) return;
+  const proche = Math.hypot(e.clientX - dernierTap.x, e.clientY - dernierTap.y) < 40;
+  if (!proche || performance.now() - dernierTap.t > 450) return;
+  e.preventDefault();
+  e.stopPropagation();
+  avalerClic = true;
+  const id = dernierTap.id;
+  dernierTap = { id: null, t: 0, x: 0, y: 0 };
+  entrer(id);
+}, true);
+document.addEventListener("click", (e) => {
+  if (!avalerClic) return;
+  avalerClic = false;
+  e.preventDefault();
+  e.stopPropagation();
+}, true);
+
 function choisir(id) {
   if (id && typeof id === "object") {
     montrerFiche(id.fiche);
@@ -64,7 +89,8 @@ function choisir(id) {
   }
   if (id?.startsWith("occupant:")) {
     fermerFiche();
-    monde.parler(id, phraseOccupant(id, { instantane, etat, heure: heureActuelle(), graine: tour++ }), 4.5);
+    const texte = phraseInterieur(id);
+    monde.parler(id, texte, Math.min(8, 3 + texte.length / 22));
     clic();
     return;
   }
@@ -74,7 +100,7 @@ function choisir(id) {
   }
   const maintenant = performance.now();
   const double = id && id === dernierTap.id && maintenant - dernierTap.t < 450;
-  dernierTap = { id, t: maintenant };
+  dernierTap = { id, t: maintenant, ...dernierAppui };
   if (double && id in BATIMENTS) {
     entrer(id);
     return;
@@ -471,13 +497,25 @@ const astuceVue = () => {
   }
 };
 
+// Ce que la pièce montre ; la pièce n'est reconstruite que si cela change.
 function ctxInterieur(id, niveaux = calculer().niveaux) {
   const niveau = niveaux[id].niveau;
+  const contenu = id === "bourse" ? contenuBourse(instantane, { niveau })
+    : id === "mairie" ? contenuMairie(instantane, etat, { niveau, date: dateAchat() })
+    : contenuMaison(instantane, etat, { niveau });
   return {
-    contenu: contenuMaison(instantane, etat, { niveau }),
+    contenu,
     materiau: materiauActuel(etat?.journal ?? [], id),
     noel: saisonDe(dateAchat(), SAISON_FORCEE).noel,
   };
+}
+
+// Les occupants : le maire garde ses phrases de l'île, le courtier commente le portefeuille.
+function phraseInterieur(id) {
+  const heure = heureActuelle();
+  if (id === "occupant:maire") return phraseDuMaire(ctxPhrases());
+  if (id === "occupant:courtier") return phraseCourtier(instantane, { heure, graine: tour++ });
+  return phraseOccupant(id, { instantane, etat, heure, graine: tour++ });
 }
 
 async function entrer(id) {
@@ -504,13 +542,19 @@ async function entrer(id) {
 async function sortir() {
   ouvrir(null);
   fermerFiche();
-  if (!(await monde.sortir())) return;
+  const fait = await monde.sortir();
+  sortieDemandee = false;
+  if (!fait) return;
   document.body.classList.remove("dedans");
   $("#barre-interieur").hidden = true;
 }
 
 // Sortir passe par l'historique, pour que le bouton retour reste cohérent.
+// Une seule demande à la fois : deux Échap rapides ne doivent pas quitter la page.
+let sortieDemandee = false;
 function quitter() {
+  if (sortieDemandee || !monde.dedans()) return;
+  sortieDemandee = true;
   if (history.state?.interieur) history.back();
   else sortir();
 }
@@ -640,16 +684,20 @@ function marquerVisite({ montrer = "dialogue" } = {}) {
 
 // ------------------------------------------------------------ habitants --
 let tour = 0;
-function faireParler(id) {
-  if (!instantane) return;
+function ctxPhrases() {
   const { niveaux, soldes } = calculer();
-  const ctx = {
+  return {
     instantane, etat, niveaux, soldes,
     quetes: etat ? quetesEnCours(instantane, etat, dateAchat()) : [],
     heure: heureActuelle(),
     graine: tour,
     saison: saisonDe(dateAchat(), SAISON_FORCEE),
   };
+}
+
+function faireParler(id) {
+  if (!instantane) return;
+  const ctx = ctxPhrases();
   const liste = phrasesHabitants(ctx);
   // Parcourt les phrases dans un ordre qui change, sans répéter la précédente.
   const texte = id === "maire" ? phraseDuMaire(ctx) : liste[(tour * 7 + 3) % liste.length];

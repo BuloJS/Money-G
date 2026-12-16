@@ -349,11 +349,15 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      grise si vide ; le cadre **Patrimoine** (total et barre des parts du bilan). Niveau 1 :
      salon et **garage** avec la voiture déclarée. Niveau 2 : **chambre** en mezzanine,
      escalier (le cadre monte au mur de la chambre). Niveau 3 : salon plus grand.
-   - **Bourse** : un écran par ligne (vert ou rouge, taille selon le poids), bandeau qui
-     défile, horloge. **Cinéma** : fauteuils rouges, l'écran passe la série en tête, le
+   - **Bourse** : un écran par ligne (vert en plus-value, rouge en moins-value, plus grand
+     si la ligne pèse lourd ; 6, 9 puis 12 écrans selon le niveau, les plus grosses lignes
+     d'abord), bandeau des cours qui défile, horloge à l'heure, bureau du courtier dont la
+     façade affiche la valeur du portefeuille. **Cinéma** : fauteuils rouges, l'écran passe la série en tête, le
      podium en affiches dans le hall ; plus de rangs avec les niveaux. **Bar** : comptoir,
      carte avec une punaise par ville, trophées, ardoise. **Mairie** : tableau en liège des
-     quêtes en cours avec leurs jauges, mur des médailles, plan des parcelles SCI.
+     quêtes en cours avec leurs jauges (4, 6 puis 8 fiches), mur des médailles (une par
+     réussite : or pour une quête libre, argent pour un palier, cuivre pour un chantier SCI),
+     maquettes des trois parcelles SCI sur la table (libre, chantier, construite, acquise).
    - **Mobilier** (🛋️, boutique dans la pièce) : acheté une fois, posé à une place fixe,
      purement décoratif (journal, aucun effet sur les niveaux ni le patrimoine).
      Maison 🪙 : plante 200, tapis 300, canapé 600, bibliothèque 900, cheminée 1 500 (feu la
@@ -363,12 +367,14 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      projecteur ancien 200, rideau rouge 300. Bar 🎟️ : plantes suspendues 50, fléchettes 60,
      juke-box 80, néon 120, billard 250.
    - **Son** (s'il est activé) : une ambiance par lieu ; les vagues se taisent à l'intérieur.
-   - **Livraison par étapes** : 1. Maison et tout le système ✅ · 2. Bourse et Mairie ·
+   - **Livraison par étapes** : 1. Maison et tout le système ✅ · 2. Bourse et Mairie ✅ ·
      3. Cinéma et Bar · 4. Mobilier et son.
    - **Code** : `core/interieurs.js` (accès, contenu de la Maison, phrases des occupants,
      pur et testé), `rendu/interieur.js` (scène à part, murs qui se cachent, lumière),
      `rendu/interieurs/commun.js` (pièce, fenêtres, lampes, tirelire, chat),
-     `rendu/interieurs/maison.js`.
+     `rendu/interieurs/maison.js`, `bourse.js`, `mairie.js`.
+   - **Double tap** : le premier tap ouvre le panneau, qui peut recouvrir le bâtiment ; un
+     second tap au même endroit dans la foulée entre quand même.
 
 ## 9. Hors v1
 

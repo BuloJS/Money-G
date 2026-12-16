@@ -5,8 +5,10 @@ import * as THREE from "three";
 import { liberer } from "./liberer.js";
 import { reglerLampes, reglerVitres } from "./interieurs/commun.js";
 import { construireInterieurMaison } from "./interieurs/maison.js";
+import { construireInterieurBourse } from "./interieurs/bourse.js";
+import { construireInterieurMairie } from "./interieurs/mairie.js";
 
-const CONSTRUCTEURS = { maison: construireInterieurMaison };
+const CONSTRUCTEURS = { maison: construireInterieurMaison, bourse: construireInterieurBourse, mairie: construireInterieurMairie };
 
 const FOND_JOUR = new THREE.Color(0xd9ecf5);
 const FOND_NUIT = new THREE.Color(0x141a2e);

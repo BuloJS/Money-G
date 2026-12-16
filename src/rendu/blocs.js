@@ -38,6 +38,8 @@ export const couleurs = {
   orange: std(0xe0832f),
   ampoule: std(0xfff1b8, { emissive: 0xffd36b, emissiveIntensity: 0.9 }),
 };
+// Matériaux partagés : jamais libérés avec une construction (voir toutJetable).
+for (const m of Object.values(couleurs)) m.userData.partage = true;
 
 export function bloc(w, h, d, materiau, x = 0, y = 0, z = 0) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), materiau);
