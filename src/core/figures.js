@@ -47,17 +47,17 @@ export function tournerFigures(f, entrees, dt) {
 }
 
 // Tours entiers réussis d'une figure, ou null si l'on retombe au milieu d'un tour.
-function toursReussis(valeur) {
+function toursReussis(valeur, tolerance) {
   const reste = valeur - Math.floor(valeur);
-  if (reste > TOLERANCE && reste < 1 - TOLERANCE) return null;
+  if (reste > tolerance && reste < 1 - tolerance) return null;
   return Math.round(valeur);
 }
 
 // À l'arrivée : la durée du saut, les tours réussis de chaque figure, et si
-// l'on est retombé de travers. Remet l'engin au sol (sans toucher à y).
-export function bilanAtterrissage(e) {
+// l'on est retombé de travers (`tolerance` : la fraction de tour pardonnée). Remet l'engin au sol (sans toucher à y).
+export function bilanAtterrissage(e, tolerance = TOLERANCE) {
   const duree = Math.round(e.tAir * 10) / 10;
-  const tours = Object.fromEntries(Object.keys(FIGURES).map((k) => [k, toursReussis(e.figures[k])]));
+  const tours = Object.fromEntries(Object.keys(FIGURES).map((k) => [k, toursReussis(e.figures[k], tolerance)]));
   const rate = Object.values(tours).some((n) => n === null);
   const total = rate ? 0 : tours.vrille + tours.tonneau + tours.salto;
   e.enLair = false;

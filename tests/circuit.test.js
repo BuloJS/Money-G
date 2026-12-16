@@ -130,8 +130,8 @@ test("voiture : une figure réussie lance le turbo, une figure pas finie fait ca
   assert.ok(reussi.s.turbo > 0);
   const apres = conduire(reussi.s, rien, 0.5, 1, [], []).s;
   assert.ok(apres.v > VITESSES.route, `le turbo pousse au-delà de la pointe (${apres.v.toFixed(1)})`);
-  // Le salto tenu jusqu'au sol : il n'a pas le temps de finir son tour.
-  const rate = conduire(s0, (i) => ({ ...rien, saut: i === 0, frein: i > 0 && i < 36 }), 0.9, 0, [], []);
+  // Un salto lancé trop tard : il n'a pas le temps de finir son tour.
+  const rate = conduire(s0, (i) => ({ ...rien, saut: i === 0, frein: i >= 20 && i < 50 }), 0.9, 0, [], []);
   assert.ok(rate.evenements.some((e) => e.type === "rate"));
   assert.ok(rate.s.v < VITESSES.route * 0.5);
   assert.ok(TURBO.bonus > 0);

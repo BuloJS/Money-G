@@ -25,6 +25,14 @@ const VIRAGE = 1.9; // rad/s
 // Aimant à tremplin : volant lâché, si un tremplin est droit devant, dans son
 // axe, on se cale doucement sur son milieu.
 const AIMANT = { portee: 22, force: 1.6 };
+// La glisse : le nez suit le volant (cap), la voiture va où elle va (dir).
+// La direction rattrape le nez d'autant plus vite que le sol accroche et
+// qu'on roule lentement ; à vive allure, elle drifte dans les courbes, sans
+// que la courbe soit plus large (en virage tenu, les deux tournent ensemble).
+const ADHERENCE = { piste: 5, route: 5, herbe: 3, sable: 2.5 }; // par seconde
+const FREIN_GLISSE = 5; // m/s², fois le sinus de l'angle de glisse
+// Plus de tolérance à l'arrivée que le jet ski : les figures ratées sont rares.
+const TOLERANCE = 0.3;
 export const RAYON_VOITURE = 0.55;
 
 // Devant le garage, sur la route goudronnée, tournée vers le pont.
@@ -32,7 +40,7 @@ export const DEPART_GARAGE = { x: -5.4, z: -5.2, cap: Math.PI };
 
 export function nouvelleVoiture(depart = DEPART_GARAGE) {
   return {
-    x: depart.x, z: depart.z, cap: depart.cap, v: 0, volant: 0, y: hauteurSol(depart.x, depart.z), vy: 0,
+    x: depart.x, z: depart.z, cap: depart.cap, dir: depart.cap, glisse: 0, v: 0, volant: 0, y: hauteurSol(depart.x, depart.z), vy: 0,
     enLair: false, tAir: 0, figures: sansFigure(), sauts: 0, record: 0, recordFigures: 0,
     turbo: 0, sol: surface(depart.x, depart.z) ?? "route",
     tour: nouveauTour(),
@@ -69,12 +77,23 @@ export function pasVoiture(s, entrees, dt, t, obstacles = [], tremplins = decorC
     const prise = Math.min(1, v / 1.5) * (0.35 + 0.65 * Math.min(1, v / 6));
     e.cap = angle(e.cap - e.volant * VIRAGE * prise * Math.sign(e.v) * dt);
     if (sens === 0 && !freine && e.v > 4) viserTremplin(e, dt, tremplins, AIMANT);
+    const dir0 = e.dir ?? e.cap;
+    if (e.v <= 0) e.dir = e.cap;
+    else {
+      const accroche = ADHERENCE[e.sol] + Math.max(0, 14 - v) * 2;
+      e.dir = angle(dir0 + angle(e.cap - dir0) * Math.min(1, accroche * dt));
+    }
+    e.glisse = angle(e.cap - e.dir);
+    if (Math.abs(e.glisse) > 0.1) e.v = Math.max(0, e.v - Math.abs(Math.sin(e.glisse)) * FREIN_GLISSE * dt);
+  } else {
+    e.glisse = 0;
   }
+  e.dir ??= e.cap;
 
   const ax = e.x;
   const az = e.z;
-  e.x += Math.sin(e.cap) * e.v * dt;
-  e.z += Math.cos(e.cap) * e.v * dt;
+  e.x += Math.sin(e.dir) * e.v * dt;
+  e.z += Math.cos(e.dir) * e.v * dt;
 
   // L'eau : on glisse le long du bord (un axe à la fois), sinon on s'arrête.
   if (surface(e.x, e.z) === null) {
@@ -94,15 +113,16 @@ export function pasVoiture(s, entrees, dt, t, obstacles = [], tremplins = decorC
     if (!touche) continue;
     e.x += touche.nx * (touche.sortie + 0.001);
     e.z += touche.nz * (touche.sortie + 0.001);
-    const contre = Math.sin(e.cap) * touche.nx + Math.cos(e.cap) * touche.nz;
+    const contre = Math.sin(e.dir) * touche.nx + Math.cos(e.dir) * touche.nz;
     if (contre < -0.5 && Math.abs(e.v) > 4) evenements.push({ type: "choc" });
     e.v *= 1 + Math.min(0, contre) * 0.8;
     // On longe le mur : le cap pivote vers la tangente, pour ne jamais
     // rester collé de face (à l'arrêt, une voiture ne tourne plus).
     if (contre < 0 && e.v >= 0 && !freine) {
-      const cote = Math.cos(e.cap) * touche.nx - Math.sin(e.cap) * touche.nz >= 0 ? 1 : -1;
+      const cote = Math.cos(e.dir) * touche.nx - Math.sin(e.dir) * touche.nz >= 0 ? 1 : -1;
       const tangente = Math.atan2(-touche.nz * cote, touche.nx * cote);
-      e.cap = angle(e.cap + angle(tangente - e.cap) * Math.min(1, 6 * dt));
+      e.cap = angle(e.dir + angle(tangente - e.dir) * Math.min(1, 6 * dt));
+      e.dir = e.cap;
       e.v = Math.max(e.v, 1.5);
     }
   }
@@ -144,19 +164,20 @@ function tremplin(e, tremplins, evenements) {
   if (!sous) return;
   const { tremplin: b, dansLAxe, u, w, ax, az } = sous;
   if (dansLAxe > 0.35 && e.v > 3) {
-    decoller(e, b.mega ? 4 + e.v * 0.35 : 2.5 + e.v * 0.25, evenements, b.mega ? "mega" : "bosse");
+    decoller(e, b.mega ? 5 + e.v * 0.42 : 3 + e.v * 0.3, evenements, b.mega ? "mega" : "bosse");
     return;
   }
   const sortie = Math.sign(w || 1) * (b.largeur / 2 + RAYON_VOITURE);
   e.x = b.x + u * ax + sortie * az;
   e.z = b.z + u * az - sortie * ax;
   glisser(e, Math.sign(w || 1) * az, -Math.sign(w || 1) * ax, evenements);
+  e.dir = e.cap;
 }
 
 // Retomber : de travers (au milieu d'une figure), on cale presque ; une
 // figure réussie lance le turbo.
 function atterrir(e, sol, evenements) {
-  const { duree, tours, rate, total } = bilanAtterrissage(e);
+  const { duree, tours, rate, total } = bilanAtterrissage(e, TOLERANCE);
   e.y = sol;
   if (rate) {
     e.v *= 0.3;
