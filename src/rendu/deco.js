@@ -4,6 +4,8 @@
 
 import * as THREE from "three";
 import { bloc, cylindre, couleurs } from "./blocs.js";
+import { construireJetski } from "./jetski.js";
+import { DEPART } from "../core/jetski.js";
 
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, flatShading: true, ...extra });
 const deg = (d) => (d * Math.PI) / 180;
@@ -226,7 +228,25 @@ function kiosque() {
   return g;
 }
 
-const FABRIQUES = { fleurs, bancs, lampadaires, voilier, fontaine, phare, fanions, lampions, feu, kiosque };
+// Le jet ski attend au bout du ponton, nez vers le large. On le touche pour
+// partir en balade ; pendant la balade, l'engin amarré disparaît.
+function jetski() {
+  const g = new THREE.Group();
+  const engin = construireJetski();
+  g.add(engin);
+  // Une bouée d'amarrage et son bout.
+  const bouee = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.08, 6, 12), mat(0xe8452c));
+  bouee.rotation.x = Math.PI / 2;
+  bouee.position.set(-0.75, 0.2, -0.9);
+  g.add(bouee);
+  g.position.set(DEPART.x, -0.55, DEPART.z);
+  g.rotation.y = DEPART.cap;
+  g.userData.id = "jetski";
+  g.userData.engin = engin;
+  return g;
+}
+
+const FABRIQUES = { fleurs, bancs, lampadaires, voilier, fontaine, phare, jetski, fanions, lampions, feu, kiosque };
 
 export function creerDecos() {
   const groupe = new THREE.Group();
@@ -260,10 +280,19 @@ export function creerDecos() {
     const f = objets.feu.userData;
     f.flammes.children.forEach((c, i) => c.scale.set(1, 0.8 + Math.abs(Math.sin(t * (7 + i * 2.3) + i)) * 0.45, 1));
     f.lumiere.intensity = objets.feu.visible ? (0.4 + nuit * 6) * (0.85 + Math.sin(t * 11) * 0.15) : 0;
+    const j = objets.jetski;
+    j.position.y = -0.55 + Math.sin(t * 1.3) * 0.06;
+    j.rotation.z = Math.sin(t * 1.1 + 1) * 0.04;
     const v = objets.voilier;
     v.position.y = -0.55 + Math.sin(t * 1.1 - 0.6) * 0.08;
     v.rotation.z = Math.sin(t * 0.9) * 0.05;
   }
 
-  return { groupe, afficher, animer };
+  // Pendant la balade, l'engin n'est plus au ponton.
+  function amarrer(present) {
+    objets.jetski.userData.engin.visible = present;
+  }
+  const touchables = () => [objets.jetski].filter((o) => o.visible && o.userData.engin.visible);
+
+  return { groupe, afficher, animer, amarrer, touchables };
 }

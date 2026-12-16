@@ -53,6 +53,7 @@ Deux modes :
 | + | Intérieurs, étape 1 : entrer dans la Maison (tirelires, cadre du patrimoine, garage, chambre, toi et le chat) | ✅ |
 | + | Intérieurs, étape 2 : Bourse (écrans des lignes, bandeau, courtier) et Mairie (quêtes, médailles, maquettes SCI, maire) | ✅ |
 | + | Intérieurs, étape 3 : Cinéma (écran, affiches, fauteuils, projectionniste) et Bar (comptoir, carte des villes, trophées, ardoise, barman) | ✅ |
+| + | Jet ski au ponton (🌸, 800 🪙) : balade libre, bosses, sauts et vrilles, records | ✅ |
 | + | Intérieurs, étape 4 : mobilier et ambiances sonores | à venir |
 
 ## Code

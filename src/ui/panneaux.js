@@ -27,6 +27,7 @@ const ICONES_SCI = { libre: "🏗️", chantier: "🏗️", construite: "🏡", 
 export function titreDe(id, projet = null) {
   if (id === "deco") return "🌸 Déco de l'île";
   if (id === "cartes") return "🃏 Cartes Pokémon";
+  if (id === "jetski") return "🚤 Jet ski";
   if (id.startsWith("sci")) {
     if (!projet) return "🏗️ Parcelle SCI";
     const statut = projet.acquise ? "acquise" : projet.construite ? "construite" : "chantier";
@@ -516,7 +517,9 @@ export function panneauDeco(ctx) {
     const m = MONNAIES[col.monnaie];
     const items = ctx.offres.filter((o) => o.deco.collection === cle).map((o) => {
       const d = o.deco;
-      const action = o.posee
+      const action = o.posee && d.id === "jetski"
+        ? `<button class="bouton principal" data-action="piloter">🌊 Piloter</button>`
+        : o.posee
         ? `<span class="pose">✓ Posée</span>`
         : `<button class="bouton ${o.possible ? "principal" : ""}" data-action="acheter-deco" data-id="${d.id}" ${o.possible ? "" : "disabled"}>${nombre(d.prix)} ${m.icone}</button>`;
       return `
@@ -536,6 +539,28 @@ export function panneauDeco(ctx) {
   return `
     <p class="discret">Chaque objet s'achète une fois et prend sa place sur l'île. ${posees} sur ${DECOS.length} posés.</p>
     ${blocs}`;
+}
+
+// ----------------------------------------------------------------- jet ski --
+// ctx : { record (secondes), sauts }
+
+export function panneauJetski(ctx) {
+  const record = ctx.record > 0 ? `${String(ctx.record).replace(".", ",")} s` : "—";
+  return `
+    <p>Balade libre autour de l'île. Des bosses orange flottent au large :
+      prends-les bien dans l'axe pour décoller.</p>
+    <p><button class="bouton principal large" data-action="piloter">🌊 Piloter</button></p>
+    <ul class="commandes">
+      <li><b>Tourner</b> : maintiens le côté gauche ou droit de l'écran (← → au clavier)</li>
+      <li><b>Freiner</b> : les deux côtés à la fois (↓)</li>
+      <li><b>Sauter</b> : bouton ⤴ (Espace) ; en l'air, encore ⤴ pour une vrille 🌀</li>
+    </ul>
+    <h3>Records</h3>
+    <dl class="records">
+      <div><dt>Plus long saut</dt><dd>${record}</dd></div>
+      <div><dt>Sauts réussis</dt><dd>${nombre(ctx.sauts)}</dd></div>
+    </dl>
+    <p class="discret">Pour le plaisir : le jet ski ne rapporte ni pièces ni tickets.</p>`;
 }
 
 // ----------------------------------------------------------- espace cartes --

@@ -37,6 +37,19 @@
   <button id="interieur-panneau" class="rond" aria-label="Ouvrir le panneau du bâtiment" title="Panneau">📋</button>
 </div>
 
+<!-- Au guidon du jet ski. -->
+<div id="pilotage" class="pilotage" hidden>
+  <div id="pilotage-zone" class="pilotage-zone" aria-hidden="true">
+    <span class="fleche g">◀</span><span class="fleche d">▶</span>
+  </div>
+  <div class="pilotage-haut">
+    <button id="pilotage-quitter" class="bouton sortir">⚓ Ponton</button>
+    <span id="pilotage-hud" class="pilotage-hud"></span>
+  </div>
+  <p id="pilotage-msg" class="pilotage-msg" hidden></p>
+  <p id="pilotage-aide" class="pilotage-aide">Maintiens à gauche ou à droite pour tourner · ⤴ pour sauter<span class="clavier"> · ← → Espace</span></p>
+  <button id="pilotage-saut" class="pilotage-saut" aria-label="Sauter">⤴</button>
+</div>
 <div id="fiche" class="fiche" hidden role="status">
   <button id="fiche-fermer" class="rond" aria-label="Fermer la fiche">✕</button>
   <h3 id="fiche-titre"></h3>

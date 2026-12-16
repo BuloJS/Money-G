@@ -262,6 +262,7 @@ tests/                  node --test, sur src/core et les calculs copiés
   quetes: [ /* quêtes libres (M3) */ ],
   seuils: { /* surcharges des réglages (M3) */ },
   derniereVisite: { /* instantané pour le récap (M4) */ },
+  jeux: { jetski: { record: 1.3, sauts: 42 } },   // records du jet ski
 }
 ```
 
@@ -378,6 +379,33 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      `rendu/interieurs/maison.js`, `bourse.js`, `mairie.js`, `cinema.js`, `bar.js`.
    - **Double tap** : le premier tap ouvre le panneau, qui peut recouvrir le bâtiment ; un
      second tap au même endroit dans la foulée entre quand même.
+
+7. **Jet ski** — balade libre autour de l'île, avec des petits sauts.
+   - **Achat** : déco « Port et nature » 🚤 à 800 🪙, une fois. Il attend au bout du
+     ponton, nez vers le large ; le toucher ouvre son panneau (« 🌊 Piloter », commandes,
+     records), et la boutique 🌸 propose aussi « 🌊 Piloter » une fois qu'il est posé.
+   - **Vue** : caméra en perspective derrière l'engin, qui suit les virages et monte un peu
+     avec les sauts ; brume à la couleur de l'horizon ; un anneau d'eau prolonge la mer et
+     quelques îlots à palmier meublent l'horizon. Le reste de l'interface est caché.
+   - **Commandes** : il accélère tout seul. Téléphone : tenir le côté gauche ou droit de
+     l'écran pour tourner, les deux à la fois pour freiner, bouton ⤴ pour sauter. Clavier :
+     ← → (ou Q D), ↓ pour freiner, Espace pour sauter, Échap pour rentrer.
+   - **Sauts** : petit saut au bouton (≈ 0,7 s) ; **bosses** orange flottantes (une droit
+     devant le ponton, six à 27 m, trois à 36 m) qui font décoller d'autant plus haut qu'on
+     va vite, si on les prend dans l'axe (par le côté, ce sont des obstacles). En l'air, ⤴
+     lance une **vrille** : finie avant de toucher l'eau, « 🌀 Vrille ! » ; pas finie, plouf
+     et on repart doucement.
+   - **Limites** : on glisse le long de la plage, du ponton, de la barque et du voilier ; un
+     mur invisible à 46 m ramène vers l'île.
+   - **Effets** : écume en V derrière, gerbe à pleine vitesse, éclaboussures à l'atterrissage,
+     ombre ronde sous l'engin qui dit la hauteur, phare avant la nuit ; moteur dont la note
+     suit la vitesse et plouf (si le son est activé).
+   - **Records** : plus long saut et nombre de sauts, dans `etat.jeux.jetski`, enregistrés au
+     retour au ponton. Ils ne rapportent **jamais** de 🪙 ni de 🎟️.
+   - **Sortir** : « ⚓ Ponton », bouton retour du téléphone ou Échap (fondu au noir).
+   - **Code** : `core/jetski.js` (pilotage pur et testé : vitesse, virage, houle, plage,
+     obstacles, bosses, sauts, vrille, records), `rendu/jetski.js` (modèle, bosses, îlots,
+     sillage, caméra), l'engin amarré dans `rendu/deco.js`.
 
 ## 9. Hors v1
 

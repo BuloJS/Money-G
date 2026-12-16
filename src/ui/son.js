@@ -107,3 +107,52 @@ export function jingle() {
   if (!actif || !ctx) return;
   [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => note(f, i * 0.11, 0.35, { force: 0.18 }));
 }
+
+// ------------------------------------------------------------- jet ski --
+// Un moteur : dent de scie filtrée dont la note suit la vitesse.
+let moteur = null;
+
+export function moteurJetski(marche) {
+  if (marche && actif && ctx && !moteur) {
+    const osc = ctx.createOscillator();
+    osc.type = "sawtooth";
+    osc.frequency.value = 55;
+    const filtre = ctx.createBiquadFilter();
+    filtre.type = "lowpass";
+    filtre.frequency.value = 420;
+    const volume = ctx.createGain();
+    volume.gain.value = 0;
+    volume.gain.setTargetAtTime(0.06, ctx.currentTime, 0.2);
+    osc.connect(filtre).connect(volume).connect(maitre);
+    osc.start();
+    moteur = { osc, volume };
+  } else if (!marche && moteur) {
+    const { osc, volume } = moteur;
+    volume.gain.setTargetAtTime(0, ctx.currentTime, 0.1);
+    osc.stop(ctx.currentTime + 0.5);
+    moteur = null;
+  }
+}
+
+export function regimeJetski(vitesse, enLair) {
+  if (!moteur) return;
+  moteur.osc.frequency.setTargetAtTime(50 + vitesse * 8 + (enLair ? 45 : 0), ctx.currentTime, 0.12);
+}
+
+// Plouf : un souffle de bruit qui retombe.
+export function plouf(force = 1) {
+  if (!actif || !ctx) return;
+  const duree = 0.5;
+  const tampon = ctx.createBuffer(1, Math.floor(ctx.sampleRate * duree), ctx.sampleRate);
+  const d = tampon.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 2);
+  const source = ctx.createBufferSource();
+  source.buffer = tampon;
+  const filtre = ctx.createBiquadFilter();
+  filtre.type = "lowpass";
+  filtre.frequency.value = 900;
+  const volume = ctx.createGain();
+  volume.gain.value = 0.25 * force;
+  source.connect(filtre).connect(volume).connect(maitre);
+  source.start();
+}

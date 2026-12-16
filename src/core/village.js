@@ -5,6 +5,7 @@ import { instantaneDeDepart } from "./economie.js";
 import { DOTATION_PAR_DEFAUT, PARCELLES } from "./reglages.js";
 import { validerPossessions } from "./possessions.js";
 import { validerCartes } from "./cartes.js";
+import { validerJeux } from "./jetski.js";
 
 export const VERSION = 1;
 
@@ -22,6 +23,7 @@ export function nouvelEtat(instantane, { dotation = DOTATION_PAR_DEFAUT, date })
     seuils: {},
     possessions: { voiture: null },
     cartes: [],
+    jeux: validerJeux(null),
     derniereVisite: null,
   };
 }
@@ -46,6 +48,7 @@ export function validerEtat(brut) {
     seuils: brut.seuils && typeof brut.seuils === "object" ? brut.seuils : {},
     possessions: validerPossessions(brut.possessions), // absent des états d'avant le garage
     cartes: validerCartes(brut.cartes), // absent des états d'avant l'espace cartes
+    jeux: validerJeux(brut.jeux), // records du jet ski, absents avant lui
     derniereVisite: brut.derniereVisite && typeof brut.derniereVisite.date === "string" ? brut.derniereVisite : null,
   };
 }

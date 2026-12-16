@@ -153,6 +153,7 @@ export const DECOS = [
   { id: "voilier", nom: "Voilier au ponton", icone: "⛵", collection: "port", prix: 300 },
   { id: "fontaine", nom: "Fontaine", icone: "⛲", collection: "port", prix: 400 },
   { id: "phare", nom: "Phare", icone: "🗼", collection: "port", prix: 500, detail: "tourne la nuit" },
+  { id: "jetski", nom: "Jet ski au ponton", icone: "🚤", collection: "port", prix: 800, detail: "pilote autour de l'île, avec des sauts" },
   { id: "fanions", nom: "Fanions", icone: "🎏", collection: "fete", prix: 20 },
   { id: "lampions", nom: "Lampions", icone: "🏮", collection: "fete", prix: 50, detail: "brillent le soir" },
   { id: "feu", nom: "Feu de camp sur la plage", icone: "🔥", collection: "fete", prix: 80 },

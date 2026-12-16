@@ -22,8 +22,9 @@ import { saisonDe } from "./core/saisons.js";
 import { ajouterCarte, cartesDe, cartesTriees, modifierCarte, supprimerCarte, valeurCollection } from "./core/cartes.js";
 import { CREATURES_MAX } from "./rendu/creatures.js";
 import { accesInterieur, contenuBar, contenuBourse, contenuCinema, contenuMairie, contenuMaison, phraseBarman, phraseCourtier, phraseOccupant, phraseProjectionniste } from "./core/interieurs.js";
-import { titreDe, panneauBatiment, panneauCartes, panneauDeco, panneauParcelle } from "./ui/panneaux.js";
-import { activerSon, clic, jingle, preparerSon, sonActif } from "./ui/son.js";
+import { messageSaut, noterBalade, validerJeux } from "./core/jetski.js";
+import { titreDe, panneauBatiment, panneauCartes, panneauDeco, panneauJetski, panneauParcelle } from "./ui/panneaux.js";
+import { activerSon, clic, jingle, moteurJetski, plouf, preparerSon, regimeJetski, sonActif } from "./ui/son.js";
 import { afficherCarte, fermerCarte } from "./ui/carte.js";
 import { euros, eurosPrecis, mesure, nombre, mois as libelleMois } from "./ui/format.js";
 import { avecPieces, poserTexte } from "./ui/icones.js";
@@ -103,6 +104,11 @@ function choisir(id) {
   dernierTap = { id, t: maintenant, ...dernierAppui };
   if (double && id in BATIMENTS) {
     entrer(id);
+    return;
+  }
+  if (id === "jetski") {
+    ouvrir(ouvert === "jetski" ? null : "jetski");
+    clic();
     return;
   }
   if (id === "maire" || id?.startsWith("habitant:")) {
@@ -275,7 +281,9 @@ function ouvrir(id) {
 function remplirPanneau(id, niveaux, soldes) {
   $("#panneau-titre").textContent = titreDe(id, projetDe(etat, id));
   let html;
-  if (id === "deco") {
+  if (id === "jetski") {
+    html = panneauJetski(validerJeux(etat?.jeux).jetski);
+  } else if (id === "deco") {
     const journal = etat?.journal ?? [];
     html = panneauDeco({ offres: DECOS.map((d) => offreDeco(d.id, journal, soldes)) });
   } else if (id === "cartes") {
@@ -468,6 +476,8 @@ $("#panneau-corps").addEventListener("click", async (e) => {
     if (!c || !confirm(`Retirer « ${c.nom} » de ta collection ?`)) return;
     const nouveau = essayer(() => supprimerCarte(etat, c.id));
     if (nouveau) await enregistrer(nouveau, `🃏 ${c.nom} a quitté la collection.`, bouton);
+  } else if (action === "piloter") {
+    piloter();
   } else if (action === "revoir-maire") {
     visiteMaire(false);
   } else if (action === "acquerir-sci") {
@@ -480,7 +490,8 @@ $("#panneau-corps").addEventListener("click", async (e) => {
 $("#panneau-fermer").addEventListener("click", () => ouvrir(null));
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || document.querySelector("dialog[open]")) return;
-  if (!panneau.hidden) ouvrir(null);
+  if (monde.pilote()) quitterBalade();
+  else if (!panneau.hidden) ouvrir(null);
   else if (!$("#fiche").hidden) fermerFiche();
   else if (monde.dedans()) quitter();
 });
@@ -565,6 +576,7 @@ function quitter() {
 }
 window.addEventListener("popstate", () => {
   if (monde.dedans()) sortir();
+  else if (monde.pilote()) debarquer();
 });
 $("#sortir").addEventListener("click", quitter);
 $("#interieur-panneau").addEventListener("click", () => ouvrir(ouvert ? null : monde.dedans()));
@@ -590,6 +602,144 @@ $("#rot-g").addEventListener("click", () => monde.tourner(-1));
 $("#rot-d").addEventListener("click", () => monde.tourner(1));
 
 $("#bouton-deco").addEventListener("click", () => ouvrir(ouvert === "deco" ? null : "deco"));
+
+// --------------------------------------------------------------- jet ski --
+// Balade libre : on tient un côté de l'écran pour tourner (les deux pour
+// freiner), le bouton ⤴ fait sauter, et une vrille en l'air. Au clavier :
+// flèches, Espace. Le retour au ponton passe par l'historique, comme la sortie
+// d'un bâtiment.
+const touches = { gauche: false, droite: false, frein: false };
+const doigts = new Map(); // doigt → "gauche" | "droite"
+let appuiSaut = false;
+let recordBalade = 0; // le record de toujours, pour annoncer un nouveau
+let minuterieHud = null;
+let minuterieMsg = null;
+
+function lireCommandes() {
+  const cotes = [...doigts.values()];
+  const g = touches.gauche || cotes.includes("gauche");
+  const d = touches.droite || cotes.includes("droite");
+  const deuxCotes = cotes.includes("gauche") && cotes.includes("droite");
+  const c = { gauche: g && !deuxCotes, droite: d && !deuxCotes, frein: touches.frein || deuxCotes, saut: appuiSaut };
+  appuiSaut = false;
+  if (c.gauche || c.droite) $("#pilotage-aide").classList.add("vue");
+  return c;
+}
+
+function annoncer(texte) {
+  const m = $("#pilotage-msg");
+  poserTexte(m, texte);
+  m.hidden = false;
+  m.classList.remove("pop");
+  void m.offsetWidth; // rejoue l'animation
+  m.classList.add("pop");
+  clearTimeout(minuterieMsg);
+  minuterieMsg = setTimeout(() => {
+    m.hidden = true;
+  }, 1800);
+}
+
+function majHud() {
+  const s = monde.jetski();
+  if (!s) return;
+  regimeJetski(s.v, s.enLair);
+  const record = recordBalade > 0 ? ` · 🏆 ${String(recordBalade).replace(".", ",")} s` : "";
+  $("#pilotage-hud").textContent = `${Math.round(s.v * 6)} km/h · 🦘 ${s.sauts}${record}`;
+}
+
+function surEvenementBalade(e) {
+  if (e.type === "atterrissage" || e.type === "plouf") {
+    const record = e.type === "atterrissage" && e.duree > recordBalade;
+    if (record) recordBalade = e.duree;
+    const texte = messageSaut({ ...e, record });
+    if (texte) annoncer(texte);
+    plouf(e.type === "plouf" ? 1.4 : 0.5 + Math.min(1, e.duree));
+  } else if (e.type === "choc") {
+    plouf(0.4);
+  }
+}
+
+async function piloter() {
+  if (!etat || !decosPosees(etat.journal).has("jetski") || monde.dedans() || monde.pilote()) return;
+  ouvrir(null);
+  fermerFiche();
+  recordBalade = validerJeux(etat.jeux).jetski.record;
+  if (!(await monde.piloter({ commandes: lireCommandes, surEvenement: surEvenementBalade }))) return;
+  document.body.classList.add("pilote");
+  $("#pilotage").hidden = false;
+  $("#pilotage-aide").classList.remove("vue");
+  history.pushState({ jetski: true }, "");
+  moteurJetski(true);
+  majHud();
+  minuterieHud = setInterval(majHud, 150);
+  clic();
+}
+
+async function debarquer() {
+  sortieBalade = false;
+  clearInterval(minuterieHud);
+  moteurJetski(false);
+  doigts.clear();
+  Object.assign(touches, { gauche: false, droite: false, frein: false });
+  const bilan = await monde.debarquer();
+  if (!bilan) return;
+  document.body.classList.remove("pilote");
+  $("#pilotage").hidden = true;
+  $("#pilotage-msg").hidden = true;
+  const nouveau = noterBalade(etat, bilan);
+  if (!nouveau) return;
+  const record = bilan.record > 0 ? `, plus long saut ${String(bilan.record).replace(".", ",")} s` : "";
+  await enregistrer(nouveau, `🚤 Retour au ponton : ${bilan.sauts} saut${bilan.sauts > 1 ? "s" : ""}${record}`);
+}
+
+let sortieBalade = false;
+function quitterBalade() {
+  if (sortieBalade || !monde.pilote()) return;
+  sortieBalade = true;
+  if (history.state?.jetski) history.back();
+  else debarquer();
+}
+
+$("#pilotage-quitter").addEventListener("click", quitterBalade);
+$("#pilotage-saut").addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  appuiSaut = true;
+});
+const zone = $("#pilotage-zone");
+const coteDe = (x) => (x < window.innerWidth / 2 ? "gauche" : "droite");
+zone.addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  zone.setPointerCapture(e.pointerId);
+  doigts.set(e.pointerId, coteDe(e.clientX));
+});
+zone.addEventListener("pointermove", (e) => {
+  if (doigts.has(e.pointerId)) doigts.set(e.pointerId, coteDe(e.clientX));
+});
+for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+  zone.addEventListener(type, (e) => doigts.delete(e.pointerId));
+}
+const CLAVIER = {
+  ArrowLeft: "gauche", q: "gauche", a: "gauche",
+  ArrowRight: "droite", d: "droite",
+  ArrowDown: "frein", s: "frein",
+};
+document.addEventListener("keydown", (e) => {
+  if (!monde.pilote()) return;
+  const cle = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (CLAVIER[cle]) touches[CLAVIER[cle]] = true;
+  else if ([" ", "ArrowUp", "z", "w"].includes(cle)) {
+    if (!e.repeat) appuiSaut = true;
+  } else return;
+  e.preventDefault();
+});
+document.addEventListener("keyup", (e) => {
+  const cle = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (CLAVIER[cle]) touches[CLAVIER[cle]] = false;
+});
+window.addEventListener("blur", () => {
+  Object.assign(touches, { gauche: false, droite: false, frein: false });
+  doigts.clear();
+});
 
 // ------------------------------------------------------------------- son --
 const boutonSon = $("#bouton-son");

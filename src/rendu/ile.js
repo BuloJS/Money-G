@@ -2,6 +2,7 @@
 
 import * as THREE from "three";
 import { ZONES_DECO } from "./deco.js";
+import { contourIle as contour, NIVEAU_MER, RAYON_ILE as RAYON, vague } from "../core/jetski.js";
 
 // Emplacements fixes (x, z) et orientation de la façade (radians, 0 = vers +z,
 // c'est-à-dire vers la plage sud). Les bâtiments du sud regardent la mer et le
@@ -18,12 +19,6 @@ export const EMPLACEMENTS = {
   sci3: { x: 13, z: -5.5, rot: 0 },
 };
 
-const RAYON = 17;
-const NIVEAU_MER = -0.55;
-
-function contour(angle) {
-  return 1 + 0.06 * Math.sin(3 * angle) + 0.04 * Math.sin(5 * angle + 1) + 0.03 * Math.cos(7 * angle);
-}
 
 // Cylindre déformé selon le contour de l'île.
 function galette(rayonHaut, rayonBas, hauteur, materiau) {
@@ -228,7 +223,7 @@ export function construireMer() {
     for (let i = 0; i < pos.count; i++) {
       const x = base[i * 3];
       const z = base[i * 3 + 2];
-      pos.setY(i, 0.12 * Math.sin(x * 0.35 + t * 1.1) + 0.1 * Math.cos(z * 0.3 + t * 0.8));
+      pos.setY(i, vague(x, z, t));
     }
     pos.needsUpdate = true;
   };
