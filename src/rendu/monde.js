@@ -13,6 +13,9 @@ import { creerHabitants } from "./habitants.js";
 import { creerDecos } from "./deco.js";
 import { construireHorizon, creerBalade } from "./jetski.js";
 import { creerChevauchee } from "./monture.js";
+import { creerConduite } from "./voiture.js";
+import { construireArchipel } from "./circuit.js";
+import { DEPART_GARAGE } from "../core/voiture.js";
 import { departEnclos, obstaclesVillage } from "../core/monture.js";
 import { creerSaisons } from "./saisons.js";
 import { construireEnclos, creerCreatures } from "./creatures.js";
@@ -43,7 +46,8 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
 
   const mer = construireMer();
   const ile = construireIle();
-  scene.add(mer, ile);
+  const archipel = construireArchipel(); // l'île du circuit et le pont
+  scene.add(mer, ile, archipel);
   const saisons = creerSaisons(ile, { petitEcran });
   scene.add(saisons.groupe);
 
@@ -114,6 +118,7 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
       if (g.userData.cle === cle) continue;
       const animer = g.userData.cle !== null && !g.userData.cle.startsWith(`${base}|`);
       remplir(id, CONSTRUCTEURS[id](b.niveau, b.materiau, b.details ?? {}), cle, animer);
+      if (id === "maison" && engin === "voiture") garee(false);
     }
   }
 
@@ -130,6 +135,9 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
     }
     if (engin) return null;
     if (lanceur.intersectObjects(decos.touchables(), true).length) return "jetski";
+    for (const t of lanceur.intersectObjects([archipel], true)) {
+      for (let o = t.object; o; o = o.parent) if (o.userData.id) return o.userData.id;
+    }
     // Les habitants et les créatures d'abord : ils passent devant les bâtiments.
     for (const t of lanceur.intersectObjects([habitants.groupe, creatures.groupe], true)) {
       for (let o = t.object; o; o = o.parent) if (o.userData.id && o.visible !== false) return o.userData.id;
@@ -284,7 +292,7 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
   // Deux engins : le jet ski autour de l'île, une créature dans le village.
   const horizon = construireHorizon(mer);
   scene.add(horizon);
-  const engins = { jetski: creerBalade(scene), monture: creerChevauchee(scene) };
+  const engins = { jetski: creerBalade(scene), monture: creerChevauchee(scene), voiture: creerConduite(scene) };
   let engin = null; // le nom de l'engin en route
   let commandes = null;
   let surEvenement = null;
@@ -294,13 +302,25 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
   // L'emprise au sol d'un bâtiment : sa boîte mesurée sans rotation, puis
   // tournée comme lui. Un peu rognée (toits et enseignes débordent) ; sa
   // hauteur dit si un saut la franchit (une parcelle vide, oui).
+  // Ce qui est plat (allée, socle bas, parcelle) et la voiture garée ne comptent pas.
   const boite = new THREE.Box3();
+  const morceau = new THREE.Box3();
   const centre = new THREE.Vector3();
   function emprise(g) {
     const rot = g.rotation.y;
     g.rotation.y = 0;
     g.updateMatrixWorld(true);
-    boite.setFromObject(g);
+    boite.makeEmpty();
+    const parcourir = (o) => {
+      if (o.userData.garee) return;
+      if (o.isMesh && o.geometry) {
+        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+        morceau.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld);
+        if (morceau.max.y > 0.35) boite.union(morceau);
+      }
+      for (const c of o.children) parcourir(c);
+    };
+    parcourir(g);
     g.rotation.y = rot;
     g.updateMatrixWorld(true);
     if (boite.isEmpty()) return null;
@@ -319,7 +339,20 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
     };
   }
 
-  // `type` : "jetski" ou "monture" ; pour une monture, `options.carte`.
+  function obstaclesTerre() {
+    const s = ile.userData.saison;
+    const batiments = Object.entries(emplacements).filter(([id]) => id !== "cartes").map(([, g]) => emprise(g)).filter(Boolean);
+    return [...obstaclesVillage(batiments, [...s.feuillus, ...s.sapins]), ...decos.obstacles()];
+  }
+
+  // La voiture garée devant le garage disparaît pendant qu'on la conduit.
+  function garee(visible) {
+    emplacements.maison.traverse((o) => {
+      if (o.userData.garee) o.visible = visible;
+    });
+  }
+
+  // `type` : "jetski", "monture" (`options.carte`) ou "voiture" (`options.modele`).
   async function piloter(type, options) {
     if (dedans || enTransition || engin) return false;
     enTransition = true;
@@ -334,12 +367,16 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
     if (type === "jetski") {
       decos.amarrer(false);
       engins.jetski.demarrer(horloge.getElapsed());
+    } else if (type === "voiture") {
+      // Les bâtiments ne bougent pas : leur garage non plus ; on ne compte pas
+      // la voiture garée, qui part avec nous.
+      garee(false);
+      obstacles = [...obstaclesTerre(), ...archipel.userData.obstacles];
+      engins.voiture.demarrer(options.modele, DEPART_GARAGE, obstacles);
     } else {
       carteMontee = options.carte.id;
       creatures.cacher(carteMontee);
-      const s = ile.userData.saison;
-      const batiments = Object.entries(emplacements).filter(([id]) => id !== "cartes").map(([, g]) => emprise(g)).filter(Boolean);
-      obstacles = [...obstaclesVillage(batiments, [...s.feuillus, ...s.sapins]), ...decos.obstacles()];
+      obstacles = obstaclesTerre();
       engins.monture.demarrer(options.carte, departEnclos(EMPLACEMENTS.cartes), obstacles);
     }
     engin = type;
@@ -357,6 +394,7 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
     horizon.visible = false;
     decos.amarrer(true);
     creatures.cacher(null);
+    garee(true);
     carteMontee = null;
     engin = null;
     commandes = null;
@@ -412,7 +450,7 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
     mettreAJour, surligner, viser, tourner: vue.tourner, zoomer: vue.zoomer, moteur,
     parler, taire, afficherDecos, afficherCartes,
     entrer, sortir, majInterieur, dedans: () => dedans,
-    piloter, debarquer, pilote: () => engin, etatPilote: () => (engin ? engins[engin].etat() : null),
+    piloter, debarquer, pilote: () => engin, temps: () => horloge.getElapsed(), etatPilote: () => (engin ? engins[engin].etat() : null),
     habitantAuHasard: habitants.auHasard,
     regler: ciel.regler,
     saison: saisons.regler,

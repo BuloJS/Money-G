@@ -13,6 +13,7 @@ export function construireMaison(niveau, materiau, details = {}) {
     // Dans l'allée du garage, ou à côté de la cabane avant le niveau 1.
     if (niveau >= 1) v.position.set(GARAGE.x, 0, GARAGE.d / 2 + 1.35);
     else v.position.set(1.4, 0, 2.6);
+    v.userData.garee = true; // cachée quand on part la conduire
     g.add(v);
   }
   return g;

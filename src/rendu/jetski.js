@@ -3,7 +3,7 @@
 // sont dans le cœur (core/jetski.js) ; ici, on ne fait qu'afficher.
 
 import * as THREE from "three";
-import { BOSSE, BOSSES, ILOTS, NIVEAU_MER, hauteurMer, nouveauJetski, pas } from "../core/jetski.js";
+import { BOSSES, ILOTS, NIVEAU_MER, hauteurMer, nouveauJetski, pas, tailleBosse } from "../core/jetski.js";
 import { silhouette } from "./habitants.js";
 
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, flatShading: true, ...extra });
@@ -75,34 +75,43 @@ export function construireJetski({ pilote = false, couleur = PEINTURE } = {}) {
 }
 
 // Deux pentes dos à dos (orange, dessus clair), sur des flotteurs jaunes, avec
-// un fanion pour les repérer de loin.
-function construireBosse() {
+// un fanion pour les repérer de loin. Les méga-tremplins sont violets, plus
+// hauts, avec un plateau plus long et deux grands fanions.
+function construireBosse(b) {
   const g = new THREE.Group();
-  const { longueur: L, largeur: W, hauteur: H } = BOSSE;
+  const { longueur: L, largeur: W, hauteur: H } = tailleBosse(b);
+  const plateau = b.mega ? 0.9 : 0.35;
   const profil = new THREE.Shape([
     new THREE.Vector2(-L / 2, 0), new THREE.Vector2(L / 2, 0),
-    new THREE.Vector2(0.35, H), new THREE.Vector2(-0.35, H),
+    new THREE.Vector2(plateau, H), new THREE.Vector2(-plateau, H),
   ]);
   const geo = new THREE.ExtrudeGeometry(profil, { depth: W, bevelEnabled: false });
   geo.translate(0, 0, -W / 2);
   geo.rotateY(-Math.PI / 2); // le profil court le long de z
-  const rampe = new THREE.Mesh(geo, [mat(0xff8a3d), mat(0xfff1d0)]);
+  const rampe = new THREE.Mesh(geo, [mat(b.mega ? 0x7b4bd8 : 0xff8a3d), mat(b.mega ? 0xf3ecff : 0xfff1d0)]);
   rampe.castShadow = true;
   g.add(rampe);
   const jaune = mat(0xffd23f);
+  const rf = b.mega ? 0.32 : 0.2;
   for (const s of [-1, 1]) {
-    const flotteur = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, L * 0.9, 8), jaune);
+    const flotteur = new THREE.Mesh(new THREE.CylinderGeometry(rf, rf, L * 0.9, 8), jaune);
     flotteur.rotation.x = Math.PI / 2;
-    flotteur.position.set(s * (W / 2 + 0.12), 0.12, 0);
+    flotteur.position.set(s * (W / 2 + rf * 0.6), rf * 0.6, 0);
     g.add(flotteur);
   }
-  const mat2 = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.6, 5), sombre);
-  mat2.position.set(W / 2 + 0.12, 0.9, 0);
-  const fanion = new THREE.Mesh(new THREE.BufferGeometry(), mat(0xe8452c, { side: THREE.DoubleSide }));
-  fanion.geometry.setAttribute("position", new THREE.Float32BufferAttribute([0, 1.65, 0, 0, 1.25, 0, 0, 1.45, 0.55], 3));
-  fanion.geometry.computeVertexNormals();
-  fanion.position.x = W / 2 + 0.12;
-  g.add(mat2, fanion);
+  // Fanions : un sur le côté, deux grands sur le plateau d'un méga-tremplin.
+  const k = b.mega ? 2.2 : 1;
+  const poses = b.mega ? [[-W / 2 - 0.2, H - 0.2], [W / 2 + 0.2, H - 0.2]] : [[W / 2 + 0.12, 0]];
+  for (const [x, y] of poses) {
+    const mat2 = new THREE.Mesh(new THREE.CylinderGeometry(0.03 * k, 0.03 * k, 1.6 * k, 5), sombre);
+    mat2.position.set(x, y + 0.9 * k, 0);
+    const fanion = new THREE.Mesh(new THREE.BufferGeometry(), mat(b.mega ? 0xffd23f : 0xe8452c, { side: THREE.DoubleSide }));
+    fanion.geometry.setAttribute("position", new THREE.Float32BufferAttribute([0, 1.65, 0, 0, 1.25, 0, 0, 1.45, 0.55], 3));
+    fanion.geometry.scale(k, k, k);
+    fanion.geometry.computeVertexNormals();
+    fanion.position.set(x, y, 0);
+    g.add(mat2, fanion);
+  }
   return g;
 }
 
@@ -210,7 +219,7 @@ export function creerBalade(scene) {
   groupe.add(sillage.mesh, gouttes.mesh);
 
   const bosses = BOSSES.map((b) => {
-    const o = construireBosse();
+    const o = construireBosse(b);
     o.position.set(b.x, NIVEAU_MER, b.z);
     o.rotation.y = b.rot;
     groupe.add(o);
@@ -228,6 +237,7 @@ export function creerBalade(scene) {
   let capCamera = 0;
   let s = null;
   let inclinaison = 0;
+  let tangage = 0;
   let minuterie = 0;
 
   function cadrer(dt) {
@@ -257,7 +267,7 @@ export function creerBalade(scene) {
   }
 
   function arreter() {
-    const bilan = s ? { record: s.record, sauts: s.sauts } : { record: 0, sauts: 0 };
+    const bilan = s ? { record: s.record, sauts: s.sauts, figures: s.recordFigures } : { record: 0, sauts: 0, figures: 0 };
     s = null;
     groupe.visible = false;
     engin.remove(lampe);
@@ -284,11 +294,13 @@ export function creerBalade(scene) {
       else if (e.type === "plouf") eclabousser(28, 3);
       else if (e.type === "choc") eclabousser(8, 1.6);
       else if (e.type === "bosse" || e.type === "saut") eclabousser(6, 1.2);
+      else if (e.type === "mega") eclabousser(14, 1.8);
     }
 
     // Position et attitude : penché dans les virages, nez qui suit la houle
-    // ou la trajectoire en l'air, tour complet pendant une vrille.
-    const sens = (entrees.droite ? 1 : 0) - (entrees.gauche ? 1 : 0);
+    // ou la trajectoire en l'air ; les figures ajoutent leurs tours complets
+    // (vrille autour de la verticale, tonneau sur le côté, salto en arrière).
+    const sens = s.enLair ? 0 : (entrees.droite ? 1 : 0) - (entrees.gauche ? 1 : 0);
     inclinaison += (sens * 0.38 * Math.min(1, s.v / 6) - inclinaison) * Math.min(1, dt * 6);
     engin.position.set(s.x, s.y, s.z);
     const fx = Math.sin(s.cap);
@@ -296,9 +308,11 @@ export function creerBalade(scene) {
     const pente = s.enLair
       ? -s.vy * 0.06
       : (hauteurMer(s.x - fx * 0.8, s.z - fz * 0.8, t) - hauteurMer(s.x + fx * 0.8, s.z + fz * 0.8, t)) * 0.6 - 0.05 * (s.v / 13);
-    engin.rotation.x += (pente - engin.rotation.x) * Math.min(1, dt * 8);
-    engin.rotation.y = s.cap + (s.vrille ?? 0) * Math.PI * 2;
-    engin.rotation.z = inclinaison;
+    tangage += (pente - tangage) * Math.min(1, dt * 8);
+    const f = s.figures;
+    engin.rotation.x = tangage - f.salto * Math.PI * 2;
+    engin.rotation.y = s.cap + f.vrille * Math.PI * 2;
+    engin.rotation.z = inclinaison + f.tonneau * f.sensTonneau * Math.PI * 2;
     const p = engin.userData.pilote;
     p.position.y = 0.4 + (s.enLair ? 0.05 : Math.sin(t * 9) * 0.015 * (s.v / 13));
 

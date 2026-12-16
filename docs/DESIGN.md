@@ -262,7 +262,10 @@ tests/                  node --test, sur src/core et les calculs copiés
   quetes: [ /* quêtes libres (M3) */ ],
   seuils: { /* surcharges des réglages (M3) */ },
   derniereVisite: { /* instantané pour le récap (M4) */ },
-  jeux: { jetski: { record: 1.3, sauts: 42 } },   // records du jet ski
+  jeux: {                                          // records des mini-jeux
+    jetski: { record: 1.3, sauts: 42, figures: 2 },
+    circuit: { tour: 14.2, tours: 9 },             // meilleur tour (s), tours bouclés
+  },
 }
 ```
 
@@ -400,7 +403,12 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
    - **Effets** : écume en V derrière, gerbe à pleine vitesse, éclaboussures à l'atterrissage,
      ombre ronde sous l'engin qui dit la hauteur, phare avant la nuit ; moteur dont la note
      suit la vitesse et plouf (si le son est activé).
-   - **Records** : plus long saut et nombre de sauts, dans `etat.jeux.jetski`, enregistrés au
+   - **Méga-tremplins** : trois grands tremplins violets au large (à 37 m, drapeaux
+     jaunes) envoient bien plus haut (près de 2 s en l'air). En l'air : ⤴ ajoute une
+     **vrille** (une de plus à chaque appui), tenir un côté fait un **tonneau**, tenir les
+     deux (ou ↓) un **salto**. Une figure commencée finit son tour ; si elle n'est pas finie
+     en touchant l'eau, plouf. Le message dit les figures (« 🌀 Vrille + 🔄 Tonneau »).
+   - **Records** : plus long saut, nombre de sauts et le plus de figures d'un coup, dans `etat.jeux.jetski`, enregistrés au
      retour au ponton. Ils ne rapportent **jamais** de 🪙 ni de 🎟️.
    - **Sortir** : « ⚓ Ponton », bouton retour du téléphone ou Échap (fondu au noir).
    - **Code** : `core/jetski.js` (pilotage pur et testé : vitesse, virage, houle, plage,
@@ -425,6 +433,29 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      parcourue. Rien n'est enregistré : ni record, ni pièces.
    - **Code** : `core/monture.js` (galop, virages, sol, obstacles ronds et boîtes, recul de
      la caméra, pur et testé), `rendu/monture.js`, `construireHorizon` partagé avec le jet ski.
+
+9. **Circuit et voiture** — conduire sa voiture du garage jusqu'à une seconde île.
+   - **Accès** : seulement si une voiture est déclarée au garage (`possessions.voiture`),
+     bouton « 🏎️ Conduire jusqu'au circuit » de la Maison. Le panneau 🏁 au bout du pont
+     dit les records.
+   - **Géographie** (`core/geographie.js`, pure et testée) : les chemins du village sont
+     **élargis** ; une **route goudronnée** part du garage vers un **pont en arc** (piles
+     dans l'eau, garde-corps) qui mène à l'**île du circuit**, au nord-ouest. Une route
+     d'accès rejoint la piste.
+   - **Piste** : une boucle en haricot de 5 m de large, vibreurs rouge et blanc, arche de
+     départ « MONEY-G GP », tribune, piles de pneus, fanions.
+   - **Conduite** : la voiture du garage (son modèle), caméra derrière. Elle avance toute
+     seule à la vitesse du sol (piste > route > herbe > sable) ; tenir un côté pour tourner,
+     les deux (ou ↓) pour freiner puis reculer ; 🚀 turbo (recharge 5 s). Elle ne va pas
+     dans l'eau et longe les murs au lieu d'y rester collée. Phares la nuit, poussière hors
+     de la route.
+   - **Chrono** : la piste est coupée en 4 portes ; un tour compte en repassant la ligne
+     après toutes les portes dans l'ordre, dans un sens ou dans l'autre. Couper ne compte
+     pas. L'écran dit la vitesse, le tour en cours et le meilleur.
+   - **Records** : meilleur tour et tours bouclés, dans `etat.jeux.circuit`, enregistrés au
+     retour au garage. Jamais de 🪙 ni de 🎟️.
+   - **Code** : `core/geographie.js`, `core/voiture.js` (conduite, sol, obstacles, chrono),
+     `rendu/circuit.js` (île, piste, pont), `rendu/voiture.js` (voiture, caméra, effets).
 
 ## 9. Hors v1
 

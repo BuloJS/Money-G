@@ -28,6 +28,7 @@ export function titreDe(id, projet = null) {
   if (id === "deco") return "🌸 Déco de l'île";
   if (id === "cartes") return "🃏 Cartes Pokémon";
   if (id === "jetski") return "🚤 Jet ski";
+  if (id === "circuit") return "🏁 Circuit";
   if (id.startsWith("sci")) {
     if (!projet) return "🏗️ Parcelle SCI";
     const statut = projet.acquise ? "acquise" : projet.construite ? "construite" : "chantier";
@@ -118,10 +119,12 @@ function sectionGarage(ctx) {
   const total = p && v
     ? `<div class="ligne total"><span>Patrimoine total<small>détail à la Mairie</small></span><strong>${euros(p.total)}</strong></div>`
     : "";
+  const conduire = v ? `<p><button class="bouton principal large" data-action="conduire">🏎️ Conduire jusqu'au circuit</button></p>` : "";
   return `
     <section>
       <h3>Garage</h3>
       ${resume}
+      ${conduire}
       ${total}
       <form id="form-garage" class="formulaire">
         <label class="case"><input type="checkbox" id="voiture-oui" ${v ? "checked" : ""}> J'ai une voiture</label>
@@ -553,14 +556,41 @@ export function panneauJetski(ctx) {
     <ul class="commandes">
       <li><b>Tourner</b> : maintiens le côté gauche ou droit de l'écran (← → au clavier)</li>
       <li><b>Freiner</b> : les deux côtés à la fois (↓)</li>
-      <li><b>Sauter</b> : bouton ⤴ (Espace) ; en l'air, encore ⤴ pour une vrille 🌀</li>
+      <li><b>Sauter</b> : bouton ⤴ (Espace). Les grands tremplins violets envoient très haut.</li>
+      <li><b>Figures en l'air</b> : ⤴ = vrille 🌀 · tenir un côté = tonneau 🔄 · les deux côtés = salto 🤸. Finis-les avant de toucher l'eau !</li>
     </ul>
     <h3>Records</h3>
     <dl class="records">
       <div><dt>Plus long saut</dt><dd>${record}</dd></div>
       <div><dt>Sauts réussis</dt><dd>${nombre(ctx.sauts)}</dd></div>
+      <div><dt>Figures d'un coup</dt><dd>${nombre(ctx.figures ?? 0)}</dd></div>
     </dl>
     <p class="discret">Pour le plaisir : le jet ski ne rapporte ni pièces ni tickets.</p>`;
+}
+
+// ----------------------------------------------------------------- circuit --
+// ctx : { voiture (déclarée ou null), tour (meilleur, secondes, 0 = aucun), tours, chrono (fn) }
+
+export function panneauCircuit(ctx) {
+  const action = ctx.voiture
+    ? `<p><button class="bouton principal large" data-action="conduire">🏎️ Conduire jusqu'au circuit</button></p>`
+    : `<p class="discret">Déclare ta voiture dans le garage (panneau de la Maison 🏠) pour venir rouler ici.</p>`;
+  return `
+    <p>Une piste sur l'île d'à côté, par le pont. Pars du garage, suis la route
+      goudronnée, traverse le pont et boucle des tours : chacun est chronométré.</p>
+    ${action}
+    <ul class="commandes">
+      <li><b>Tourner</b> : maintiens le côté gauche ou droit de l'écran (← →)</li>
+      <li><b>Freiner, reculer</b> : les deux côtés à la fois (↓)</li>
+      <li><b>Turbo</b> : bouton 🚀 (Espace), puis il se recharge</li>
+      <li>Plus vite sur le goudron, plus lent dans l'herbe et le sable.</li>
+    </ul>
+    <h3>Records</h3>
+    <dl class="records">
+      <div><dt>Meilleur tour</dt><dd>${ctx.tour > 0 ? ctx.chrono(ctx.tour) : "—"}</dd></div>
+      <div><dt>Tours bouclés</dt><dd>${nombre(ctx.tours)}</dd></div>
+    </dl>
+    <p class="discret">Pour le plaisir : le circuit ne rapporte ni pièces ni tickets.</p>`;
 }
 
 // ----------------------------------------------------------- espace cartes --

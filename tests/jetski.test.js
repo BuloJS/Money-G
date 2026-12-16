@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  BOSSES, DEPART, LIMITE, VITESSE_MAX, hauteurMer, messageSaut, noterBalade, nouveauJetski, pas, rivage, validerJeux,
+  BOSSES, DEPART, LIMITE, VITESSE_MAX, hauteurMer, messageSaut, noterBalade, nouveauJetski, pas, rivage, rivageCircuit, validerJeux,
 } from "../src/core/jetski.js";
 import { DECOS } from "../src/core/reglages.js";
 import { validerEtat } from "../src/core/village.js";
@@ -84,7 +84,7 @@ test("jet ski : une bosse prise dans l'axe fait décoller haut, une vrille passe
   // Second appui en l'air : une vrille, finie avant de toucher l'eau.
   const { s, evenements } = rouler(depart, (i) => ({ ...rien, saut: i === 40 }), 3);
   const types = evenements.map((e) => e.type);
-  assert.deepEqual(types.slice(0, 3), ["bosse", "vrille", "atterrissage"]);
+  assert.deepEqual(types.slice(0, 3), ["bosse", "figure", "atterrissage"]);
   const a = evenements.find((e) => e.type === "atterrissage");
   assert.ok(a.duree > 1, `durée ${a.duree}`);
   assert.equal(a.vrille, true);
@@ -117,14 +117,60 @@ test("jet ski : s'achète une fois à la boutique, en pièces", () => {
 });
 
 test("jet ski : les records restent dans l'état du village", () => {
-  assert.deepEqual(validerJeux(undefined), { jetski: { record: 0, sauts: 0 } });
-  assert.deepEqual(validerJeux({ jetski: { record: -2, sauts: "x" } }), { jetski: { record: 0, sauts: 0 } });
+  const vide = { jetski: { record: 0, sauts: 0, figures: 0 }, circuit: { tour: 0, tours: 0 } };
+  assert.deepEqual(validerJeux(undefined), vide);
+  assert.deepEqual(validerJeux({ jetski: { record: -2, sauts: "x" } }), vide);
   const base = { version: 1, depart: { entreesCumulees: 0, seriesNotees: 0, lieux: 0 }, dotation: { pieces: 0, tickets: 0 } };
-  assert.deepEqual(validerEtat(base).jeux, { jetski: { record: 0, sauts: 0 } });
-  const e1 = noterBalade(validerEtat(base), { record: 1.3, sauts: 4 });
-  assert.deepEqual(e1.jeux.jetski, { record: 1.3, sauts: 4 });
-  const e2 = noterBalade(e1, { record: 0.9, sauts: 2 });
-  assert.deepEqual(e2.jeux.jetski, { record: 1.3, sauts: 6 });
+  assert.deepEqual(validerEtat(base).jeux, vide);
+  const e1 = noterBalade(validerEtat(base), { record: 1.3, sauts: 4, figures: 3 });
+  assert.deepEqual(e1.jeux.jetski, { record: 1.3, sauts: 4, figures: 3 });
+  const e2 = noterBalade(e1, { record: 0.9, sauts: 2, figures: 1 });
+  assert.deepEqual(e2.jeux.jetski, { record: 1.3, sauts: 6, figures: 3 });
   assert.equal(noterBalade(e2, { record: 0, sauts: 0 }), null);
   assert.deepEqual(validerEtat(e2).jeux, e2.jeux);
+});
+
+// Devant le premier méga-tremplin, lancé à fond dans son axe.
+function devantMega() {
+  const b = BOSSES.find((x) => x.mega);
+  const ax = Math.sin(b.rot);
+  const az = Math.cos(b.rot);
+  return { ...nouveauJetski(), x: b.x - ax * 8, z: b.z - az * 8, cap: b.rot, v: 13 };
+}
+
+test("jet ski : un méga-tremplin envoie bien plus haut et plus longtemps", () => {
+  const { evenements } = rouler(devantMega(), rien, 4);
+  assert.equal(evenements[0].type, "mega");
+  const a = evenements.find((e) => e.type === "atterrissage");
+  assert.ok(a.duree >= 1.6, `durée ${a.duree}`);
+});
+
+test("jet ski : figures enchaînées sur un méga-tremplin (vrille + tonneau)", () => {
+  // Une vrille au bouton, puis tenir à droite un moment : un tonneau, fini tout seul.
+  const entrees = (i) => ({ ...rien, saut: i === 45, droite: i > 50 && i < 60 });
+  const { s, evenements } = rouler(devantMega(), entrees, 4);
+  const a = evenements.find((e) => e.type === "atterrissage");
+  assert.ok(a, JSON.stringify(evenements.map((e) => e.type)));
+  assert.deepEqual(a.tours, { vrille: 1, tonneau: 1, salto: 0 });
+  assert.equal(a.total, 2);
+  assert.equal(s.recordFigures, 2);
+  assert.match(messageSaut(a), /Vrille \+ 🔄 Tonneau/);
+});
+
+test("jet ski : un salto en tenant les deux côtés", () => {
+  const entrees = (i) => ({ ...rien, gauche: i > 45 && i < 55, droite: i > 45 && i < 55 });
+  const { evenements } = rouler(devantMega(), entrees, 4);
+  const a = evenements.find((e) => e.type === "atterrissage" || e.type === "plouf");
+  assert.equal(a.type, "atterrissage");
+  assert.equal(a.tours.salto, 1);
+  assert.equal(a.tours.tonneau, 0);
+});
+
+test("jet ski : l'île du circuit et les piles du pont arrêtent l'engin", () => {
+  // Plein nord-ouest, vers l'île du circuit, en passant sous le pont.
+  const cap = Math.atan2(-1, -1);
+  const { s } = rouler({ ...nouveauJetski(), x: -22, z: -16, cap, v: 13 }, rien, 4);
+  const cx = s.x - (-50 * Math.SQRT1_2);
+  const cz = s.z - (-50 * Math.SQRT1_2);
+  assert.ok(Math.hypot(cx, cz) >= rivageCircuit(Math.atan2(cz, cx)) - 1e-6);
 });

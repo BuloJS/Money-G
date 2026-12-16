@@ -2,23 +2,13 @@
 
 import * as THREE from "three";
 import { ZONES_DECO } from "./deco.js";
-import { contourIle as contour, NIVEAU_MER, RAYON_ILE as RAYON, vague } from "../core/jetski.js";
+import { vague } from "../core/jetski.js";
+import {
+  EMPLACEMENTS, NIVEAU_MER, RAYON_ILE as RAYON, ROUTE_PONT, chemins, contourIle as contour, distanceSegment, routes,
+} from "../core/geographie.js";
 
-// Emplacements fixes (x, z) et orientation de la façade (radians, 0 = vers +z,
-// c'est-à-dire vers la plage sud). Les bâtiments du sud regardent la mer et le
-// ponton plutôt que la place : depuis la caméra de départ, on voit leur façade.
-export const EMPLACEMENTS = {
-  mairie: { x: 0, z: -7.5, rot: 0 },
-  maison: { x: -9, z: -1, rot: Math.PI / 2 },
-  bourse: { x: 9, z: -1.5, rot: -0.35 },
-  cinema: { x: -5.5, z: 7, rot: 0.35 },
-  bar: { x: 6, z: 7, rot: -0.35 },
-  cartes: { x: -12.8, z: 4, rot: Math.atan2(12.8, -4) }, // espace cartes, près de la Maison
-  sci1: { x: 3.5, z: -13.8, rot: 0.35 },
-  sci2: { x: 9.5, z: -10.5, rot: 0.2 },
-  sci3: { x: 13, z: -5.5, rot: 0 },
-};
-
+// Emplacements fixes (x, z) et orientation de la façade : voir core/geographie.js.
+export { EMPLACEMENTS };
 
 // Cylindre déformé selon le contour de l'île.
 function galette(rayonHaut, rayonBas, hauteur, materiau) {
@@ -56,25 +46,47 @@ export function construireIle() {
   place.position.y = 0.03;
   place.receiveShadow = true;
   ile.add(place);
-  for (const e of Object.values(EMPLACEMENTS)) {
-    const longueur = Math.hypot(e.x, e.z);
-    const chemin = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.05, longueur), pave);
-    chemin.position.set(e.x / 2, 0.025, e.z / 2);
-    chemin.rotation.y = Math.atan2(e.x, e.z);
-    chemin.receiveShadow = true;
-    ile.add(chemin);
+  // Chemins pavés vers chaque emplacement et vers le ponton, assez larges
+  // pour la voiture ; la route goudronnée du garage au pont.
+  for (const c of chemins()) ile.add(segmentRoute(c, pave, 0.025));
+  const goudron = new THREE.MeshStandardMaterial({ color: 0x4a4f57, roughness: 0.95 });
+  const ligne = new THREE.MeshStandardMaterial({ color: 0xf2efe4, roughness: 0.8 });
+  for (const r of ROUTE_PONT) {
+    ile.add(segmentRoute(r, goudron, 0.035));
+    ile.add(pointilles(r, ligne, 0.045));
   }
-  // Chemin vers le ponton, au sud.
-  const versPonton = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.05, 15), pave);
-  versPonton.position.set(0, 0.025, 10);
-  versPonton.receiveShadow = true;
-  ile.add(versPonton);
 
   const arbres = construireArbres();
   ile.add(construirePonton(), arbres, construireRochers());
   // Ce que les saisons repeignent (voir saisons.js).
   ile.userData.saison = { herbe: matHerbe, ...arbres.userData };
   return ile;
+}
+
+// Un segment de route { x0, z0, x1, z1, largeur } posé à plat, à la hauteur y.
+export function segmentRoute(r, materiau, y) {
+  const longueur = Math.hypot(r.x1 - r.x0, r.z1 - r.z0);
+  // Un peu plus long pour bien raccorder les segments entre eux.
+  const m = new THREE.Mesh(new THREE.BoxGeometry(r.largeur, 0.05, longueur + r.largeur * 0.5), materiau);
+  m.position.set((r.x0 + r.x1) / 2, y, (r.z0 + r.z1) / 2);
+  m.rotation.y = Math.atan2(r.x1 - r.x0, r.z1 - r.z0);
+  m.receiveShadow = true;
+  return m;
+}
+
+// La ligne blanche discontinue au milieu d'une route.
+export function pointilles(r, materiau, y) {
+  const g = new THREE.Group();
+  const longueur = Math.hypot(r.x1 - r.x0, r.z1 - r.z0);
+  const n = Math.floor(longueur / 1.6);
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.02, 0.7), materiau);
+    m.position.set(r.x0 + (r.x1 - r.x0) * t, y, r.z0 + (r.z1 - r.z0) * t);
+    m.rotation.y = Math.atan2(r.x1 - r.x0, r.z1 - r.z0);
+    g.add(m);
+  }
+  return g;
 }
 
 function construirePonton() {
@@ -113,7 +125,7 @@ function positionsArbres() {
     Math.hypot(x, z) < 4.5 ||
     Math.hypot(x + 7.6, z + 5.1) < 2.8 || // garage et allée de la Maison
     ZONES_DECO.some((d) => Math.hypot(x - d.x, z - d.z) < d.r) ||
-    (Math.abs(x) < 1.6 && z > 3);
+    routes().some((r) => distanceSegment(x, z, r) < r.largeur / 2 + 0.9);
   let k = 0;
   for (let anneau = 0; anneau < 3; anneau++) {
     const r = 10.5 + anneau * 2.3;

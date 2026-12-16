@@ -23,7 +23,8 @@ import { ajouterCarte, cartesDe, cartesTriees, modifierCarte, supprimerCarte, va
 import { CREATURES_MAX } from "./rendu/creatures.js";
 import { accesInterieur, contenuBar, contenuBourse, contenuCinema, contenuMairie, contenuMaison, phraseBarman, phraseCourtier, phraseOccupant, phraseProjectionniste } from "./core/interieurs.js";
 import { messageSaut, noterBalade, validerJeux } from "./core/jetski.js";
-import { titreDe, panneauBatiment, panneauCartes, panneauDeco, panneauJetski, panneauParcelle } from "./ui/panneaux.js";
+import { titreDe, panneauBatiment, panneauCartes, panneauCircuit, panneauDeco, panneauJetski, panneauParcelle } from "./ui/panneaux.js";
+import { chrono, noterCircuit } from "./core/voiture.js";
 import { activerSon, clic, jingle, moteurJetski, plouf, preparerSon, regimeJetski, sonActif } from "./ui/son.js";
 import { afficherCarte, fermerCarte } from "./ui/carte.js";
 import { euros, eurosPrecis, mesure, nombre, mois as libelleMois } from "./ui/format.js";
@@ -52,6 +53,8 @@ function sauver(e) {
 let dateAchat = () => new Date().toISOString().slice(0, 10);
 
 const monde = creerMonde($("#scene"), { surChoix: choisir, bulle: $("#bulle"), fondu: $("#fondu") });
+// En démo seulement : lecture de l'engin piloté, pour les essais automatiques.
+if (DEMO) window.moneyG = { pilote: () => monde.etatPilote() };
 
 // Un tap : un habitant parle, un bâtiment ouvre son panneau, le vide ferme.
 // Deux taps rapides sur un bâtiment : on entre. Dans une pièce : un objet
@@ -107,8 +110,8 @@ function choisir(id) {
     entrer(id);
     return;
   }
-  if (id === "jetski") {
-    ouvrir(ouvert === "jetski" ? null : "jetski");
+  if (id === "jetski" || id === "circuit") {
+    ouvrir(ouvert === id ? null : id);
     clic();
     return;
   }
@@ -291,6 +294,8 @@ function remplirPanneau(id, niveaux, soldes) {
   let html;
   if (id === "jetski") {
     html = panneauJetski(validerJeux(etat?.jeux).jetski);
+  } else if (id === "circuit") {
+    html = panneauCircuit({ voiture: voitureDe(etat), ...validerJeux(etat?.jeux).circuit, chrono });
   } else if (id === "deco") {
     const journal = etat?.journal ?? [];
     html = panneauDeco({ offres: DECOS.map((d) => offreDeco(d.id, journal, soldes)) });
@@ -486,6 +491,8 @@ $("#panneau-corps").addEventListener("click", async (e) => {
     if (nouveau) await enregistrer(nouveau, `🃏 ${c.nom} a quitté la collection.`, bouton);
   } else if (action === "piloter") {
     piloter();
+  } else if (action === "conduire") {
+    conduire();
   } else if (action === "monter") {
     chevaucher(bouton.dataset.id);
   } else if (action === "revoir-maire") {
@@ -658,6 +665,15 @@ function majHud() {
     $("#pilotage-hud").textContent = `🐾 ${montee?.nom ?? ""} · ${Math.round(s.v * 6)} km/h`;
     return;
   }
+  if (monde.pilote() === "voiture") {
+    const t = s.tour;
+    const enCours = t.depart !== null ? ` · ⏱ ${chrono(monde.temps() - t.depart)}` : "";
+    const meilleur = recordCircuit > 0 ? ` · 🏆 ${chrono(recordCircuit)}` : "";
+    const turbo = s.recharge > 0 ? "" : " · 🚀";
+    $("#pilotage-hud").textContent = `${Math.round(Math.abs(s.v) * 6)} km/h${enCours}${meilleur}${turbo}`;
+    $("#pilotage-saut").classList.toggle("vide", s.recharge > 0);
+    return;
+  }
   regimeJetski(s.v, s.enLair);
   const record = recordBalade > 0 ? ` · 🏆 ${String(recordBalade).replace(".", ",")} s` : "";
   $("#pilotage-hud").textContent = `${Math.round(s.v * 6)} km/h · 🦘 ${s.sauts}${record}`;
@@ -675,15 +691,35 @@ function surEvenementBalade(e) {
   }
 }
 
-// Les commandes sont les mêmes à dos de créature ; seuls les mots changent.
+// Les tours du circuit : le record de toujours, pour annoncer un nouveau.
+let recordCircuit = 0;
+function surEvenementVoiture(e) {
+  if (e.type === "depart") annoncer("🚦 C'est parti ! Le chrono tourne");
+  else if (e.type === "tour") {
+    const record = recordCircuit === 0 || e.duree < recordCircuit;
+    if (record) recordCircuit = e.duree;
+    annoncer(`🏁 Tour ${e.tours} : ${chrono(e.duree)}${record ? " · 🏆 record !" : ""}`);
+    jingle();
+  } else if (e.type === "turbo") clic();
+  else if (e.type === "choc") plouf(0.3);
+}
+
+// Les commandes sont les mêmes pour tous les engins ; seuls les mots changent.
+const MOTS_PILOTAGE = {
+  jetski: { quitter: "⚓ Ponton", bouton: "⤴", aide: "Maintiens à gauche ou à droite pour tourner · ⤴ pour sauter, puis figures en l'air" },
+  monture: { quitter: "🏠 Enclos", bouton: "⤴", aide: "Maintiens à gauche ou à droite pour tourner · les deux pour t'arrêter · ⤴ pour sauter" },
+  voiture: { quitter: "🏠 Garage", bouton: "🚀", aide: "Maintiens à gauche ou à droite pour tourner · les deux pour freiner · 🚀 turbo · direction le pont !" },
+};
 function montrerPilotage(type) {
+  const mots = MOTS_PILOTAGE[type];
   document.body.classList.add("pilote");
   $("#pilotage").hidden = false;
   $("#pilotage").dataset.engin = type;
-  $("#pilotage-quitter").textContent = type === "jetski" ? "⚓ Ponton" : "🏠 Enclos";
-  $("#pilotage-aide").firstChild.textContent = type === "jetski"
-    ? "Maintiens à gauche ou à droite pour tourner · ⤴ pour sauter"
-    : "Maintiens à gauche ou à droite pour tourner · les deux pour t'arrêter · ⤴ pour sauter";
+  $("#pilotage-quitter").textContent = mots.quitter;
+  $("#pilotage-saut").textContent = mots.bouton;
+  $("#pilotage-saut").setAttribute("aria-label", type === "voiture" ? "Turbo" : "Sauter");
+  $("#pilotage-saut").classList.remove("vide");
+  $("#pilotage-aide").firstChild.textContent = mots.aide;
   $("#pilotage-aide").classList.remove("vue");
   history.pushState({ pilote: type }, "");
   majHud();
@@ -699,6 +735,18 @@ async function piloter() {
   if (!(await monde.piloter("jetski", { commandes: lireCommandes, surEvenement: surEvenementBalade }))) return;
   moteurJetski(true);
   montrerPilotage("jetski");
+}
+
+// Conduire sa voiture, du garage jusqu'au circuit.
+async function conduire() {
+  const v = voitureDe(etat);
+  if (!v || monde.dedans() || monde.pilote()) return;
+  ouvrir(null);
+  fermerFiche();
+  recordCircuit = validerJeux(etat.jeux).circuit.tour;
+  const modele = modeleVoiture(v.valeur).id;
+  if (!(await monde.piloter("voiture", { modele, commandes: lireCommandes, surEvenement: surEvenementVoiture }))) return;
+  montrerPilotage("voiture");
 }
 
 // Monter une créature de l'enclos (une des cartes qui ont la leur).
@@ -732,6 +780,15 @@ async function debarquer() {
     const metres = Math.round(bilan.distance);
     notifier(`🐾 ${montee?.nom ?? "Ta créature"} est rentrée à l'enclos · ${nombre(metres)} m au galop`);
     montee = null;
+    return;
+  }
+  if (type === "voiture") {
+    const fait = noterCircuit(etat, bilan, validerJeux);
+    const resume = bilan.tours
+      ? `🏎️ Retour au garage : ${bilan.tours} tour${bilan.tours > 1 ? "s" : ""}, meilleur ${chrono(bilan.meilleur)}`
+      : "🏎️ Retour au garage";
+    if (fait) await enregistrer(fait, resume);
+    else notifier(resume);
     return;
   }
   const nouveau = noterBalade(etat, bilan);
