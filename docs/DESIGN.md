@@ -264,7 +264,7 @@ tests/                  node --test, sur src/core et les calculs copiés
   derniereVisite: { /* instantané pour le récap (M4) */ },
   jeux: {                                          // records des mini-jeux
     jetski: { record: 1.3, sauts: 42, figures: 2 },
-    circuit: { tour: 17.4, tours: 9, piste: 2 },   // meilleur tour (s), tours bouclés, version du tracé
+    circuit: { tour: 23.7, tours: 9, piste: 3 },   // meilleur tour (s), tours bouclés, version du tracé
   },
 }
 ```
@@ -447,28 +447,30 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      bouton « 🏎️ Conduire jusqu'au circuit » de la Maison. Le panneau 🏁 au bout du pont
      dit les records.
    - **Géographie** (`core/geographie.js`, pure et testée) : les chemins du village sont
-     **élargis** ; une **route goudronnée** part du garage vers un **pont en arc** de 25 m
-     (trois paires de piles dans l'eau, garde-corps, lampadaires) qui mène à la **grande
-     île du circuit** (37 m de rayon), au nord-ouest. Une route d'accès tout droit rejoint
-     la ligne droite du départ, 8 m avant la ligne.
-   - **Piste** : un **serpentin de 240 m** et 6 m de large (points de passage lissés en
-     courbe de Catmull-Rom, rééchantillonnés tous les 0,8 m) : la ligne droite face au
-     pont, un grand virage, le retour par le bas, puis deux épingles qui remontent.
+     **élargis** ; une **route goudronnée** part du garage vers un **pont en arc** de 26 m
+     (trois paires de piles dans l'eau, garde-corps, lampadaires) qui mène à la **longue
+     île du circuit**, un ovale de 240 × 120 m couché le long de la diagonale nord-ouest.
+     Une route d'accès tout droit rejoint la ligne droite du départ, 8 m avant la ligne.
+   - **Piste** : un **ovale rapide de 510 m** et 8 m de large (points de passage lissés en
+     courbe de Catmull-Rom, rééchantillonnés tous les 0,8 m) : une ligne droite de 120 m
+     face au pont, de larges courbes à chaque bout (rayon 19 m au plus serré) et un retour
+     par le bas à peine ondulé. Peu de virages : on reste à fond presque tout le tour.
      Goudron grainé, lignes blanches de bord, vibreurs rouge et blanc dans les virages,
      damier et grille de départ. Testé : jamais deux portions trop proches, aucun virage
-     sous 4,5 m de rayon.
+     sous 4,5 m de rayon, la piste toujours à distance de la plage.
    - **Décor** (`core/decorCircuit.js`, pur et testé : rien sur la piste ni la route) :
      portique à feux « MONEY-G GRAND PRIX », tribune de 5 rangs pleine de spectateurs, tour
      de contrôle vitrée au drapeau à damier, panneaux, lampadaires, piles de pneus à
-     l'extérieur des épingles, environ 70 arbres, fanions sur la plage. Tout ce qui a du
+     l'extérieur des courbes serrées, environ 170 arbres, 44 fanions sur la plage. Tout ce qui a du
      volume est un obstacle.
    - **Conduite** : une **petite voiture de course** d'après le modèle du garage (citadine
      verte n° 3, berline bleue n° 5, sportive rouge n° 7 à aileron : carrosserie arrondie,
      vitres fumées, pilote casqué, bandes, roues qui tournent et braquent, feux stop),
      caméra derrière qui suit en douceur. Elle avance toute seule à la vitesse du sol
-     (piste 15 > route 10 > herbe > sable) ; tenir un côté pour tourner — le volant se
+     (piste 22 m/s, soit 130 km/h > route 11 > herbe 7 > sable 5 ; turbo +6 pendant 1,8 s) ; tenir un côté pour tourner — le volant se
      tourne et se redresse **progressivement**, et serre plus à basse vitesse ; braquer fort
-     ralentit un peu, si bien que les épingles passent sans freiner. Les deux côtés (ou ↓)
+     ralentit un peu, et à haute vitesse l'adhérence limite le virage : les grandes courbes
+     se prennent à fond, les plus serrées demandent de lever un peu le pied. Les deux côtés (ou ↓)
      freinent puis reculent ; 🚀 turbo (recharge 4 s).
    - **Aide au volant** : volant lâché, la voiture vise un point de l'axe 6 m devant et
      revient doucement au milieu de la piste, de la route ou du pont. Elle est plafonnée :
@@ -478,7 +480,8 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      les ombres restent nettes loin du village.
    - **Chrono** : la piste est coupée en 6 portes ; un tour compte en repassant la ligne
      après toutes les portes dans l'ordre, dans un sens ou dans l'autre. Couper ne compte
-     pas. L'écran dit la vitesse, le tour en cours et le meilleur. Un tour prend 16 à 20 s.
+     pas. L'écran dit la vitesse, le tour en cours et le meilleur. Un tour prend environ 24 s. Pendant la conduite le brouillard est repoussé (80 à 240 m)
+     pour voir loin devant.
    - **Records** : meilleur tour et tours bouclés, dans `etat.jeux.circuit`, enregistrés au
      retour au garage, avec la version du tracé (`piste`) : un meilleur tour fait sur un
      ancien tracé est oublié, les tours bouclés restent. Jamais de 🪙 ni de 🎟️.

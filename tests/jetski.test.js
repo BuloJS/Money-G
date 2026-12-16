@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  BOSSES, DEPART, LIMITE, VITESSE_MAX, hauteurMer, messageSaut, noterBalade, nouveauJetski, pas, rivage, rivageCircuit, validerJeux,
+  BOSSES, DEPART, ILOTS, LIMITE, VITESSE_MAX, hauteurMer, messageSaut, noterBalade, nouveauJetski, pas, rivage, rivageCircuit, validerJeux,
 } from "../src/core/jetski.js";
 import { DECOS } from "../src/core/reglages.js";
-import { VERSION_PISTE } from "../src/core/geographie.js";
+import { ILE_CIRCUIT, VERSION_PISTE, surIleCircuit } from "../src/core/geographie.js";
 import { validerEtat } from "../src/core/village.js";
 import { acheterDeco } from "../src/core/achats.js";
 
@@ -171,8 +171,8 @@ test("jet ski : l'île du circuit et les piles du pont arrêtent l'engin", () =>
   // Plein nord-ouest, vers l'île du circuit, en passant sous le pont.
   const cap = Math.atan2(-1, -1);
   const { s } = rouler({ ...nouveauJetski(), x: -22, z: -16, cap, v: 13 }, rien, 4);
-  const cx = s.x - (-50 * Math.SQRT1_2);
-  const cz = s.z - (-50 * Math.SQRT1_2);
+  const cx = s.x - ILE_CIRCUIT.x;
+  const cz = s.z - ILE_CIRCUIT.z;
   assert.ok(Math.hypot(cx, cz) >= rivageCircuit(Math.atan2(cz, cx)) - 1e-6);
 });
 
@@ -196,4 +196,8 @@ test("jet ski : guidon lâché, l'aimant cale l'engin sur le tremplin droit deva
   const s0 = { ...nouveauJetski(), x, z, cap: b.rot + 0.08, v: 10 };
   const { evenements } = rouler(s0, rien, 2);
   assert.ok(evenements.some((e) => e.type === "bosse"), "il a décollé du tremplin");
+});
+
+test("jet ski : tremplins et îlots restent dans l'eau, loin de l'île du circuit", () => {
+  for (const b of [...BOSSES, ...ILOTS]) assert.ok(!surIleCircuit(b.x, b.z, -(b.r ?? 5) - 2), `${b.x}, ${b.z}`);
 });

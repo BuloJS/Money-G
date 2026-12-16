@@ -87,7 +87,7 @@ function ruban(pts, i0, i1, d0, d1, y, materiau, couleur = null) {
 }
 
 function galette(rayonHaut, rayonBas, hauteur, materiau) {
-  const geo = new THREE.CylinderGeometry(rayonHaut, rayonBas, hauteur, 72, 1);
+  const geo = new THREE.CylinderGeometry(rayonHaut, rayonBas, hauteur, 160, 1);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const f = contourCircuit(Math.atan2(pos.getZ(i), pos.getX(i)));
@@ -147,7 +147,7 @@ function construirePiste(g) {
   const blancV = new THREE.Color(0xf4f1ea);
   const vibre = new Array(n).fill(false);
   for (let i = 0; i < n; i++) {
-    if (courbure(i, pts).rayon < 18) for (let k = -4; k <= 4; k++) vibre[(i + k + n) % n] = true;
+    if (courbure(i, pts).rayon < 40) for (let k = -4; k <= 4; k++) vibre[(i + k + n) % n] = true;
   }
   const couleur = (k) => (k % 2 ? blancV : rougeV);
   let i = 0;
@@ -168,7 +168,7 @@ function construirePiste(g) {
   ligneDepart.rotation.set(-Math.PI / 2, Math.atan2(pts[1].x - pts[n - 1].x, pts[1].z - pts[n - 1].z), 0);
   ligneDepart.position.set(pts[0].x, 0.06, pts[0].z);
   g.add(ligneDepart);
-  for (let k = 1; k <= 4; k++) {
+  for (let k = 1; k <= 6; k++) {
     const i0 = (n + 3 - k * 5) % n;
     const p = pts[i0];
     const nn = normale(pts, i0);
@@ -467,8 +467,8 @@ export function construireArchipel() {
 
   // Fanions sur la plage.
   const teintes = [0xd8413a, 0xf2c94c, 0x3d7fd8];
-  for (let k = 0; k < 16; k++) {
-    const a = (k / 16) * Math.PI * 2 + 0.3;
+  for (let k = 0; k < 44; k++) {
+    const a = (k / 44) * Math.PI * 2 + 0.3;
     const r = (ILE_CIRCUIT.rayon + 0.8) * contourCircuit(a);
     const x = ILE_CIRCUIT.x + Math.cos(a) * r;
     const z = ILE_CIRCUIT.z + Math.sin(a) * r;

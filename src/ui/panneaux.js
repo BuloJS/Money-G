@@ -577,8 +577,8 @@ export function panneauCircuit(ctx) {
     ? `<p><button class="bouton principal large" data-action="conduire">🏎️ Conduire jusqu'au circuit</button></p>`
     : `<p class="discret">Déclare ta voiture dans le garage (panneau de la Maison 🏠) pour venir rouler ici.</p>`;
   return `
-    <p>Une grande piste de 240 m sur l'île d'à côté, par le pont : ligne droite,
-      grandes courbes et épingles. Pars du garage, traverse le pont et boucle des
+    <p>Un grand circuit de 510 m sur la longue île d'à côté, par le pont : deux
+      longues lignes droites et de larges courbes pour rouler à fond. Pars du garage, traverse le pont et boucle des
       tours : chacun est chronométré.</p>
     ${action}
     <ul class="commandes">

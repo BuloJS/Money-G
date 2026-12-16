@@ -54,7 +54,7 @@ export const tailleBosse = (b) => (b.mega ? MEGA : BOSSE);
 
 // Îlots au loin, au-delà de la limite : du décor pour l'horizon.
 export const ILOTS = [
-  { x: 52, z: 30, r: 3.2 }, { x: -48, z: 38, r: 2.4 }, { x: -70, z: -2, r: 3.6 },
+  { x: 52, z: 30, r: 3.2 }, { x: -48, z: 38, r: 2.4 }, { x: -64, z: 18, r: 3.6 },
   { x: 18, z: -58, r: 2.8 }, { x: 60, z: -24, r: 2.2 },
 ];
 

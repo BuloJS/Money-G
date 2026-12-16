@@ -38,7 +38,7 @@ test("géographie : le pont relie l'herbe du village à celle du circuit, en arc
 test("géographie : une longue piste sur l'île du circuit, départ côté pont", () => {
   const pts = piste();
   const n = pts.length;
-  assert.ok(longueurPiste() > 200, `longueur ${longueurPiste()} m`);
+  assert.ok(longueurPiste() > 450, `longueur ${longueurPiste()} m`);
   for (const p of pts) {
     const r = Math.hypot(p.x - ILE_CIRCUIT.x, p.z - ILE_CIRCUIT.z);
     const bord = ILE_CIRCUIT.rayon * contourCircuit(Math.atan2(p.z - ILE_CIRCUIT.z, p.x - ILE_CIRCUIT.x));
@@ -70,7 +70,7 @@ test("géographie : une longue piste sur l'île du circuit, départ côté pont"
   const j = jonction();
   assert.ok(n - j > 5 && n - j < 15, `jonction à ${n - j} points de la ligne`);
   const d0 = Math.hypot(pts[0].x - PONT.x1, pts[0].z - PONT.z1);
-  assert.ok(d0 < 16, `départ à ${d0.toFixed(1)} m du pont`);
+  assert.ok(d0 < 22, `départ à ${d0.toFixed(1)} m du pont`);
   assert.equal(surface((PONT.x1 + pts[j].x) / 2, (PONT.z1 + pts[j].z) / 2), "route");
   assert.equal(surface(pts[10].x, pts[10].z), "piste");
   assert.equal(surLaPiste(pts[30].x, pts[30].z).indice, 30);
@@ -128,7 +128,7 @@ test("voiture : face à un mur, elle le longe au lieu de rester collée", () => 
   // Sur l'herbe du village, droit vers le sud, un mur en travers.
   const mur = { x: 6, z: 0, rot: 0, hx: 3, hz: 0.5, h: 99 };
   let s = { ...nouvelleVoiture({ x: 6.3, z: 6, cap: Math.PI }) };
-  s = conduire(s, rien, 4, 0, [mur]).s;
+  s = conduire(s, rien, 2.5, 0, [mur]).s;
   assert.ok(Math.abs(s.x - 6) > 3.5, `elle a contourné le mur (x=${s.x.toFixed(1)})`);
   assert.ok(s.v > 3, "elle roule encore");
 });
@@ -204,8 +204,8 @@ test("chrono : un meilleur tour fait sur l'ancien tracé ne compte plus (les tou
 test("décor du circuit : rien sur la piste ni sur la route d'accès, et de quoi meubler l'île", () => {
   const d = decorCircuit();
   const acces = routeAcces();
-  assert.ok(d.arbres.length >= 30, `${d.arbres.length} arbres`);
-  assert.ok(d.pneus.length >= 10, `${d.pneus.length} piles de pneus`);
+  assert.ok(d.arbres.length >= 100, `${d.arbres.length} arbres`);
+  assert.ok(d.pneus.length >= 6, `${d.pneus.length} piles de pneus`);
   for (const o of d.obstacles) {
     for (const p of piste()) assert.equal(dedansObstacle(o, p.x, p.z, PISTE.largeur / 2), null, `obstacle sur la piste en ${o.x.toFixed(1)}, ${o.z.toFixed(1)}`);
     for (let t = 0; t <= 1; t += 0.05) {
@@ -234,7 +234,7 @@ test("voiture : sans toucher au volant, elle ne boucle pas le tour toute seule",
   assert.equal(evenements.filter((e) => e.type === "tour").length, 0);
 });
 
-test("voiture : un pilote simple boucle un tour en 15 à 25 s sans sortir de la piste", () => {
+test("voiture : un pilote simple boucle un tour en 18 à 32 s sans sortir de la piste", () => {
   const pts = piste();
   const n = pts.length;
   const j = jonction();
@@ -247,6 +247,6 @@ test("voiture : un pilote simple boucle un tour en 15 à 25 s sans sortir de la 
   const { s, evenements } = conduire(nouvelleVoiture({ x: pts[j].x, z: pts[j].z, cap: capPiste(j) }), pilote, 45);
   const tours = evenements.filter((e) => e.type === "tour");
   assert.ok(tours.length >= 1, "au moins un tour");
-  assert.ok(tours[0].duree > 15 && tours[0].duree < 25, `tour en ${tours[0].duree} s`);
+  assert.ok(tours[0].duree > 18 && tours[0].duree < 32, `tour en ${tours[0].duree} s`);
   assert.equal(s.sol, "piste");
 });

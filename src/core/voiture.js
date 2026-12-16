@@ -6,9 +6,9 @@ import { PISTE, PONT, capGuide, hauteurSol, piste, surface, surLaPiste } from ".
 import { dedansObstacle } from "./monture.js";
 
 // Vitesse de pointe selon le sol (m/s ; affichée ×6 en km/h).
-export const VITESSES = { piste: 15, route: 10, herbe: 6.5, sable: 5 };
-export const TURBO = { bonus: 5, duree: 1.5, recharge: 4 };
-const ACCELERATION = 7;
+export const VITESSES = { piste: 22, route: 11, herbe: 7, sable: 5 };
+export const TURBO = { bonus: 6, duree: 1.8, recharge: 4 };
+const ACCELERATION = 8;
 const FREINAGE = 14;
 const MARCHE_ARRIERE = -4;
 // Le volant : il se tourne et se redresse progressivement (pas de coups de
@@ -16,6 +16,7 @@ const MARCHE_ARRIERE = -4;
 const VOLANT = { tourner: 4.5, redresser: 7 };
 const VIRAGE_MAX = 2.4; // rad/s
 const RAYON_MIN = 3.2; // m, rayon de braquage à basse vitesse
+const ADHERENCE = 32; // m/s² : à haute vitesse, le virage s'élargit (pas de tête-à-queue)
 // Aide au pilotage : sans toucher au volant, la voiture revient doucement au
 // milieu de la piste ou de la route (si elle n'en est pas trop de travers).
 const AIDE = { force: 2.5, angle: 0.7, max: 0.5 }; // max : rad/s, les épingles restent à prendre soi-même
@@ -68,7 +69,7 @@ export function pasVoiture(s, entrees, dt, t, obstacles = []) {
 
   // Une voiture ne tourne qu'en roulant (à l'envers en marche arrière) ; plus
   // elle va lentement, plus elle serre.
-  const lacet = Math.min(VIRAGE_MAX, Math.abs(e.v) / RAYON_MIN) * Math.sign(e.v);
+  const lacet = Math.min(VIRAGE_MAX, Math.abs(e.v) / RAYON_MIN, ADHERENCE / Math.max(1, Math.abs(e.v))) * Math.sign(e.v);
   e.cap = angle(e.cap - e.volant * lacet * dt);
 
   // L'aide : volant lâché, en avant, on revient vers le milieu de la piste.

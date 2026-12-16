@@ -362,7 +362,8 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
     commandes = options.commandes;
     surEvenement = options.surEvenement;
     const teinte = getComputedStyle(document.documentElement).getPropertyValue("--ciel-bas").trim() || "#5fb7d8";
-    scene.fog = new THREE.Fog(teinte, 40, 120);
+    // En voiture on va vite et loin : la brume recule.
+    scene.fog = type === "voiture" ? new THREE.Fog(teinte, 80, 240) : new THREE.Fog(teinte, 40, 120);
     horizon.visible = true;
     if (type === "jetski") {
       decos.amarrer(false);

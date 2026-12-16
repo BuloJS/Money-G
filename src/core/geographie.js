@@ -28,12 +28,23 @@ export function contourIle(angle) {
 }
 
 // ------------------------------------------------------- île du circuit --
-// Une grande île à 76 m au nord-ouest. Herbe jusqu'à `rayon`, plage jusqu'à `plage`.
+// Une très grande île ovale à 100 m au nord-ouest, deux fois plus longue (en
+// travers du pont) que large. Herbe jusqu'à `rayon` × contour, plage jusqu'à
+// `plage` × contour ; `rayon` est le demi-petit axe, vers le pont.
 const DIAG = Math.SQRT1_2;
-export const ILE_CIRCUIT = { x: -76 * DIAG, z: -76 * DIAG, rayon: 37, plage: 40 };
+export const ILE_CIRCUIT = { x: -100 * DIAG, z: -100 * DIAG, rayon: 60, plage: 63, allonge: 2 };
 
+// Le contour : l'ovale (rapport au demi-petit axe) un peu cabossé. `angle` est
+// l'angle autour du centre, dans le repère du monde (atan2(dz, dx)).
 export function contourCircuit(angle) {
-  return 1 + 0.05 * Math.sin(2 * angle + 0.7) + 0.035 * Math.cos(5 * angle);
+  const psi = angle + Math.PI / 4; // depuis l'axe long (a) du repère local
+  const ovale = 1 / Math.sqrt((Math.cos(psi) / ILE_CIRCUIT.allonge) ** 2 + Math.sin(psi) ** 2);
+  return ovale * (1 + 0.03 * Math.sin(2 * angle + 0.7) + 0.02 * Math.cos(5 * angle));
+}
+export function surIleCircuit(x, z, marge = 0, rayon = ILE_CIRCUIT.plage) {
+  const dx = x - ILE_CIRCUIT.x;
+  const dz = z - ILE_CIRCUIT.z;
+  return Math.hypot(dx, dz) <= rayon * contourCircuit(Math.atan2(dz, dx)) - marge;
 }
 
 // Repère local de l'île du circuit : b vers le pont (vers le village), a en travers.
@@ -51,7 +62,7 @@ export function versCircuit(x, z) {
 // ----------------------------------------------------------------- pont --
 // Un pont en arc, de l'herbe du village à l'herbe du circuit, assez haut au
 // milieu pour qu'un jet ski passe dessous.
-const BOUT_PONT = depuisCircuit(0, 35.5);
+const BOUT_PONT = depuisCircuit(0, 58.5);
 export const PONT = {
   x0: -15.2 * DIAG, z0: -15.2 * DIAG, // tête côté village
   x1: BOUT_PONT.x, z1: BOUT_PONT.z, // tête côté circuit
@@ -121,20 +132,20 @@ export function distanceSegment(x, z, s) {
 }
 
 // ---------------------------------------------------------------- piste --
-// Un serpentin d'environ 240 m : la ligne droite du départ face au pont, un
-// grand virage, le retour par le bas, puis deux épingles qui remontent. Des
+// Un grand ovale d'environ 510 m, fait pour aller vite : la longue ligne droite
+// du départ face au pont, un grand virage, le retour avec un S léger, et un
+// autre grand virage ; aucun virage sous 19 m de rayon. Des
 // points de passage (repère local a, b) lissés en courbe, puis rééchantillonnés
 // tous les `pas` mètres. L'indice 0 est la ligne de départ ; les indices
 // croissants vont dans le sens de la course.
-export const PISTE = { largeur: 6, pas: 0.8, portes: 6 };
+export const PISTE = { largeur: 8, pas: 0.8, portes: 6 };
 // Le tracé change parfois : le meilleur tour n'est gardé que pour ce tracé-ci.
-export const VERSION_PISTE = 2;
+export const VERSION_PISTE = 3;
 export const TRACE = [
-  [14, 24], [0, 24.5], [-14, 24], [-22.5, 17.5], [-27, 5.5], [-26.5, -7], [-21, -18], [-10, -25], [4, -26],
-  [16, -24], [23, -20], [24.5, -15.5], [23, -11], [16, -7.5], [6, -7], [-6, -8], [-13, -6], [-16.5, -0.5],
-  [-14, 5], [-8, 7.5], [0, 7.5], [9, 7.5], [17, 9.5], [22, 15.5], [20, 21.5],
+  [60, 42], [20, 43], [-20, 43], [-60, 42], [-82, 31], [-101, 14], [-104, -5], [-95, -25], [-75, -38],
+  [-45, -45], [-15, -44], [10, -36], [35, -42], [65, -40], [88, -28], [103, -8], [104, 14], [90, 32], [75, 40],
 ];
-const LIGNE = [-8, 24.3]; // la ligne de départ, sur la droite face au pont
+const LIGNE = [-8, 43]; // la ligne de départ, sur la ligne droite face au pont
 
 // Catmull-Rom centripète : passe par les points sans faire de boucles.
 function catmullRom(p0, p1, p2, p3, t) {
@@ -249,8 +260,7 @@ export function capGuide(x, z, cap) {
     return vers(s.x0 + (vx / l) * (t + sens * VISEE), s.z0 + (vz / l) * (t + sens * VISEE));
   };
   if (surLePont(x, z).dedans) return surAxe({ x0: PONT.x0, z0: PONT.z0, x1: PONT.x1, z1: PONT.z1 });
-  const v = versCircuit(x, z);
-  if (Math.hypot(v.a, v.b) < ILE_CIRCUIT.plage) {
+  if (surIleCircuit(x, z)) {
     const pts = piste();
     const p = surLaPiste(x, z, pts);
     if (p.distance <= PISTE.largeur / 2) {

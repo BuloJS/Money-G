@@ -4,7 +4,7 @@
 // calculé d'après la piste, et jamais posé dessus ni sur la route d'accès.
 
 import {
-  ILE_CIRCUIT, PISTE, capPiste, contourCircuit, depuisCircuit, distanceSegment, piste, routeAcces, surLaPiste,
+  ILE_CIRCUIT, PISTE, capPiste, contourCircuit, depuisCircuit, distanceSegment, piste, routeAcces, surIleCircuit, surLaPiste,
 } from "./geographie.js";
 
 const DEMI = PISTE.largeur / 2;
@@ -26,11 +26,7 @@ export function courbure(i, pts = piste()) {
   return { rayon, ext: { x: ex / l, z: ez / l } };
 }
 
-function dansIle(x, z, marge) {
-  const dx = x - ILE_CIRCUIT.x;
-  const dz = z - ILE_CIRCUIT.z;
-  return Math.hypot(dx, dz) < ILE_CIRCUIT.rayon * contourCircuit(Math.atan2(dz, dx)) - marge;
-}
+const dansIle = (x, z, marge) => surIleCircuit(x, z, marge, ILE_CIRCUIT.rayon);
 
 // Assez loin de la piste et de la route d'accès, et sur l'herbe.
 function libre(x, z, marge) {
@@ -63,23 +59,26 @@ function calculer() {
     obstacles.push(p);
   }
 
-  // Tribune et tour de contrôle, entre la ligne droite et le retour, face au départ.
-  const t = depuisCircuit(-6, 15.6);
-  const tribune = { x: t.x, z: t.z, cap: CAP_B };
-  // Les gradins montent vers l'arrière : la boîte est un peu reculée.
-  const recul = depuisCircuit(-6, 14.6);
-  obstacles.push({ x: recul.x, z: recul.z, rot: CAP_B, hx: 5.4, hz: 2.4, h: 99 });
+  // Tribune et tour de contrôle, entre la ligne droite du départ et la plage,
+  // tournées vers la piste (dos au pont).
+  const CAP_PISTE = CAP_B + Math.PI;
+  const t = depuisCircuit(-24, 50);
+  const tribune = { x: t.x, z: t.z, cap: CAP_PISTE };
+  // Les gradins montent vers l'arrière (vers le pont) : la boîte est reculée.
+  const recul = depuisCircuit(-24, 51.6);
+  obstacles.push({ x: recul.x, z: recul.z, rot: CAP_PISTE, hx: 5.4, hz: 2.4, h: 99 });
   occupe.push({ x: recul.x, z: recul.z, r: 6.5 });
-  const o = depuisCircuit(8, 15.6);
-  const tour = { x: o.x, z: o.z, cap: CAP_B };
-  obstacles.push({ x: o.x, z: o.z, rot: CAP_B, hx: 1.8, hz: 1.8, h: 99 });
+  const o = depuisCircuit(22, 51);
+  const tour = { x: o.x, z: o.z, cap: CAP_PISTE };
+  obstacles.push({ x: o.x, z: o.z, rot: CAP_PISTE, hx: 1.8, hz: 1.8, h: 99 });
   occupe.push({ x: o.x, z: o.z, r: 3.2 });
 
-  // Panneaux publicitaires, face à la piste.
+  // Panneaux publicitaires, face à la piste : le long du retour, et dans l'ovale.
   const panneaux = [
-    { a: -14, b: 29.6, cap: CAP_B + Math.PI, texte: "MONEY-G" },
-    { a: 12, b: 29.6, cap: CAP_B + Math.PI, texte: "🏁 GRAND PRIX" },
-    { a: 0, b: -31.6, cap: CAP_B, texte: "🪙 VILLAGE" },
+    { a: -32, b: -52, cap: CAP_B, texte: "MONEY-G" },
+    { a: 40, b: -50.5, cap: CAP_B, texte: "🏁 GRAND PRIX" },
+    { a: -30, b: 34, cap: CAP_PISTE + Math.PI, texte: "🪙 VILLAGE" },
+    { a: 30, b: 34, cap: CAP_PISTE + Math.PI, texte: "🚀 TURBO" },
   ].map(({ a, b, cap, texte }) => ({ ...depuisCircuit(a, b), cap, texte }));
   for (const p of panneaux) {
     const ax = Math.cos(p.cap);
@@ -89,39 +88,39 @@ function calculer() {
   }
 
   // Lampadaires le long de la ligne droite, côté pont.
-  const lampadaires = [-20, -9, 5, 17].map((a) => ({ ...depuisCircuit(a, 28.6), cap: CAP_B + Math.PI }));
+  const lampadaires = [-56, -42, -8, 8, 36, 52].map((a) => ({ ...depuisCircuit(a, 48.6), cap: CAP_PISTE }));
   for (const l of lampadaires) {
     obstacles.push({ x: l.x, z: l.z, r: 0.25, h: 99 });
     occupe.push({ x: l.x, z: l.z, r: 1.5 });
   }
 
-  // Piles de pneus à l'extérieur des virages serrés.
+  // Murs de pneus à l'extérieur des grands virages.
   const pneus = [];
   for (let i = 0; i < n; i += 2) {
     const c = courbure(i, pts);
-    if (c.rayon > 11) continue;
-    const x = pts[i].x + c.ext.x * (DEMI + 1.9);
-    const z = pts[i].z + c.ext.z * (DEMI + 1.9);
-    if (!libre(x, z, 1.2)) continue;
-    if (pneus.some((p) => Math.hypot(p.x - x, p.z - z) < 1.5)) continue;
+    if (c.rayon > 30) continue;
+    const x = pts[i].x + c.ext.x * (DEMI + 2.4);
+    const z = pts[i].z + c.ext.z * (DEMI + 2.4);
+    if (!libre(x, z, 1.6)) continue;
+    if (pneus.some((p) => Math.hypot(p.x - x, p.z - z) < 3)) continue;
     pneus.push({ x, z, rouge: pneus.length % 3 === 1 });
     obstacles.push({ x, z, r: 0.5, h: 99 });
     occupe.push({ x, z, r: 1.2 });
   }
 
-  // Des arbres sur l'herbe libre (en tournesol : bien répartis).
+  // Des arbres sur l'herbe libre (en tournesol : bien répartis sur l'ovale).
   const arbres = [];
-  const N = 520;
-  for (let k = 0; k < N && arbres.length < 70; k++) {
+  const N = 2400;
+  for (let k = 0; k < N && arbres.length < 170; k++) {
     const angle = k * 2.39996 + hasard(k) * 0.4;
-    const r = Math.sqrt((k + 0.5) / N) * ILE_CIRCUIT.rayon * (0.96 + hasard(k + 7) * 0.08);
+    const r = Math.sqrt((k + 0.5) / N) * ILE_CIRCUIT.rayon * contourCircuit(angle) * (0.96 + hasard(k + 7) * 0.06);
     const x = ILE_CIRCUIT.x + Math.cos(angle) * r;
     const z = ILE_CIRCUIT.z + Math.sin(angle) * r;
-    if (!libre(x, z, 2.6)) continue;
+    if (!libre(x, z, 3)) continue;
     if (occupe.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + 1)) continue;
-    if (arbres.some((p) => Math.hypot(p.x - x, p.z - z) < 2.6)) continue;
-    arbres.push({ x, z, taille: 0.8 + hasard(k + 3) * 0.6, sapin: hasard(k + 11) < 0.45, teinte: hasard(k + 5) });
-    obstacles.push({ x, z, r: 0.55, h: 99 });
+    if (arbres.some((p) => Math.hypot(p.x - x, p.z - z) < 3.4)) continue;
+    arbres.push({ x, z, taille: 0.9 + hasard(k + 3) * 0.7, sapin: hasard(k + 11) < 0.45, teinte: hasard(k + 5) });
+    obstacles.push({ x, z, r: 0.6, h: 99 });
   }
 
   return { portique, tribune, tour, panneaux, lampadaires, pneus, arbres, obstacles };
