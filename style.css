@@ -283,7 +283,7 @@ dialog.maire h2 { text-align: center; }
 
 /* Bulle de dialogue au-dessus d'un habitant. */
 .bulle {
-  position: fixed; z-index: 5; max-width: min(260px, 70vw);
+  position: fixed; z-index: 5; max-width: min(260px, 70vw); white-space: pre-line;
   transform: translate(-50%, calc(-100% - 10px));
   background: var(--papier); color: var(--encre); border-radius: 14px;
   padding: 9px 12px; font-size: 14px; line-height: 1.35; box-shadow: var(--ombre);

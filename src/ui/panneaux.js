@@ -577,6 +577,7 @@ function ligneCarte(c, i, max) {
       <span class="carte-nom"><strong>${texte(c.nom)}</strong><small>${details}${i < max ? " · sur l'île" : ""}</small></span>
       <span class="carte-valeur">${eurosPrecis(valeurLigne(c))}${c.quantite > 1 ? `<small>${eurosPrecis(c.valeur)} l'une</small>` : ""}</span>
       <span class="carte-actions">
+        ${i < max ? `<button class="lien-discret" data-action="monter" data-id="${texte(c.id)}">🏇 Monter</button>` : ""}
         <button class="lien-discret" data-action="modifier-carte" data-id="${texte(c.id)}">Modifier</button>
         <button class="lien-discret" data-action="supprimer-carte" data-id="${texte(c.id)}">Retirer</button>
       </span>
@@ -591,6 +592,7 @@ export function panneauCartes(ctx) {
     <section class="collection">
       <div class="ligne total"><span>Valeur de la collection<small>${nb} carte${nb > 1 ? "s" : ""}</small></span><strong>${eurosPrecis(total)}</strong></div>
       <p class="discret">Chaque carte fait venir une petite créature de sa couleur dans l'enclos (les ${max} plus précieuses).
+      Touche-en une deux fois (ou « 🏇 Monter ») pour galoper dans le village.
       La collection compte dans le bilan du patrimoine à la Mairie, pas dans tes 🪙.</p>
     </section>
     <section>

@@ -288,11 +288,24 @@ export function creerDecos() {
     v.rotation.z = Math.sin(t * 0.9) * 0.05;
   }
 
+  // Ce qui arrête une monture (h : hauteur qu'un saut franchit).
+  const OBSTACLES = {
+    fontaine: [{ x: 0, z: 0, r: 1.35, h: 99 }],
+    kiosque: [{ x: 3.3, z: 11.6, r: 1.7, h: 99 }],
+    phare: [{ x: 15.4, z: 4.6, r: 1.4, h: 99 }],
+    feu: [{ x: -5, z: 15.4, r: 0.7, h: 0.5 }],
+    bancs: [20, 155, 228].map((a) => {
+      const [x, z] = surCercle(2.75, a);
+      return { x, z, r: 0.6, h: 0.5 };
+    }),
+  };
+  const obstacles = () => Object.entries(OBSTACLES).filter(([id]) => objets[id].visible).flatMap(([, l]) => l);
+
   // Pendant la balade, l'engin n'est plus au ponton.
   function amarrer(present) {
     objets.jetski.userData.engin.visible = present;
   }
   const touchables = () => [objets.jetski].filter((o) => o.visible && o.userData.engin.visible);
 
-  return { groupe, afficher, animer, amarrer, touchables };
+  return { groupe, afficher, animer, amarrer, touchables, obstacles };
 }

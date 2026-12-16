@@ -217,7 +217,7 @@ function collisions(e, evenements) {
 
 // Contre un bord de normale (nx, nz) : on garde la part du mouvement qui longe
 // le bord, et on perd de la vitesse d'autant plus qu'on arrive de face.
-function glisser(e, nx, nz, evenements) {
+export function glisser(e, nx, nz, evenements) {
   const fx = Math.sin(e.cap);
   const fz = Math.cos(e.cap);
   const contre = fx * nx + fz * nz;

@@ -407,6 +407,25 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      obstacles, bosses, sauts, vrille, records), `rendu/jetski.js` (modèle, bosses, îlots,
      sillage, caméra), l'engin amarré dans `rendu/deco.js`.
 
+8. **Monter une créature** — galoper dans le village, comme à cheval.
+   - **Monter** : toucher une créature de l'enclos (sa carte s'affiche, « 🏇 touche-la
+     encore pour monter »), puis la toucher encore pendant que la bulle est là ; ou le
+     bouton « 🏇 Monter » d'une carte dans le panneau de l'enclos.
+   - **Vue et commandes** : les mêmes que le jet ski (caméra derrière, brume, horizon).
+     Elle prend le galop toute seule ; tenir un côté de l'écran pour tourner, les deux pour
+     s'arrêter (à l'arrêt, elle tourne sur place), ⤴ pour sauter. Clavier : ← → ↓ Espace.
+   - **Monture** : la créature de la carte, à taille de monture (les plus précieuses un peu
+     plus grandes) ; toi assis sur son dos ; galop qui balance, poussière, lanterne le soir.
+     Pendant la balade, elle n'est plus dans l'enclos.
+   - **Obstacles** : chaque bâtiment par son **emprise mesurée** (boîte tournée comme lui,
+     un peu rognée) ; arbres ; fontaine, kiosque, phare s'ils sont posés. Les bancs, le feu
+     de camp et une parcelle vide se **sautent**. On reste sur l'île (la plage comprise).
+     Si un mur est dans le dos, la caméra s'approche et monte pour voir par-dessus.
+   - **Descendre** : « 🏠 Enclos », bouton retour ou Échap ; un petit mot dit la distance
+     parcourue. Rien n'est enregistré : ni record, ni pièces.
+   - **Code** : `core/monture.js` (galop, virages, sol, obstacles ronds et boîtes, recul de
+     la caméra, pur et testé), `rendu/monture.js`, `construireHorizon` partagé avec le jet ski.
+
 ## 9. Hors v1
 
 La colonne « Achats » de Finance, les films, un avatar en 3ᵉ personne, la météo, une version en fichier unique pour un artefact Claude, le placement

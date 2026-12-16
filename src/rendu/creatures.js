@@ -53,7 +53,7 @@ export function construireEnclos({ nombre = 0, valeur = "" } = {}) {
   return g;
 }
 
-function creature(carte) {
+export function creature(carte) {
   const g = new THREE.Group();
   const h = hash(carte.id);
   const corpsCouleur = new THREE.Color(COULEURS[carte.type] ?? COULEURS.incolore);
@@ -147,10 +147,18 @@ export function creerCreatures(centre) {
       o.rotation.y = avant ? avant.objet.rotation.y : (hash(carte.id) % 628) / 100;
       groupe.add(o);
       const graine = (hash(carte.id) % 997) / 997;
+      o.visible = carte.id !== montee;
       etats.push({ id: carte.id, objet: o, cible: null, pause: 1 + graine * 3, graine, saut: 0, parle: 0 });
       if (!avant) arrivees.push(o);
     });
     return arrivees;
+  }
+
+  // Celle qu'on monte quitte l'enclos le temps de la balade.
+  let montee = null;
+  function cacher(id) {
+    montee = id;
+    for (const e of etats) e.objet.visible = e.id !== id;
   }
 
   function animer(dt, t) {
@@ -195,5 +203,5 @@ export function creerCreatures(centre) {
     return e.objet;
   }
 
-  return { groupe, afficher, animer, objet };
+  return { groupe, afficher, animer, objet, cacher };
 }

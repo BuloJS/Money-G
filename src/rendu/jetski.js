@@ -130,7 +130,7 @@ function construireIlot(r) {
 
 // Particules : des ronds d'écume posés sur l'eau (sillage) et des gouttes
 // qui retombent (gerbe, éclaboussures). Instanciées : deux appels de dessin.
-function creerParticules(nombre, geometrie, materiau) {
+export function creerParticules(nombre, geometrie, materiau) {
   const mesh = new THREE.InstancedMesh(geometrie, materiau, nombre);
   mesh.frustumCulled = false;
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -166,7 +166,25 @@ function creerParticules(nombre, geometrie, materiau) {
 const ecume = (k) => (0.35 + k * 1.1) * (1 - k * k);
 const goutte = (k) => 1 - k;
 
-export function creerBalade(scene, mer) {
+// Ce qu'on voit au loin dès que la caméra descend à hauteur d'homme (jet ski,
+// monture) : la mer de l'île s'arrête à 70 m, alors un anneau de la même eau
+// la prolonge, des îlots meublent l'horizon et la brume le fond dans le ciel.
+export function construireHorizon(mer) {
+  const g = new THREE.Group();
+  g.visible = false;
+  const large = new THREE.Mesh(new THREE.RingGeometry(66, 400, 64, 1).rotateX(-Math.PI / 2), mer.material);
+  large.position.y = NIVEAU_MER - 0.15;
+  g.add(large);
+  for (const i of ILOTS) {
+    const o = construireIlot(i.r);
+    o.position.set(i.x, NIVEAU_MER, i.z);
+    o.rotation.y = i.x;
+    g.add(o);
+  }
+  return g;
+}
+
+export function creerBalade(scene) {
   const groupe = new THREE.Group();
   groupe.visible = false;
   scene.add(groupe);
@@ -183,13 +201,6 @@ export function creerBalade(scene, mer) {
   ombre.rotation.x = -Math.PI / 2;
   groupe.add(ombre);
 
-  for (const i of ILOTS) {
-    const o = construireIlot(i.r);
-    o.position.set(i.x, NIVEAU_MER, i.z);
-    o.rotation.y = i.x;
-    groupe.add(o);
-  }
-
   const sillage = creerParticules(
     110,
     new THREE.CircleGeometry(0.35, 8).rotateX(-Math.PI / 2),
@@ -205,12 +216,6 @@ export function creerBalade(scene, mer) {
     groupe.add(o);
     return o;
   });
-
-  // La mer de l'île s'arrête à 70 m : au-delà, un anneau de la même eau,
-  // et la brume fond l'horizon dans le ciel.
-  const large = new THREE.Mesh(new THREE.RingGeometry(66, 400, 64, 1).rotateX(-Math.PI / 2), mer.material);
-  large.position.y = NIVEAU_MER - 0.15;
-  groupe.add(large);
 
   // Phare avant pour la nuit (ajouté seulement pendant la balade).
   const lampe = new THREE.SpotLight(0xfff0c8, 0, 28, 0.5, 0.6, 1.2);

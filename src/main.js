@@ -57,6 +57,7 @@ const monde = creerMonde($("#scene"), { surChoix: choisir, bulle: $("#bulle"), f
 // Deux taps rapides sur un bâtiment : on entre. Dans une pièce : un objet
 // montre sa fiche, un occupant parle.
 let dernierTap = { id: null, t: 0, x: 0, y: 0 };
+let parleEncore = null; // la créature dont la bulle est ouverte
 let dernierAppui = { x: 0, y: 0 };
 $("#scene").addEventListener("pointerdown", (e) => {
   dernierAppui = { x: e.clientX, y: e.clientY };
@@ -117,11 +118,18 @@ function choisir(id) {
     return;
   }
   if (id?.startsWith("carte:")) {
-    // Une créature : elle s'arrête et montre sa carte.
+    // Une créature : elle s'arrête et montre sa carte. La toucher encore
+    // pendant qu'elle parle, c'est monter sur son dos.
     const c = cartesDe(etat).find((x) => `carte:${x.id}` === id);
+    if (c && parleEncore?.id === id && maintenant < parleEncore.fin) {
+      parleEncore = null;
+      chevaucher(c.id);
+      return;
+    }
     if (c) {
       const n = c.quantite > 1 ? ` ×${c.quantite}` : "";
-      monde.parler(id, `🃏 ${c.nom}${c.numero ? ` · n° ${c.numero}` : ""}${n} · ${eurosPrecis(c.valeur * c.quantite)}`, 4);
+      monde.parler(id, `🃏 ${c.nom}${c.numero ? ` · n° ${c.numero}` : ""}${n} · ${eurosPrecis(c.valeur * c.quantite)}\n🏇 touche-la encore pour monter`, 4);
+      parleEncore = { id, fin: maintenant + 4000 };
       clic();
     }
     return;
@@ -478,6 +486,8 @@ $("#panneau-corps").addEventListener("click", async (e) => {
     if (nouveau) await enregistrer(nouveau, `🃏 ${c.nom} a quitté la collection.`, bouton);
   } else if (action === "piloter") {
     piloter();
+  } else if (action === "monter") {
+    chevaucher(bouton.dataset.id);
   } else if (action === "revoir-maire") {
     visiteMaire(false);
   } else if (action === "acquerir-sci") {
@@ -639,9 +649,15 @@ function annoncer(texte) {
   }, 1800);
 }
 
+let montee = null; // la carte dont on monte la créature
+
 function majHud() {
-  const s = monde.jetski();
+  const s = monde.etatPilote();
   if (!s) return;
+  if (monde.pilote() === "monture") {
+    $("#pilotage-hud").textContent = `🐾 ${montee?.nom ?? ""} · ${Math.round(s.v * 6)} km/h`;
+    return;
+  }
   regimeJetski(s.v, s.enLair);
   const record = recordBalade > 0 ? ` · 🏆 ${String(recordBalade).replace(".", ",")} s` : "";
   $("#pilotage-hud").textContent = `${Math.round(s.v * 6)} km/h · 🦘 ${s.sauts}${record}`;
@@ -659,20 +675,45 @@ function surEvenementBalade(e) {
   }
 }
 
+// Les commandes sont les mêmes à dos de créature ; seuls les mots changent.
+function montrerPilotage(type) {
+  document.body.classList.add("pilote");
+  $("#pilotage").hidden = false;
+  $("#pilotage").dataset.engin = type;
+  $("#pilotage-quitter").textContent = type === "jetski" ? "⚓ Ponton" : "🏠 Enclos";
+  $("#pilotage-aide").firstChild.textContent = type === "jetski"
+    ? "Maintiens à gauche ou à droite pour tourner · ⤴ pour sauter"
+    : "Maintiens à gauche ou à droite pour tourner · les deux pour t'arrêter · ⤴ pour sauter";
+  $("#pilotage-aide").classList.remove("vue");
+  history.pushState({ pilote: type }, "");
+  majHud();
+  minuterieHud = setInterval(majHud, 150);
+  clic();
+}
+
 async function piloter() {
   if (!etat || !decosPosees(etat.journal).has("jetski") || monde.dedans() || monde.pilote()) return;
   ouvrir(null);
   fermerFiche();
   recordBalade = validerJeux(etat.jeux).jetski.record;
-  if (!(await monde.piloter({ commandes: lireCommandes, surEvenement: surEvenementBalade }))) return;
-  document.body.classList.add("pilote");
-  $("#pilotage").hidden = false;
-  $("#pilotage-aide").classList.remove("vue");
-  history.pushState({ jetski: true }, "");
+  if (!(await monde.piloter("jetski", { commandes: lireCommandes, surEvenement: surEvenementBalade }))) return;
   moteurJetski(true);
-  majHud();
-  minuterieHud = setInterval(majHud, 150);
-  clic();
+  montrerPilotage("jetski");
+}
+
+// Monter une créature de l'enclos (une des cartes qui ont la leur).
+async function chevaucher(id) {
+  const carte = cartesTriees(etat).slice(0, CREATURES_MAX).find((c) => c.id === id);
+  if (!carte || monde.dedans() || monde.pilote()) return;
+  ouvrir(null);
+  fermerFiche();
+  monde.taire();
+  montee = carte;
+  const surEvenement = (e) => {
+    if (e.type === "atterrissage") clic();
+  };
+  if (!(await monde.piloter("monture", { carte, commandes: lireCommandes, surEvenement }))) return;
+  montrerPilotage("monture");
 }
 
 async function debarquer() {
@@ -681,11 +722,18 @@ async function debarquer() {
   moteurJetski(false);
   doigts.clear();
   Object.assign(touches, { gauche: false, droite: false, frein: false });
+  const type = monde.pilote();
   const bilan = await monde.debarquer();
   if (!bilan) return;
   document.body.classList.remove("pilote");
   $("#pilotage").hidden = true;
   $("#pilotage-msg").hidden = true;
+  if (type === "monture") {
+    const metres = Math.round(bilan.distance);
+    notifier(`🐾 ${montee?.nom ?? "Ta créature"} est rentrée à l'enclos · ${nombre(metres)} m au galop`);
+    montee = null;
+    return;
+  }
   const nouveau = noterBalade(etat, bilan);
   if (!nouveau) return;
   const record = bilan.record > 0 ? `, plus long saut ${String(bilan.record).replace(".", ",")} s` : "";
@@ -696,7 +744,7 @@ let sortieBalade = false;
 function quitterBalade() {
   if (sortieBalade || !monde.pilote()) return;
   sortieBalade = true;
-  if (history.state?.jetski) history.back();
+  if (history.state?.pilote) history.back();
   else debarquer();
 }
 

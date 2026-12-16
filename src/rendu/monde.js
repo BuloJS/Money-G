@@ -11,7 +11,9 @@ import { liberer } from "./liberer.js";
 import { creerCiel, heureActuelle } from "./ciel.js";
 import { creerHabitants } from "./habitants.js";
 import { creerDecos } from "./deco.js";
-import { creerBalade } from "./jetski.js";
+import { construireHorizon, creerBalade } from "./jetski.js";
+import { creerChevauchee } from "./monture.js";
+import { departEnclos, obstaclesVillage } from "../core/monture.js";
 import { creerSaisons } from "./saisons.js";
 import { construireEnclos, creerCreatures } from "./creatures.js";
 import { poserTexte } from "../ui/icones.js";
@@ -126,7 +128,7 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
       const touche = interieur.choisir(lanceur);
       return touche?.id ?? (touche ? { fiche: touche.fiche } : null);
     }
-    if (balade.etat()) return null;
+    if (engin) return null;
     if (lanceur.intersectObjects(decos.touchables(), true).length) return "jetski";
     // Les habitants et les créatures d'abord : ils passent devant les bâtiments.
     for (const t of lanceur.intersectObjects([habitants.groupe, creatures.groupe], true)) {
@@ -276,37 +278,87 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
     if (dedans) interieur.afficher(dedans, ctx);
   }
 
-  // ------------------------------------------------------- jet ski --
-  // Balade libre : la caméra passe derrière l'engin (en perspective), la brume
+  // ------------------------------------------- jet ski et monture --
+  // À hauteur d'homme : la caméra passe derrière (en perspective), la brume
   // fond l'horizon. `commandes()` dit à chaque image ce que le joueur tient.
-  const balade = creerBalade(scene, mer);
+  // Deux engins : le jet ski autour de l'île, une créature dans le village.
+  const horizon = construireHorizon(mer);
+  scene.add(horizon);
+  const engins = { jetski: creerBalade(scene), monture: creerChevauchee(scene) };
+  let engin = null; // le nom de l'engin en route
   let commandes = null;
   let surEvenement = null;
+  let obstacles = [];
+  let carteMontee = null;
 
-  async function piloter(options) {
-    if (dedans || enTransition || balade.etat()) return false;
+  // L'emprise au sol d'un bâtiment : sa boîte mesurée sans rotation, puis
+  // tournée comme lui. Un peu rognée (toits et enseignes débordent) ; sa
+  // hauteur dit si un saut la franchit (une parcelle vide, oui).
+  const boite = new THREE.Box3();
+  const centre = new THREE.Vector3();
+  function emprise(g) {
+    const rot = g.rotation.y;
+    g.rotation.y = 0;
+    g.updateMatrixWorld(true);
+    boite.setFromObject(g);
+    g.rotation.y = rot;
+    g.updateMatrixWorld(true);
+    if (boite.isEmpty()) return null;
+    boite.getCenter(centre);
+    const ox = centre.x - g.position.x;
+    const oz = centre.z - g.position.z;
+    const c = Math.cos(rot);
+    const sn = Math.sin(rot);
+    return {
+      x: g.position.x + ox * c + oz * sn,
+      z: g.position.z - ox * sn + oz * c,
+      rot,
+      hx: ((boite.max.x - boite.min.x) / 2) * 0.88,
+      hz: ((boite.max.z - boite.min.z) / 2) * 0.88,
+      h: boite.max.y,
+    };
+  }
+
+  // `type` : "jetski" ou "monture" ; pour une monture, `options.carte`.
+  async function piloter(type, options) {
+    if (dedans || enTransition || engin) return false;
     enTransition = true;
     taire();
     surligner(null);
     await voiler(true);
     commandes = options.commandes;
     surEvenement = options.surEvenement;
-    const horizon = getComputedStyle(document.documentElement).getPropertyValue("--ciel-bas").trim() || "#5fb7d8";
-    scene.fog = new THREE.Fog(horizon, 40, 120);
-    decos.amarrer(false);
-    balade.demarrer(horloge.getElapsed());
+    const teinte = getComputedStyle(document.documentElement).getPropertyValue("--ciel-bas").trim() || "#5fb7d8";
+    scene.fog = new THREE.Fog(teinte, 40, 120);
+    horizon.visible = true;
+    if (type === "jetski") {
+      decos.amarrer(false);
+      engins.jetski.demarrer(horloge.getElapsed());
+    } else {
+      carteMontee = options.carte.id;
+      creatures.cacher(carteMontee);
+      const s = ile.userData.saison;
+      const batiments = Object.entries(emplacements).filter(([id]) => id !== "cartes").map(([, g]) => emprise(g)).filter(Boolean);
+      obstacles = [...obstaclesVillage(batiments, [...s.feuillus, ...s.sapins]), ...decos.obstacles()];
+      engins.monture.demarrer(options.carte, departEnclos(EMPLACEMENTS.cartes), obstacles);
+    }
+    engin = type;
     await voiler(false);
     enTransition = false;
     return true;
   }
 
   async function debarquer() {
-    if (!balade.etat() || enTransition) return null;
+    if (!engin || enTransition) return null;
     enTransition = true;
     await voiler(true);
-    const bilan = balade.arreter();
+    const bilan = engins[engin].arreter();
     scene.fog = null;
+    horizon.visible = false;
     decos.amarrer(true);
+    creatures.cacher(null);
+    carteMontee = null;
+    engin = null;
     commandes = null;
     await voiler(false);
     enTransition = false;
@@ -318,7 +370,7 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
     const h = canvas.clientHeight;
     moteur.setSize(l, h, false);
     vue.redimensionner(l, h);
-    balade.redimensionner(l, h);
+    for (const e of Object.values(engins)) e.redimensionner(l, h);
   }
   window.addEventListener("resize", redimensionner);
   redimensionner();
@@ -338,9 +390,9 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
       decos.animer(t, ciel.etat.nuit);
       saisons.animer(dt, t, ciel.etat.nuit);
       creatures.animer(dt, t);
-      if (balade.etat() && commandes) {
-        const entrees = commandes();
-        for (const e of balade.animer(dt, t, entrees, ciel.etat.nuit)) surEvenement?.(e, balade.etat());
+      if (engin && commandes && !enTransition) {
+        const e = engins[engin];
+        for (const ev of e.animer(dt, t, commandes(), ciel.etat.nuit, obstacles)) surEvenement?.(ev, e.etat());
       }
     }
     placerBulle();
@@ -353,14 +405,14 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
       if (a.t >= 1) apparitions.splice(i, 1);
     }
     if (dedans) moteur.render(interieur.scene, vue.camera);
-    else moteur.render(scene, balade.etat() ? balade.camera : vue.camera);
+    else moteur.render(scene, engin ? engins[engin].camera : vue.camera);
   });
 
   return {
     mettreAJour, surligner, viser, tourner: vue.tourner, zoomer: vue.zoomer, moteur,
     parler, taire, afficherDecos, afficherCartes,
     entrer, sortir, majInterieur, dedans: () => dedans,
-    piloter, debarquer, pilote: () => !!balade.etat(), jetski: () => balade.etat(),
+    piloter, debarquer, pilote: () => engin, etatPilote: () => (engin ? engins[engin].etat() : null),
     habitantAuHasard: habitants.auHasard,
     regler: ciel.regler,
     saison: saisons.regler,
