@@ -123,6 +123,9 @@ const PONT = { s: 3450 * ECHELLE, rampe: 11, long: 22, h: 3 };
 // Les bosses : douces (on ne décolle pas, même à fond sur un accélérateur), et
 // finies 40 m avant le pied du premier tremplin.
 const BOSSES = { s: 140, long: 88, h: 0.1, onde: 22 };
+// La route ondulée, après la réception du 2e saut : de longues vagues douces
+// (on les sent, on n'en décolle pas), finies avant l'élan du 3e saut.
+const ONDES = { s: 850, long: 240, h: 0.55, onde: 60 };
 // Les loopings : le premier dans la ligne droite du départ, le second juste
 // avant l'arrivée. On y entre par la gauche, on en ressort décalé à droite.
 const BOUCLES = [{ s: 125, R: 10, decal: 8 }, { s: 2262, R: 10, decal: 8 }];
@@ -142,7 +145,7 @@ const PASSAGES = (() => {
 })();
 
 export const PISTE = {
-  ...T, largeur: COURSE.largeur, sauts: SAUTS, pont: PONT, bosses: BOSSES, boucles: BOUCLES,
+  ...T, largeur: COURSE.largeur, sauts: SAUTS, pont: PONT, bosses: BOSSES, ondes: ONDES, boucles: BOUCLES,
   pads: PADS, banc: BANC, depart: DEPART, arrivee: ARRIVEE, passages: PASSAGES, rampe: RAMPE,
 };
 
@@ -152,7 +155,7 @@ export function surPlateforme(s) {
   return true;
 }
 
-// Le profil en long : tremplins, pont, bosses.
+// Le profil en long : tremplins, pont, bosses, route ondulée.
 export function profil(s) {
   let h = 0;
   for (const g of SAUTS) {
@@ -163,7 +166,7 @@ export function profil(s) {
   if (s >= p.s - p.rampe && s < p.s) h = (p.h * (s - p.s + p.rampe)) / p.rampe;
   else if (s >= p.s && s <= p.s + p.long) h = p.h;
   else if (s > p.s + p.long && s <= p.s + p.long + p.rampe) h = p.h * (1 - (s - p.s - p.long) / p.rampe);
-  if (s >= BOSSES.s && s <= BOSSES.s + BOSSES.long) h += BOSSES.h * (1 - Math.cos((2 * Math.PI * (s - BOSSES.s)) / BOSSES.onde));
+  for (const b of [BOSSES, ONDES]) if (s >= b.s && s <= b.s + b.long) h += b.h * (1 - Math.cos((2 * Math.PI * (s - b.s)) / b.onde));
   return h;
 }
 
@@ -399,7 +402,10 @@ function pas(e0, entrees0, dt, autres, bloque, evenements) {
         // (Pas juste après s'être posé : le temps que la suspension prenne la
         // pente. Jamais sur un mur relevé : on y reste collé, sans s'envoler
         // par-dessus.)
-        if (e.vy - vySol > G * dt * 1.4 && e.v > 8 && e.tSol > 0.15 && Math.abs(e.lat) < DEMI - 0.5) decoller(e, e.vy, evenements, "bosse");
+        // Ni sur la route ondulée : ses vagues sont trop douces pour décoller,
+        // seuls les à-coups du calcul en virage le feraient croire.
+        const surOndes = e.s >= ONDES.s && e.s <= ONDES.s + ONDES.long;
+        if (e.vy - vySol > G * dt * 1.4 && e.v > 8 && e.tSol > 0.15 && Math.abs(e.lat) < DEMI - 0.5 && !surOndes) decoller(e, e.vy, evenements, "bosse");
         else {
           e.y = sol;
           e.vy = vySol;

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  COURSE, PISTE, classement, enregistrer, hautMur, hauteurPiste, lireFantome, nouveauBolide, nouveauFantome, pasCourse,
+  COURSE, PISTE, classement, enregistrer, hautMur, hauteurPiste, lireFantome, nouveauBolide, nouveauFantome, pasCourse, profil,
   surPiste, versMonde,
 } from "../src/core/souterrain.js";
 
@@ -325,4 +325,25 @@ test("les bosses ne font pas décoller, même à fond, et s'arrêtent avant le p
   // Accélération verticale au sommet d'une bosse, à la vitesse d'un accélérateur.
   const k = (2 * Math.PI) / b.onde;
   assert.ok(COURSE.pad.vitesse ** 2 * b.h * k * k < COURSE.gravite * 1.4);
+});
+
+test("la route ondulée : après la réception du 2e saut, finie avant l'élan du 3e, on n'en décolle pas", () => {
+  const o = PISTE.ondes;
+  const [, g2, g3] = PISTE.sauts;
+  assert.ok(o.s > g2.a + g2.n + 30);
+  assert.ok(o.s + o.long < g3.a - PISTE.rampe - 60);
+  const k = (2 * Math.PI) / o.onde;
+  assert.ok(COURSE.pad.vitesse ** 2 * o.h * k * k < COURSE.gravite);
+  // À fond (boost tenu) sur toute la route ondulée : jamais en l'air.
+  let e = nouveauBolide("voiture");
+  const q = versMonde(o.s - 30, 0);
+  const r = surPiste(q.x, q.z);
+  e = { ...e, x: q.x, z: q.z, y: profil(o.s - 30), cap: q.cap, dir: q.cap, v: COURSE.pad.vitesse, i: r.i, s: r.s, lat: r.lat, boucle: null };
+  let enLair = 0;
+  for (let k2 = 0; k2 < 1500 && e.s < o.s + o.long; k2++) {
+    e = pasCourse(e, { gaz: true, frein: false, gauche: false, droite: false, boost: true, saut: false }, 1 / 60).etat;
+    if (e.enLair) enLair++;
+  }
+  assert.ok(e.s >= o.s + o.long, `s ${e.s}`);
+  assert.equal(enLair, 0);
 });

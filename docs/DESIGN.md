@@ -798,8 +798,18 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      sur rails ; un côté tenu fait **tourner autour du tube** (lâché, on redescend au
      fond), un tour complet recharge le boost comme un salto ; sur la fin, le tube remet à
      l'endroit et l'on ressort dans l'axe. Puis un **pont**, des **bosses** douces (on n'en décolle
-     pas, finies bien avant le premier tremplin),
+     pas, finies bien avant le premier tremplin), une **route ondulée** après le 2e saut
+     (quatre longues vagues de 60 m, 1,1 m de creux à crête : on les sent, on n'en décolle
+     jamais),
      **accélérateurs** à chevrons, flèches au sol, portiques, feux de départ, arche à damier.
+   - **Décor des coins vides** (léger : pas de lumière en plus, des matériaux qui brillent
+     seuls) : après le 1er saut, un **tunnel d'arches néon** où court une vague de lumière,
+     et des **panneaux holographiques** qui grésillent ; sur la route ondulée, une barre
+     violette au sommet de chaque vague et des **drones** qui balaient la piste de leur
+     projecteur ; dans la grande ligne droite, des **flèches qui courent sur les murs**
+     (pour inviter à y monter) et des **cascades de lumière** qui tombent dans le vide ;
+     au loin, une **grosse planète à anneau** et sa lune, toujours à la même place dans le
+     ciel (`rendu/decorSouterrain.js`).
    - **Conduite** : la même pour tous les engins (108 km/h, 140 au boost, 148 sur un
      accélérateur) ; ↑/Z accélère, un côté tourne, les deux freinent (et font déraper à
      haute vitesse) ; 🚀 marche aussi en l'air. **En l'air**, les côtés ne tournent qu'à

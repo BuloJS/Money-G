@@ -17,6 +17,7 @@ import {
 } from "../core/armes.js";
 import { classement } from "../core/souterrain.js";
 import { creerCombat } from "./combat.js";
+import { creerDecorZones } from "./decorSouterrain.js";
 import { construireBolide, ROUE } from "./bolide.js";
 import { construireEngin } from "./engins.js";
 import { creerParticules } from "./jetski.js";
@@ -463,7 +464,11 @@ function construireCaverne() {
   geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
   g.add(new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.6, vertexColors: true, transparent: true, opacity: 0.8, depthWrite: false })));
 
-  g.userData = { feux, cerceaux, chevrons, tubes };
+  // Le décor des coins vides : tunnel néon, drones, cascades, planète.
+  const zones = creerDecorZones();
+  g.add(zones);
+
+  g.userData = { feux, cerceaux, chevrons, tubes, zones };
   return g;
 }
 
@@ -934,6 +939,7 @@ export function creerCourse() {
       decor.userData.chevrons.offset.y = (t * 2) % 1;
       for (const tu of decor.userData.tubes) tu.offset.x = -(t * 0.6) % 1;
       for (const c of decor.userData.cerceaux) c.material.color.setHSL(0.86, 1, 0.55 + 0.15 * Math.sin(t * 6));
+      decor.userData.zones.userData.animer(t, dt, camera);
     }
     rendu.animer(dt, t, combat, armes, moiId);
     cadrer(dt);
