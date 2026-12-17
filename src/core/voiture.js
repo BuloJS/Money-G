@@ -115,16 +115,21 @@ export const DEPART_GARAGE = { x: -5.4, z: -5.2, cap: Math.PI };
 // La moto, le scooter et le kart partent un peu plus loin sur la route :
 // la voiture, si on en a une, reste garée devant le garage.
 export const DEPART_ENGIN = { x: -5.4, z: -7.8, cap: Math.PI };
+// Remonté du circuit souterrain par le tube : la voiture jaillit du trou de
+// l'île du circuit, tournée vers le village, et se pose dans la clairière.
+export const SORTIE_TROU = { x: TROU.x, z: TROU.z, cap: Math.PI / 4, v: 12, vy: 13, haut: 1.5 };
 const maison = (e) => ((e.engin ?? "voiture") === "voiture" ? DEPART_GARAGE : DEPART_ENGIN);
 
+// `depart` peut aussi lancer la voiture : `v` (vitesse), `vy` et `haut` (au-dessus du sol).
 // `secret` : ce qu'on sait déjà de l'île secrète ({ decouverte, tunnel }).
 // `type` : voiture, moto, scooter ou kart (voir ENGINS).
 export function nouvelleVoiture(depart = DEPART_GARAGE, secret = {}, type = "voiture") {
   return {
     engin: ENGINS[type] ? type : "voiture", cabre: 0,
     secret: { decouverte: !!secret.decouverte, tunnel: !!secret.tunnel },
-    x: depart.x, z: depart.z, cap: depart.cap, dir: depart.cap, glisse: 0, v: 0, volant: 0, y: hauteurSol(depart.x, depart.z), vy: 0,
-    enLair: false, tAir: 0, figures: sansFigure(), sauts: 0, record: 0, recordFigures: 0,
+    x: depart.x, z: depart.z, cap: depart.cap, dir: depart.cap, glisse: 0, v: depart.v ?? 0, volant: 0,
+    y: hauteurSol(depart.x, depart.z) + (depart.haut ?? 0), vy: depart.vy ?? 0,
+    enLair: (depart.vy ?? 0) > 0, tAir: 0, figures: sansFigure(), sauts: 0, record: 0, recordFigures: 0,
     turbo: 0, reserve: 1, booste: false, sol: surface(depart.x, depart.z) ?? "route", frotte: false, parachute: null,
     tour: nouveauTour(),
   };

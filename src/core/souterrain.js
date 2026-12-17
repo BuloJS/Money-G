@@ -136,6 +136,9 @@ const PADS = [66, ...SAUTS.flatMap((g) => [g.a - RAMPE - 44, g.a - RAMPE - 84]),
 const BANC = { large: 8, rayon: 11, mur: 4 };
 const DEPART = 53;
 const ARRIVEE = T.L - 44;
+// La sortie, au bout de la piste après l'arrivée : le grand tube de lumière
+// qui remonte au trou de l'île du circuit. On y entre en roulant.
+const SORTIE = { s: T.L - 16, demiLarge: 8 };
 // Les points de passage : chaque début de plateforme et tous les 100 m.
 const PASSAGES = (() => {
   const p = [DEPART];
@@ -147,7 +150,7 @@ const PASSAGES = (() => {
 
 export const PISTE = {
   ...T, largeur: COURSE.largeur, sauts: SAUTS, pont: PONT, bosses: BOSSES, ondes: ONDES, boucles: BOUCLES,
-  pads: PADS, banc: BANC, depart: DEPART, arrivee: ARRIVEE, passages: PASSAGES, rampe: RAMPE,
+  pads: PADS, banc: BANC, depart: DEPART, arrivee: ARRIVEE, passages: PASSAGES, rampe: RAMPE, sortie: SORTIE,
 };
 
 export function surPlateforme(s) {
@@ -478,6 +481,11 @@ function pas(e0, entrees0, dt, autres, bloque, evenements) {
   if (e.fini === null && sAvant < ARRIVEE && e.s >= ARRIVEE && Math.abs(e.lat) < DEMI + 2) {
     e.fini = e.temps;
     evenements.push({ type: "arrivee", temps: e.temps });
+  }
+  // Dans le tube de sortie : on remonte à la surface (une fois).
+  if (!e.sortie && sAvant < SORTIE.s && e.s >= SORTIE.s && Math.abs(e.lat) < SORTIE.demiLarge && e.y < profil(SORTIE.s) + 6) {
+    e.sortie = true;
+    evenements.push({ type: "sortie" });
   }
   return e;
 }

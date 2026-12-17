@@ -30,7 +30,7 @@ import { accesInterieur, contenuBar, contenuBourse, contenuCinema, contenuMairie
 import { messageSaut, noterBalade, validerJeux } from "./core/jetski.js";
 import { bullePoints } from "./core/figures.js";
 import { titreDe, panneauAvion, panneauBatiment, panneauCartes, panneauCircuit, panneauDeco, panneauJetski, panneauParcelle } from "./ui/panneaux.js";
-import { ENGINS, chrono, noterCircuit, noterSecret } from "./core/voiture.js";
+import { ENGINS, SORTIE_TROU, chrono, noterCircuit, noterSecret } from "./core/voiture.js";
 import { solSous } from "./core/parachute.js";
 import { noterVol } from "./core/avion.js";
 import { creerMusique } from "./ui/musique.js";
@@ -1107,6 +1107,36 @@ async function tomberDansLeTrou() {
   await allerSousTerre({ engin, modele: modeleConduit, remplacer: true });
 }
 
+// Au bout de la piste, après l'arrivée : le tube de lumière remonte au trou
+// de l'île du circuit. On en ressort en voiture, d'un bond, tourné vers le
+// village. (Venu par un lien de course, sans village : retour à la surface.)
+async function remonterParLeTube() {
+  if (monde.pilote() !== "course" || sortieBalade) return;
+  if (!etat) {
+    quitterBalade();
+    return;
+  }
+  const voulu = course?.engin ?? "voiture";
+  const type = ENGINS[voulu] && (voulu !== "voiture" || voitureDe(etat)) ? voulu : "kart";
+  const v = voitureDe(etat);
+  const modele = v ? modeleVoiture(v.valeur).id : "citadine";
+  envol(0.8);
+  clearInterval(minuterieHud);
+  clearInterval(minuterieBagarre);
+  cacherCarteCourse();
+  quitterSalle();
+  recordCircuit = validerJeux(etat.jeux).circuit.tour;
+  modeleConduit = modele;
+  const bilan = await monde.relayer("voiture", {
+    modele, engin: type, secret: validerJeux(etat.jeux).secret, depart: SORTIE_TROU,
+    commandes: lireCommandes, surEvenement: surEvenementVoiture,
+  });
+  if (!bilan) return;
+  course = null;
+  montrerPilotage("voiture", { remplacer: true });
+  notifier(bilan.temps !== null ? `⬆️ Retour à la surface · ⏱ ${chrono(bilan.temps)}` : "⬆️ Retour à la surface");
+}
+
 function surEvenementCourse(e) {
   if (e.type === "compte") {
     if (e.n > 3) return; // en salle d'attente
@@ -1162,6 +1192,7 @@ function surEvenementCourse(e) {
     jingle();
   }
   else if (e.type === "choc") clic();
+  else if (e.type === "sortie") remonterParLeTube();
   else if (e.type === "arrivee") {
     if (amis) finirCourseAmis(e.temps);
     else finirCourse(e.temps);

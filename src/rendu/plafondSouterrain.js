@@ -1,19 +1,20 @@
 // Le plafond du circuit souterrain : on est sous la mer, et l'on voit d'en
 // dessous la surface qui ondule et brille, les rayons du soleil qui
 // descendent, le dessous rocheux de nos îles (à leur vraie place, agrandi),
-// le puits par où l'on est arrivé, des bancs de poissons. Léger : pas de
+// le tube de sortie qui remonte au trou de l'île du circuit, des bancs de poissons. Léger : pas de
 // lumière en plus, rien d'animé de lourd, pas de brouillard (silhouettes nettes).
 
 import * as THREE from "three";
 import { ILE_CIRCUIT, RAYON_ILE, SECRET, TROU, contourCircuit, contourIle, ileSecrete } from "../core/geographie.js";
+import { PISTE, profil, versMonde } from "../core/souterrain.js";
 
 // La surface de la mer, vue d'en dessous (en m au-dessus de la piste).
 export const SURFACE = 200;
-// Les îles au-dessus du circuit : le puits (TROU) tombe juste devant le
-// départ, le village est droit devant (dans le sens de la course), le tout
-// agrandi K fois.
+// Les îles au-dessus du circuit, agrandies K fois : le trou de l'île du
+// circuit (TROU) est juste au-dessus du tube de sortie, au bout de la piste.
 const K = 4;
-const ORIGINE = { x: 15, z: 40 };
+const BOUT = versMonde(PISTE.sortie.s);
+const ORIGINE = { x: BOUT.x, z: BOUT.z };
 const ROT = Math.PI / 4;
 
 // Un point du monde (île) → au-dessus du circuit.
@@ -228,38 +229,40 @@ export function creerPlafond() {
   const pointes = new THREE.ConeGeometry(1, 1, 6).rotateX(Math.PI);
   for (const ile of contours()) g.add(dessousIle(ile, roche, sable, pointes));
 
-  // Le puits : un tube de lumière qui descend de l'île du circuit vers le
-  // départ (on est tombé par là), cerclé d'anneaux qui descendent.
+  // Le tube de sortie : une colonne de lumière qui monte du bout de la piste
+  // jusqu'au trou de l'île du circuit, cerclée d'anneaux qui montent.
   const haut = versDessous(TROU.x, TROU.z);
-  const H = SURFACE - 95 - 20;
+  const bas = profil(PISTE.sortie.s) - 1;
+  const H = SURFACE - 95 + 6 - bas;
+  const R = 11.5;
   const degrade = toile(4, 128, (x, l, h) => {
     const d = x.createLinearGradient(0, 0, 0, h);
-    d.addColorStop(0, "rgba(120,240,255,0.55)");
-    d.addColorStop(1, "rgba(120,240,255,0)");
+    d.addColorStop(0, "rgba(120,240,255,0.6)");
+    d.addColorStop(0.75, "rgba(120,240,255,0.22)");
+    d.addColorStop(1, "rgba(160,255,255,0.5)");
     x.fillStyle = d;
     x.fillRect(0, 0, l, h);
   });
   const puits = new THREE.Mesh(
-    new THREE.CylinderGeometry(9, 9, H, 24, 1, true),
+    new THREE.CylinderGeometry(R, R, H, 32, 1, true),
     new THREE.MeshBasicMaterial({ map: degrade, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }),
   );
-  puits.position.set(haut.x, SURFACE - 95 - H / 2 + 6, haut.z);
+  puits.position.set(haut.x, bas + H / 2, haut.z);
   g.add(puits);
   const anneaux = [];
-  for (let k = 0; k < 5; k++) {
-    const a = new THREE.Mesh(new THREE.TorusGeometry(9.2, 0.35, 6, 32), new THREE.MeshBasicMaterial({ color: 0x8ff4ff, transparent: true, depthWrite: false, fog: false }));
+  for (let k = 0; k < 9; k++) {
+    const a = new THREE.Mesh(new THREE.TorusGeometry(R + 0.2, 0.35, 6, 40), new THREE.MeshBasicMaterial({ color: 0x8ff4ff, transparent: true, depthWrite: false, fog: false }));
     a.rotation.x = Math.PI / 2;
     a.position.set(haut.x, 0, haut.z);
     a.userData.k = k;
     g.add(a);
     anneaux.push(a);
   }
-  const y0 = SURFACE - 95 + 6;
   animations.push((t) => {
     for (const a of anneaux) {
-      const f = ((t * 0.18 + a.userData.k / anneaux.length) % 1);
-      a.position.y = y0 - f * H;
-      a.material.opacity = (1 - f) * 0.8;
+      const f = ((t * 0.12 + a.userData.k / anneaux.length) % 1);
+      a.position.y = bas + f * H;
+      a.material.opacity = (1 - f) * 0.9;
     }
   });
 

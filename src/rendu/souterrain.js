@@ -419,6 +419,38 @@ function construireCaverne() {
   for (const sa of PISTE.sauts) faisceau(sa.a + sa.n + 22, CYAN);
   faisceau(PISTE.arrivee, 0x40ff90);
 
+  // Après l'arrivée, le tube de sortie (dessiné avec le plafond) : un
+  // portique « surface », un disque de lumière au sol, des flèches.
+  const sortie = portique(PISTE.sortie.s - 14, { hauteur: 9, couleur: neon(0x8ff4ff, 2) });
+  const panneau = toile(512, 96, (c, l, h) => {
+    c.fillStyle = "rgba(4,20,30,0.85)";
+    c.fillRect(0, 0, l, h);
+    c.fillStyle = "#8ff4ff";
+    c.font = "bold 58px sans-serif";
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillText("⬆  SURFACE  ⬆", l / 2, h / 2 + 3);
+  });
+  const enseigne = new THREE.Mesh(new THREE.PlaneGeometry(12, 2.25), new THREE.MeshBasicMaterial({ map: panneau, side: DB }));
+  enseigne.position.set(0, 7.6, -0.5); // face aux voitures qui arrivent
+  enseigne.rotation.y = Math.PI;
+  sortie.add(enseigne);
+  const qs = versMonde(PISTE.sortie.s);
+  const halo = toile(128, 128, (c, l, h) => {
+    const d = c.createRadialGradient(l / 2, h / 2, 4, l / 2, h / 2, l / 2);
+    d.addColorStop(0, "rgba(180,255,255,0.9)");
+    d.addColorStop(0.7, "rgba(120,240,255,0.35)");
+    d.addColorStop(1, "rgba(120,240,255,0)");
+    c.fillStyle = d;
+    c.fillRect(0, 0, l, h);
+  });
+  const disque = new THREE.Mesh(
+    new THREE.CircleGeometry(12, 40).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ map: halo, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
+  );
+  disque.position.set(qs.x, profil(PISTE.sortie.s) + 0.09, qs.z);
+  g.add(disque);
+
   // Le vide : une grille néon très loin dessous, des piliers de roche, des
   // poussières lumineuses qui flottent.
   const grille = toile(256, 256, (c, l, h) => {

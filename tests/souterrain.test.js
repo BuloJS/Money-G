@@ -397,3 +397,18 @@ test("un bond juste avant la lèvre : la catapulte lance quand même, et le salt
   e = pasCourse(e, { ...AV, saut: true }, 1 / 60).etat;
   assert.ok(e.saltoVise > 0);
 });
+
+test("au bout de la piste, le tube de sortie : on y entre en roulant (une fois)", () => {
+  const s = PISTE.sortie.s - 25;
+  const q = versMonde(s, 0);
+  const r = surPiste(q.x, q.z);
+  let e = { ...nouveauBolide(0), x: q.x, z: q.z, y: profil(s), cap: q.cap, dir: q.cap, v: 25, i: r.i, s: r.s, lat: r.lat, fini: 60 };
+  const vus = [];
+  for (let k = 0; k < 90; k++) {
+    const o = pasCourse(e, { ...RIEN, gaz: true }, 1 / 60);
+    e = o.etat;
+    vus.push(...o.evenements.map((x) => x.type));
+  }
+  assert.equal(vus.filter((t) => t === "sortie").length, 1);
+  assert.ok(PISTE.sortie.s > PISTE.arrivee + 20, "après la ligne d'arrivée");
+});

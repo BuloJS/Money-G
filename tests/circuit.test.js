@@ -7,7 +7,7 @@ import {
 import { nouveauParachute } from "../src/core/parachute.js";
 import { courbure, decorCircuit } from "../src/core/decorCircuit.js";
 import { dedansObstacle } from "../src/core/monture.js";
-import { BONUS_BOOST, DEPART_GARAGE, TURBO, VITESSES, chrono, noterCircuit, noterSecret, nouvelleVoiture, nouveauTour, pasVoiture, suivreTour } from "../src/core/voiture.js";
+import { BONUS_BOOST, DEPART_GARAGE, SORTIE_TROU, TURBO, VITESSES, chrono, noterCircuit, noterSecret, nouvelleVoiture, nouveauTour, pasVoiture, suivreTour } from "../src/core/voiture.js";
 import { validerJeux } from "../src/core/jetski.js";
 
 // Pied au plancher, volant lâché (l'accélérateur se tient, comme ↑ ou Z).
@@ -756,4 +756,21 @@ test("voiture : arrêtée face à la mer, l'accélérateur la fait longer le riv
   const { s } = conduire(s0, plancher, 3, 0, [], []);
   assert.ok(Math.hypot(s.x - x, s.z - z) > 4, `elle repart (${Math.hypot(s.x - x, s.z - z).toFixed(1)} m)`);
   assert.notEqual(surface(s.x, s.z), null);
+});
+
+test("remonté par le tube : la voiture jaillit du trou et se pose dans la clairière, sans rien heurter", () => {
+  const obstacles = decorCircuit().obstacles;
+  for (const engin of ["voiture", "moto", "scooter", "kart"]) {
+    let s = nouvelleVoiture(SORTIE_TROU, {}, engin);
+    assert.ok(s.enLair && s.vy > 0);
+    const vus = [];
+    for (let i = 0; i < 300; i++) {
+      const o = pasVoiture(s, {}, 1 / 60, i / 60, obstacles);
+      s = o.etat;
+      vus.push(...o.evenements.map((e) => e.type));
+    }
+    assert.ok(!s.enLair && !s.parachute, engin);
+    assert.ok(!vus.includes("choc"), `${engin} : ${vus}`);
+    assert.ok(surIleCircuit(s.x, s.z) && Math.hypot(s.x - SORTIE_TROU.x, s.z - SORTIE_TROU.z) > 15, engin);
+  }
 });

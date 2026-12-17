@@ -891,6 +891,18 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      tirs, explosions), `core/salle.js` (salle ; testé), `reseau/course.js`, `rendu/souterrain.js` (caverne,
      bolides, adversaires, caméra), le puits dans `rendu/circuit.js`.
 
+## Remonter du circuit souterrain en roulant
+
+Après la ligne d'arrivée, au bout de la piste, un **tube de lumière** monte jusqu'au
+trou de l'île du circuit (on le voit d'en dessous, au milieu des îles du plafond).
+Portique « ⬆ SURFACE », disque lumineux au sol. Si l'on ne relance pas de course, on
+roule dedans : sous un seul fondu, la voiture **jaillit du trou** (12 m/s, 13 m/s vers
+le haut, tournée vers le village) et se pose dans la clairière, sans rien heurter
+(testé pour les quatre engins). On reprend la conduite libre sur l'île. Le bouton
+« ⬆️ Surface » ramène toujours directement au village. Une course entre amis est
+quittée en entrant dans le tube. Code : `PISTE.sortie` (`core/souterrain.js`),
+`SORTIE_TROU` (`core/voiture.js`), `monde.relayer`.
+
 ## Qualité d'image
 
 Sur **ordinateur** (souris et grand écran) : l'image est calculée plus fine que l'écran

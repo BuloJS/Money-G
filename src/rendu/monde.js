@@ -392,6 +392,26 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
     taire();
     surligner(null);
     await voiler(true);
+    installer(type, options);
+    await voiler(false);
+    enTransition = false;
+    return true;
+  }
+
+  // Passer d'un engin à un autre sous un seul fondu (remonter du circuit
+  // souterrain en voiture). Rend le bilan de l'engin quitté.
+  async function relayer(type, options) {
+    if (!engin || enTransition) return null;
+    enTransition = true;
+    await voiler(true);
+    const bilan = ranger();
+    installer(type, options);
+    await voiler(false);
+    enTransition = false;
+    return bilan;
+  }
+
+  function installer(type, options) {
     commandes = options.commandes;
     surEvenement = options.surEvenement;
     const teinte = getComputedStyle(document.documentElement).getPropertyValue("--ciel-bas").trim() || "#5fb7d8";
@@ -408,7 +428,7 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
       voitureSortie = (options.engin ?? "voiture") === "voiture";
       if (voitureSortie) garee(false);
       obstacles = [...obstaclesTerre(), ...archipel.userData.obstacles, ...(voitureSortie ? [] : obstacleGaree())];
-      const depart = voitureSortie ? DEPART_GARAGE : DEPART_ENGIN;
+      const depart = options.depart ?? (voitureSortie ? DEPART_GARAGE : DEPART_ENGIN);
       engins.voiture.demarrer(options.modele, depart, obstacles, options.secret, options.engin ?? "voiture");
     } else if (type === "course") {
       engins.course.demarrer(options);
@@ -428,15 +448,19 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
       engins.monture.demarrer(options.carte, departEnclos(EMPLACEMENTS.cartes), obstacles);
     }
     engin = type;
-    await voiler(false);
-    enTransition = false;
-    return true;
   }
 
   async function debarquer() {
     if (!engin || enTransition) return null;
     enTransition = true;
     await voiler(true);
+    const bilan = ranger();
+    await voiler(false);
+    enTransition = false;
+    return bilan;
+  }
+
+  function ranger() {
     const bilan = engins[engin].arreter();
     scene.fog = null;
     horizon.visible = false;
@@ -448,8 +472,6 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
     carteMontee = null;
     engin = null;
     commandes = null;
-    await voiler(false);
-    enTransition = false;
     return bilan;
   }
 
@@ -526,7 +548,7 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
     mettreAJour, surligner, viser, tourner: vue.tourner, zoomer: vue.zoomer, moteur,
     parler, taire, afficherDecos, afficherCartes,
     entrer, sortir, majInterieur, dedans: () => dedans,
-    piloter, debarquer, pilote: () => engin, course: engins.course, temps: () => horloge.getElapsed(), etatPilote: () => (engin ? engins[engin].etat() : null),
+    piloter, relayer, debarquer, pilote: () => engin, course: engins.course, temps: () => horloge.getElapsed(), etatPilote: () => (engin ? engins[engin].etat() : null),
     habitantAuHasard: habitants.auHasard,
     regler: ciel.regler,
     saison: saisons.regler,
