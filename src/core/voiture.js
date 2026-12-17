@@ -24,6 +24,12 @@ export const VITESSES = { piste: 22, route: 22, herbe: 22, terre: 22, sable: 17 
 // Le turbo : gagné en retombant d'une figure réussie. Le boost : à la demande.
 export const TURBO = { bonus: 6, duree: 1.8 };
 export const BONUS_BOOST = 8;
+// La jauge de la voiture tient plus longtemps que celle du jet ski (5 s), se
+// recharge plus vite (4 s) et ne se vide pas en l'air.
+export const BOOST_VOITURE = { vidage: 1 / 5, recharge: 1 / 4, reprise: 0.1 };
+// Au-dessus de la pointe (fin du boost ou du turbo), l'élan ne retombe que
+// lentement, accélérateur tenu : on garde la vitesse gagnée (par seconde).
+const ELAN = { garde: 0.2, lache: 0.6, sable: 1.2 };
 export const GRAVITE = 14;
 export const SAUT = 4.6; // petit saut au bouton, comme le jet ski
 const FREINAGE = 14;
@@ -121,7 +127,8 @@ function rouler(s, entrees, dt, t, obstacles, tremplins) {
   const freine = entrees.frein || deuxCotes;
   e.turbo = Math.max(0, e.turbo - dt);
   e.volant = suivreDoigt(e.volant, e.enLair ? 0 : sens, dt, VOLANT);
-  const booste = gererBoost(e, entrees.boost && !freine, dt, evenements);
+  // En l'air, la jauge est gardée pour l'arrivée.
+  const booste = gererBoost(e, entrees.boost && !freine && !e.enLair, dt, evenements, BOOST_VOITURE);
 
   if (!e.enLair) {
     // L'accélérateur tenu, elle monte en douceur à la vitesse du sol (plus
@@ -134,8 +141,10 @@ function rouler(s, entrees, dt, t, obstacles, tremplins) {
       const k = Math.max(0, e.v) / pointe;
       e.v = Math.min(pointe, e.v + a * (1 - k * k) * dt + (e.v < 0 ? 4 * dt : 0));
     } else if (e.v > pointe) {
-      // Trop vite pour ce sol (sable, fin du boost) : on revient à sa pointe.
-      e.v += (pointe - e.v) * Math.min(1, dt * 1.2);
+      // Trop vite pour ce sol (fin du boost, sable) : on revient à sa pointe,
+      // doucement tant qu'on tient l'accélérateur.
+      const retour = e.sol === "sable" ? ELAN.sable : entrees.gaz ? ELAN.garde : ELAN.lache;
+      e.v += (pointe - e.v) * Math.min(1, dt * retour);
     } else {
       // Roue libre : elle ralentit doucement jusqu'à l'arrêt.
       e.v = e.v > 0 ? Math.max(0, e.v - ROUE_LIBRE * dt) : Math.min(0, e.v + ROUE_LIBRE * dt);
@@ -487,19 +496,16 @@ function retenue(e) {
   return sortant > -0.25 && sortant * e.v < VITESSE_EJECTION;
 }
 
-// Retomber : de travers (au milieu d'une figure), on cale presque ; une
-// figure réussie lance le turbo.
+// Retomber : on garde sa vitesse, figure finie ou non ; une figure pas finie
+// ne donne simplement pas de turbo, une figure réussie le lance.
 function atterrir(e, sol, evenements) {
   const { duree, tours, rate, total } = bilanAtterrissage(e, TOLERANCE);
   e.y = sol;
   e.versLaMer = false;
   if (rate) {
-    e.v *= 0.3;
-    e.turbo = 0;
     evenements.push({ type: "rate", duree });
     return;
   }
-  e.v *= 0.92;
   e.sauts += 1;
   const record = duree > e.record;
   if (record) e.record = duree;

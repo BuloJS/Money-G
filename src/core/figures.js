@@ -19,13 +19,14 @@ export const sansFigure = () => ({ vrille: 0, tonneau: 0, salto: 0, cibleVrille:
 // (`reserve`, de 0 à 1) n'est pas vide ; lâché, elle se remplit. Commun à la
 // voiture et au jet ski. Renvoie l'état du boost à cette image.
 export const BOOST = { vidage: 1 / 2.5, recharge: 1 / 6, reprise: 0.15 };
-export function gererBoost(e, tient, dt, evenements) {
+// `reglage` : la jauge de l'engin (celle du jet ski par défaut).
+export function gererBoost(e, tient, dt, evenements, reglage = BOOST) {
   const avant = !!e.booste;
   const reserve = e.reserve ?? 1;
   // Une jauge vidée doit se remplir un peu avant de repartir.
-  const peut = reserve > (avant ? 0 : BOOST.reprise);
+  const peut = reserve > (avant ? 0 : reglage.reprise);
   e.booste = !!tient && peut;
-  e.reserve = e.booste ? Math.max(0, reserve - BOOST.vidage * dt) : Math.min(1, reserve + BOOST.recharge * dt);
+  e.reserve = e.booste ? Math.max(0, reserve - reglage.vidage * dt) : Math.min(1, reserve + reglage.recharge * dt);
   if (e.booste && !avant) evenements.push({ type: "boost" });
   return e.booste;
 }

@@ -745,7 +745,7 @@ function surEvenementBalade(e) {
 let recordCircuit = 0;
 function surEvenementVoiture(e) {
   if (e.type === "atterrissage" || e.type === "rate") {
-    const texte = messageSaut(e, "💥 Raté ! Figure pas finie");
+    const texte = messageSaut(e, "😅 Figure pas finie, pas de turbo");
     const turbo = e.total > 0 ? " · 🚀 Turbo !" : "";
     if (texte || turbo) annoncer(`${texte ?? "Bien retombé"}${turbo}`);
     plouf(e.type === "rate" ? 0.6 : 0.25);

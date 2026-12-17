@@ -7,7 +7,7 @@ import {
 import { nouveauParachute } from "../src/core/parachute.js";
 import { courbure, decorCircuit } from "../src/core/decorCircuit.js";
 import { dedansObstacle } from "../src/core/monture.js";
-import { DEPART_GARAGE, TURBO, VITESSES, chrono, noterCircuit, noterSecret, nouvelleVoiture, nouveauTour, pasVoiture, suivreTour } from "../src/core/voiture.js";
+import { BONUS_BOOST, DEPART_GARAGE, TURBO, VITESSES, chrono, noterCircuit, noterSecret, nouvelleVoiture, nouveauTour, pasVoiture, suivreTour } from "../src/core/voiture.js";
 import { validerJeux } from "../src/core/jetski.js";
 
 // Pied au plancher, volant lâché (l'accélérateur se tient, comme ↑ ou Z).
@@ -143,7 +143,9 @@ test("voiture : une figure réussie lance le turbo, une figure pas finie fait ca
   // Un salto lancé trop tard : il n'a pas le temps de finir son tour.
   const rate = conduire(s0, (i) => ({ ...plancher, saut: i === 0, frein: i >= 20 && i < 50 }), 0.9, 0, [], []);
   assert.ok(rate.evenements.some((e) => e.type === "rate"));
-  assert.ok(rate.s.v < VITESSES.piste * 0.5);
+  const avant = conduire(s0, (i) => ({ ...plancher, saut: i === 0, frein: i >= 20 && i < 50 }), 0.85, 0, [], []).s;
+  assert.ok(rate.s.v > avant.v - 0.6, `une figure ratée ne ralentit pas (${avant.v.toFixed(1)} → ${rate.s.v.toFixed(1)})`);
+  assert.equal(rate.s.turbo, 0, "mais pas de turbo");
   assert.ok(TURBO.bonus > 0);
 });
 
@@ -369,11 +371,20 @@ test("boost : Maj tenue pousse au-delà de la pointe, vide la jauge, qui se remp
   const { s, evenements } = conduire(s0, { ...plancher, boost: true }, 1.2, 0, [], []);
   assert.ok(s.v > VITESSES.piste + 4, `boost : ${s.v.toFixed(1)}`);
   assert.equal(evenements.filter((e) => e.type === "boost").length, 1);
-  assert.ok(s.reserve < 0.6);
-  const vide = conduire(s, { ...plancher, boost: true }, 2, 1.2, [], []).s;
+  assert.ok(s.reserve < 0.85 && s.reserve > 0.6, `la jauge tient 5 s (${s.reserve.toFixed(2)})`);
+  const vide = conduire({ ...s, reserve: 0.2 }, { ...plancher, boost: true }, 1.1, 1.2, [], []).s;
   assert.equal(vide.reserve < 0.05 || !vide.booste, true, "la jauge se vide");
-  const plein = conduire(vide, plancher, 3, 3.2, [], []).s;
-  assert.ok(plein.reserve > vide.reserve + 0.4, "elle se remplit");
+  // Le boost fini, accélérateur tenu, l'élan retombe lentement.
+  const elan = conduire({ ...vide, v: VITESSES.piste + BONUS_BOOST, booste: false, reserve: 0 }, plancher, 1, 2.7, [], []).s;
+  assert.ok(elan.v > VITESSES.piste + BONUS_BOOST * 0.75, `l'élan reste (${elan.v.toFixed(1)})`);
+  const plein = conduire(vide, plancher, 3, 2.7, [], []).s;
+  assert.ok(plein.reserve > vide.reserve + 0.6, "elle se remplit vite");
+});
+
+test("boost : en l'air, la jauge ne se vide pas (elle se recharge)", () => {
+  const s0 = { ...nouvelleVoiture({ x: 5, z: -12, cap: Math.PI / 2 }), enLair: true, y: 20, vy: 0, v: 20, reserve: 0.5 };
+  const { s } = conduire(s0, { ...plancher, boost: true }, 0.5, 0, [], []);
+  assert.ok(s.reserve >= 0.5, `${s.reserve}`);
 });
 
 test("parachute : le tremplin de sortie éjecte par-dessus le mur ; posé sur l'île, la voiture revient", () => {
@@ -462,7 +473,8 @@ test("voiture : un pilote simple boucle un tour en 18 à 32 s sans sortir de la 
     const c = pts[(surLaPiste(s.x, s.z).indice + 8) % n];
     const voulu = Math.atan2(c.x - s.x, c.z - s.z);
     const d = Math.atan2(Math.sin(voulu - s.cap), Math.cos(voulu - s.cap));
-    return { ...plancher, gauche: d > 0.1, droite: d < -0.1 };
+    // En l'air, il lâche le volant (sinon il lance des tonneaux).
+    return { ...plancher, gauche: !s.enLair && d > 0.1, droite: !s.enLair && d < -0.1 };
   };
   const { s, evenements } = conduire(nouvelleVoiture({ x: pts[j].x, z: pts[j].z, cap: capPiste(j) }), pilote, 45);
   const tours = evenements.filter((e) => e.type === "tour");

@@ -480,8 +480,12 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      les deux moitiés de l'écran servant déjà à tourner. Accélérateur lâché : roue libre
      (−3 m/s²), accélération douce en approchant la pointe. Vitesse du sol : piste, route et
      **herbe** 22 m/s, soit 130 km/h (l'herbe ne ralentit plus) ; sable 17.
-     **Boost 🚀** (Maj, ou bouton à tenir) : +8 m/s, soit 180 km/h, même jauge que le jet ski
-     (2,5 s pleine, recharge 6 s) ; une figure réussie la remplit de 35 % par figure. Flammes.
+     **Boost 🚀** (Maj, ou bouton à tenir) : +8 m/s, soit 180 km/h. Sa jauge tient plus que
+     celle du jet ski : **5 s pleine, recharge en 4 s**, vidée il faut 10 % pour repartir ; elle
+     **ne se vide pas en l'air** (elle s'y recharge, gardée pour l'arrivée) ; une figure
+     réussie la remplit de 35 % par figure. Flammes. Le boost (ou le turbo) fini, accélérateur
+     tenu, **l'élan retombe lentement** (20 % de l'excès par seconde, 60 % lâché, 120 % dans
+     le sable) : on garde longtemps la vitesse gagnée.
      Tenir un côté pour tourner : le volant suit le doigt **progressivement**, et elle
      tourne aussi vif à fond qu'à mi-vitesse (1,9 rad/s, comme le guidon du jet ski), sans
      aide qui recentre. Les deux côtés (ou ↓/S) freinent puis reculent.
@@ -496,7 +500,8 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      l'aimant y cale la voiture. En l'air, les mêmes figures que le jet ski (règles
      communes dans `core/figures.js`) : ⤴ vrille, un côté tonneau, les deux salto ; braquer
      en montant ne lance rien. **Une figure réussie donne un turbo 🚀** (+6 m/s, 1,8 s par
-     figure, 3,6 s au plus) ; retomber au milieu d'une figure (tolérance 0,3 tour) fait caler.
+     figure, 3,6 s au plus). Retomber, c'est **garder sa vitesse** : une figure pas finie
+     (tolérance 0,3 tour) ne ralentit pas, elle ne donne simplement pas de turbo.
    - **Arène de talus** (`BERME` dans `core/geographie.js`) : des deux côtés, 0,6 m après
      le bord, un talus de 3,4 m : une face de 2,6 m qui se redresse (béton clair, panneaux
      bleus et blancs), une crête de 0,4 m rouge et blanche, un dos d'herbe de 1,2 m ; effacé
