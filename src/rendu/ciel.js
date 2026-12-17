@@ -6,14 +6,14 @@ import { couleurs } from "./blocs.js";
 
 // Ambiances clés, interpolées selon l'heure (0 à 24).
 const CLES = [
-  { h: 0, nuit: 1, ciel: [0x0e1a33, 0x1b2c4f, 0x23406a], hemi: [0x4a5f8a, 0x1d2a20, 0.6], soleil: [0xaec6ff, 0.45], mer: 0x1d4a6b },
-  { h: 5.5, nuit: 1, ciel: [0x0e1a33, 0x1b2c4f, 0x23406a], hemi: [0x4a5f8a, 0x1d2a20, 0.6], soleil: [0xaec6ff, 0.45], mer: 0x1d4a6b },
+  { h: 0, nuit: 1, ciel: [0x0e1a33, 0x1b2c4f, 0x23406a], hemi: [0x4a5f8a, 0x2a2e33, 0.62], soleil: [0xaec6ff, 0.45], mer: 0x1d4a6b },
+  { h: 5.5, nuit: 1, ciel: [0x0e1a33, 0x1b2c4f, 0x23406a], hemi: [0x4a5f8a, 0x2a2e33, 0.62], soleil: [0xaec6ff, 0.45], mer: 0x1d4a6b },
   { h: 7, nuit: 0.3, ciel: [0xf6c9a8, 0xbfd8e8, 0x6fb3d0], hemi: [0xffd9c0, 0x6b7a4a, 1.15], soleil: [0xffb27a, 1.5], mer: 0x3a92b8 },
   { h: 9, nuit: 0, ciel: [0xbfe6f5, 0x8fd0ea, 0x5fb7d8], hemi: [0xdff3ff, 0x6b8a4a, 1.6], soleil: [0xfff1d6, 2.4], mer: 0x3aa6c8 },
   { h: 17.5, nuit: 0, ciel: [0xbfe6f5, 0x8fd0ea, 0x5fb7d8], hemi: [0xdff3ff, 0x6b8a4a, 1.6], soleil: [0xfff1d6, 2.4], mer: 0x3aa6c8 },
   { h: 19.5, nuit: 0.45, ciel: [0xf3a77a, 0xc98aa6, 0x5f7fb0], hemi: [0xffc4a0, 0x5a5a40, 1.1], soleil: [0xff9a5c, 1.3], mer: 0x2f7ea6 },
-  { h: 21, nuit: 1, ciel: [0x0e1a33, 0x1b2c4f, 0x23406a], hemi: [0x4a5f8a, 0x1d2a20, 0.6], soleil: [0xaec6ff, 0.45], mer: 0x1d4a6b },
-  { h: 24, nuit: 1, ciel: [0x0e1a33, 0x1b2c4f, 0x23406a], hemi: [0x4a5f8a, 0x1d2a20, 0.6], soleil: [0xaec6ff, 0.45], mer: 0x1d4a6b },
+  { h: 21, nuit: 1, ciel: [0x0e1a33, 0x1b2c4f, 0x23406a], hemi: [0x4a5f8a, 0x2a2e33, 0.62], soleil: [0xaec6ff, 0.45], mer: 0x1d4a6b },
+  { h: 24, nuit: 1, ciel: [0x0e1a33, 0x1b2c4f, 0x23406a], hemi: [0x4a5f8a, 0x2a2e33, 0.62], soleil: [0xaec6ff, 0.45], mer: 0x1d4a6b },
 ];
 
 const a = new THREE.Color();
@@ -53,7 +53,7 @@ export function heureActuelle() {
   return d.getHours() + d.getMinutes() / 60;
 }
 
-export function creerCiel({ hemi, soleil, mer }) {
+export function creerCiel({ hemi, soleil, mer, dome = null }) {
   const etat = { nuit: 0 };
   function regler(heure) {
     const x = ambiance(heure);
@@ -78,6 +78,7 @@ export function creerCiel({ hemi, soleil, mer }) {
     racine.setProperty("--ciel-milieu", hex(x.ciel[1]));
     racine.setProperty("--ciel-bas", hex(x.ciel[2]));
     document.body.classList.toggle("nuit", x.nuit > 0.6);
+    dome?.regler(x, soleil.position);
   }
   return { regler, etat };
 }

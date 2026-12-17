@@ -1,6 +1,7 @@
 // L'île : terre, plage, mer, place, chemins et décor low-poly.
 
 import * as THREE from "three";
+import { nuancer } from "./nuances.js";
 import { ZONES_DECO } from "./deco.js";
 import { vague } from "../core/jetski.js";
 import { construireTouffes } from "./touffes.js";
@@ -35,7 +36,7 @@ export function construireIle() {
   const ile = new THREE.Group();
   const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 1, flatShading: true, ...extra });
 
-  const matHerbe = mat(0x86c35e);
+  const matHerbe = nuancer(mat(0x86c35e));
   const herbe = galette(RAYON, RAYON + 0.6, 2, matHerbe);
   herbe.position.y = -1;
   const sable = galette(RAYON + 2, RAYON + 3.5, 3, mat(0xe8d39c));
@@ -227,6 +228,14 @@ function construireRochers() {
 // près des plages (les deux îles), plus profonde au large, et des paillettes de
 // soleil qui scintillent et dérivent. Relatif à la couleur du moment : la nuit
 // l'assombrit toujours ; les paillettes s'éteignent avec le soleil.
+// Partagé par toutes les eaux : la couleur de l'horizon (reflet du ciel au
+// loin) et le soleil (son chemin de lumière sur l'eau). Réglés par le monde.
+export const EAU = {
+  horizon: { value: new THREE.Color(0xbfe6f5) },
+  soleil: { value: new THREE.Vector3(0.5, 0.7, 0.4).normalize() },
+  teinte: { value: new THREE.Color(0xfff1d6) },
+};
+
 export function eauVivante(materiau) {
   const temps = { value: 0 };
   const jour = { value: 1 };
@@ -235,6 +244,9 @@ export function eauVivante(materiau) {
   materiau.onBeforeCompile = (shader) => {
     shader.uniforms.uTemps = temps;
     shader.uniforms.uJour = jour;
+    shader.uniforms.uHorizon = EAU.horizon;
+    shader.uniforms.uSoleilDir = EAU.soleil;
+    shader.uniforms.uTeinteSoleil = EAU.teinte;
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vMonde;")
       .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvMonde = (modelMatrix * vec4(transformed, 1.0)).xyz;");
@@ -243,6 +255,9 @@ export function eauVivante(materiau) {
 varying vec3 vMonde;
 uniform float uTemps;
 uniform float uJour;
+uniform vec3 uHorizon;
+uniform vec3 uSoleilDir;
+uniform vec3 uTeinteSoleil;
 float rivageVillage(vec2 p) {
   float a = atan(p.y, p.x);
   float c = 1.0 + 0.06 * sin(3.0 * a) + 0.04 * sin(5.0 * a + 1.0) + 0.03 * cos(7.0 * a);
@@ -268,7 +283,16 @@ if (length(vMonde.xz - vec2(${TROU.x.toFixed(3)}, ${TROU.z.toFixed(3)})) < ${TRO
   float s1 = sin(q.x * 2.3 + uTemps * 1.7) * sin(q.y * 1.9 - uTemps * 1.3);
   float s2 = sin((q.x + q.y) * 3.1 - uTemps * 2.1) * sin((q.x - q.y) * 2.6 + uTemps * 0.9);
   float paillette = pow(max(0.0, s1 * s2), 10.0);
-  totalEmissiveRadiance += vec3(1.0, 0.98, 0.9) * paillette * 0.9 * uJour;
+  // Vue de loin (rasante), l'eau reflète le ciel : elle se fond dans l'horizon.
+  vec3 V = normalize(cameraPosition - vMonde);
+  float fres = pow(1.0 - clamp(V.y, 0.0, 1.0), 5.0);
+  diffuseColor.rgb *= 1.0 - fres * 0.75;
+  totalEmissiveRadiance += uHorizon * fres * 0.8;
+  // Le chemin du soleil : les paillettes se rassemblent vers lui.
+  vec3 R = reflect(-V, vec3(0.0, 1.0, 0.0));
+  float vers = pow(max(dot(R, uSoleilDir), 0.0), 18.0);
+  totalEmissiveRadiance += vec3(1.0, 0.98, 0.9) * paillette * 0.6 * uJour;
+  totalEmissiveRadiance += uTeinteSoleil * vers * (0.12 + paillette * 2.6) * uJour;
 }`);
   };
   materiau.customProgramCacheKey = () => "eau-vivante";

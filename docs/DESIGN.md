@@ -913,6 +913,22 @@ seconde passent sous ~40, la finesse redescend toute seule, d'un cran à la fois
 sous celle de l'écran). Sur **téléphone**, rien ne change. `?qualite=haute` ou
 `?qualite=normale` force l'un ou l'autre (`rendu/qualite.js`).
 
+## Lumière, ciel et mer (graphismes généraux)
+
+- **Tone mapping « Neutral »** (Khronos PBR Neutral, exposition 1,08) : les hautes
+  lumières se tassent au lieu de brûler, les couleurs restent franches. La nuit,
+  l'exposition monte (jusqu'à 1,4) et l'herbe se grise un peu : clair de lune bleuté
+  plutôt que vert fluo.
+- **Dôme de ciel** en balade (`rendu/dome.js`) : dégradé zénith → horizon, halo et
+  disque du soleil, 420 étoiles la nuit. Son horizon donne la couleur du brouillard :
+  plus de ligne entre la mer et le ciel.
+- **Mer** : au loin (vue rasante), elle reflète le ciel ; les paillettes se rassemblent
+  en un chemin de lumière vers le soleil.
+- **Herbe nuancée** (`rendu/nuances.js`) : de grandes taches plus claires, plus sombres
+  ou dorées, calculées dans le shader (ni texture ni maillage en plus).
+- **Nuages** lisses et plus ronds (7 boules au lieu de 5).
+Tout reste léger : pas d'ombres en plus, pas de post-traitement.
+
 ## Mes musiques
 
 Le bouton **🎵** ouvre « Mes musiques ». On y colle un **lien YouTube** (vidéo ou

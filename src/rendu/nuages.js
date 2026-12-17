@@ -7,7 +7,7 @@ import * as THREE from "three";
 import { ILE_CIRCUIT } from "../core/geographie.js";
 
 const NOMBRE = 18;
-const BOULES = 5;
+const BOULES = 7;
 const NUIT = new THREE.Color(0x4d5d78);
 
 export function creerNuages() {
@@ -15,8 +15,9 @@ export function creerNuages() {
   // Le centre de la ronde : entre le village et l'île du circuit.
   groupe.position.set(ILE_CIRCUIT.x / 2, 0, ILE_CIRCUIT.z / 2);
   // Hors du brouillard : sinon, au loin, ils prennent la couleur du ciel.
-  const materiau = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true, emissive: 0x8796a8, emissiveIntensity: 0.35, fog: false });
-  const maillage = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), materiau, NOMBRE * BOULES);
+  // Lisses (plus de facettes) : des boules de coton, ombrées dessous.
+  const materiau = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x9aa8ba, emissiveIntensity: 0.42, fog: false });
+  const maillage = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), materiau, NOMBRE * BOULES);
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const v = new THREE.Vector3();

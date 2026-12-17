@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { creerCamera } from "./camera.js";
 import { creerInterieur } from "./interieur.js";
-import { construireIle, construireMer, EMPLACEMENTS } from "./ile.js";
+import { EAU, construireIle, construireMer, EMPLACEMENTS } from "./ile.js";
 import { creerMouettes } from "./plage.js";
 import { CONSTRUCTEURS, construireParcelle } from "./batiments.js";
 import { DEFILANTS } from "./textures.js";
@@ -28,12 +28,18 @@ import { preparerReflets, reglerReflets } from "./reflets.js";
 import { creerEcume } from "./ecume.js";
 import { creerNuages } from "./nuages.js";
 import { reglerQualite } from "./qualite.js";
+import { creerDome } from "./dome.js";
+import { NUANCE_NUIT } from "./nuances.js";
 
 export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
   const petitEcran = Math.min(window.innerWidth, window.innerHeight) < 700;
   const moteur = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   moteur.shadowMap.enabled = true;
   moteur.shadowMap.type = THREE.PCFShadowMap;
+  // Les hautes lumières se tassent doucement au lieu de brûler, les couleurs
+  // restent franches (« Khronos PBR Neutral »).
+  moteur.toneMapping = THREE.NeutralToneMapping;
+  moteur.toneMappingExposure = 1.08;
   // Sur ordinateur : image plus fine, ombres adoucies, textures nettes.
   const qualite = reglerQualite(moteur);
   preparerReflets(moteur);
@@ -65,7 +71,8 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
   scene.add(saisons.groupe);
 
   // Jour et nuit à l'heure réelle, recalculés chaque minute.
-  const ciel = creerCiel({ hemi, soleil, mer });
+  const dome = creerDome(); // le ciel des balades
+  const ciel = creerCiel({ hemi, soleil, mer, dome });
   ciel.regler(heureActuelle());
   setInterval(() => ciel.regler(heureActuelle()), 60_000);
 
@@ -311,6 +318,7 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
   // fond l'horizon. `commandes()` dit à chaque image ce que le joueur tient.
   // Deux engins : le jet ski autour de l'île, une créature dans le village.
   const horizon = construireHorizon(mer);
+  horizon.add(dome.dome);
   scene.add(horizon);
   // La course souterraine a sa propre scène (la caverne), comme un intérieur.
   const engins = { jetski: creerBalade(scene), monture: creerChevauchee(scene), voiture: creerConduite(scene), avion: creerVol(scene), course: creerCourse() };
@@ -414,10 +422,10 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
   function installer(type, options) {
     commandes = options.commandes;
     surEvenement = options.surEvenement;
-    const teinte = getComputedStyle(document.documentElement).getPropertyValue("--ciel-bas").trim() || "#5fb7d8";
+    const teinte = dome.horizon;
     // En voiture on va vite et loin : la brume recule ; en avion, plus encore.
     scene.fog = type === "avion" ? new THREE.Fog(teinte, 140, 420)
-      : type === "voiture" ? new THREE.Fog(teinte, 80, 240) : new THREE.Fog(teinte, 40, 120);
+      : type === "voiture" ? new THREE.Fog(teinte, 80, 240) : type === "jetski" ? new THREE.Fog(teinte, 55, 170) : new THREE.Fog(teinte, 40, 120);
     horizon.visible = true;
     if (type === "jetski") {
       decos.amarrer(false);
@@ -521,6 +529,10 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
       archipel.userData.allumerAvion(ciel.etat.nuit, t);
       reglerReflets(ciel.etat.nuit);
       mer.material.userData.jour.value = 1 - ciel.etat.nuit;
+      EAU.horizon.value.copy(dome.horizon);
+      EAU.soleil.value.subVectors(soleil.position, soleil.target.position).normalize();
+      EAU.teinte.value.copy(soleil.color);
+      NUANCE_NUIT.value = ciel.etat.nuit;
       if (engin && commandes && !enTransition) {
         const e = engins[engin];
         for (const ev of e.animer(dt, t, commandes(), ciel.etat.nuit, obstacles)) surEvenement?.(ev, e.etat());
@@ -537,11 +549,20 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
       a.objet.scale.setScalar(rebond(a.t) * (a.echelle ?? 1));
       if (a.t >= 1) apparitions.splice(i, 1);
     }
+    // La nuit, un peu plus d'exposition : les tons sombres sortent du « pied »
+    // de la courbe (sinon l'herbe vire au vert fluo).
+    moteur.toneMappingExposure = engin === "course" ? 1.05 : 1.08 + 0.32 * ciel.etat.nuit;
     const affichee = dedans ? interieur.scene : engin === "course" ? engins.course.scene : scene;
     qualite.surImage(dt, affichee);
     if (dedans) moteur.render(interieur.scene, vue.camera);
     else if (engin === "course") moteur.render(engins.course.scene, engins.course.camera);
-    else moteur.render(scene, engin ? engins[engin].camera : vue.camera);
+    else {
+      if (engin) {
+        dome.suivre(engins[engin].camera);
+        scene.fog?.color.copy(dome.horizon);
+      }
+      moteur.render(scene, engin ? engins[engin].camera : vue.camera);
+    }
   });
 
   return {

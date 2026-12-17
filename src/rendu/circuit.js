@@ -5,6 +5,7 @@
 // La géographie vient de core/geographie.js, le décor de core/decorCircuit.js.
 
 import * as THREE from "three";
+import { nuancer } from "./nuances.js";
 import { construireTouffes } from "./touffes.js";
 import {
   BERME, ILE_CIRCUIT, NIVEAU_MER, PISTE, PONT, RELIEF, TROU, contourCircuit, hauteurBerme, hauteurPiste, hauteurPont, hauteurSol, piste, routeAcces,
@@ -687,7 +688,7 @@ export function construireArchipel() {
   const g = new THREE.Group();
   const ile = new THREE.Group();
   ile.position.set(ILE_CIRCUIT.x, 0, ILE_CIRCUIT.z);
-  const matHerbe = mat(0x8cc762, { roughness: 1 });
+  const matHerbe = nuancer(mat(0x8cc762, { roughness: 1 }));
   const herbe = galette(ILE_CIRCUIT.rayon, ILE_CIRCUIT.rayon + 0.6, 2, matHerbe, TROU.r);
   herbe.position.y = -1;
   const sable = galette(ILE_CIRCUIT.plage, ILE_CIRCUIT.plage + 1.5, 3, mat(0xe8d39c, { roughness: 1 }), TROU.r);
