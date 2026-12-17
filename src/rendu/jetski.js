@@ -329,6 +329,7 @@ export function creerBalade(scene) {
   const vise = new THREE.Vector3();
   let capCamera = 0;
   let fovBase = 58;
+  let secousse = 0; // la caméra tremble un instant à l'arrivée d'un saut
   let s = null;
   let inclinaison = 0;
   let tangage = 0;
@@ -346,6 +347,11 @@ export function creerBalade(scene) {
     if (dt === null) camera.position.copy(but);
     else camera.position.lerp(but, Math.min(1, dt * 6));
     vise.set(s.x + fx * 4, s.y + 0.5, s.z + fz * 4);
+    if (secousse > 0 && dt) {
+      vise.x += (Math.random() - 0.5) * secousse;
+      vise.y += (Math.random() - 0.5) * secousse;
+      secousse = Math.max(0, secousse - dt * 1.6);
+    }
     camera.lookAt(vise);
     // Un peu plus large quand on file : la vitesse se sent.
     const fov = fovBase + Math.max(0, s.v - 7) * 0.7 + (s.booste ? 6 : 0);
@@ -388,7 +394,10 @@ export function creerBalade(scene) {
     const r = pas(s, entrees, dt, t);
     s = r.etat;
     for (const e of r.evenements) {
-      if (e.type === "atterrissage") eclabousser(12 + Math.round(e.duree * 10), 2.2);
+      if (e.type === "atterrissage") {
+        eclabousser(12 + Math.round(e.duree * 10), 2.2);
+        secousse = Math.max(secousse, Math.min(0.4, 0.08 + e.duree * 0.14));
+      }
       else if (e.type === "plouf") eclabousser(28, 3);
       else if (e.type === "choc") eclabousser(8, 1.6);
       else if (e.type === "bosse" || e.type === "saut") eclabousser(6, 1.2);

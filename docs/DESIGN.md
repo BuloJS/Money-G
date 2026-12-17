@@ -481,6 +481,14 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      coûteux. `tools/apercu-vehicules.html` montre les engins (outil de dev),
      caméra derrière qui suit en douceur (en l'air, elle monte moins vite : on voit la
      voiture s'envoler).
+     **Décor léger partout** (aucune ombre portée ni post-traitement) : **écume** blanche
+     qui respire autour de chaque île et îlot (`rendu/ecume.js`, un ruban par rivage qui suit
+     les vagues), **nuages** low-poly instanciés qui dérivent au-dessus de l'archipel et
+     prennent la couleur du soleil (`rendu/nuages.js`, 90 boules en un seul appel de dessin),
+     **touffes et plaques d'herbe** sur le village et le circuit (`rendu/touffes.js`, même
+     matériau que l'herbe, donc elles suivent les saisons), **secousse de caméra** brève à
+     l'atterrissage d'un saut, au choc contre un talus (voiture) et au retour sur l'eau (jet ski),
+     proportionnelle au temps passé en l'air.
    - **Conduite « fun », comme le jet ski** : on accélère soi-même, **↑ ou Z** au clavier ;
      au doigt (dernier geste tactile, ou écran tactile par défaut) elle avance toute seule,
      les deux moitiés de l'écran servant déjà à tourner. Accélérateur lâché : roue libre

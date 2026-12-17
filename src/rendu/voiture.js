@@ -288,6 +288,7 @@ export function creerConduite(scene) {
   let recul = DISTANCE;
   let hauteurCam = 0;
   let fovBase = 60;
+  let secousse = 0; // la caméra tremble un instant à l'atterrissage et aux chocs
   let s = null;
   let roulis = 0;
   let tangage = 0;
@@ -333,6 +334,11 @@ export function creerConduite(scene) {
     // On regarde un peu plus loin quand on va vite.
     const loin = 3.5 + Math.max(0, s.v) * 0.12;
     vise.set(s.x + fx * loin, (hauteurCam + s.y) / 2 + 0.6, s.z + fz * loin);
+    if (secousse > 0 && dt) {
+      vise.x += (Math.random() - 0.5) * secousse;
+      vise.y += (Math.random() - 0.5) * secousse;
+      secousse = Math.max(0, secousse - dt * 1.6);
+    }
     camera.lookAt(vise);
     const fov = fovBase + (s.turbo > 0 || s.booste ? 8 : 0) + Math.max(0, s.v - 8) * 0.5;
     camera.fov += (fov - camera.fov) * (dt === null ? 1 : Math.min(1, dt * 3));
@@ -425,7 +431,9 @@ export function creerConduite(scene) {
     const fz = Math.cos(s.cap);
     // Un nuage de poussière en retombant, plus gros si c'est raté.
     for (const ev of r.evenements) {
+      if (ev.type === "choc") secousse = Math.max(secousse, 0.18);
       if (ev.type === "atterrissage" || ev.type === "rate") {
+        secousse = Math.max(secousse, Math.min(0.45, 0.1 + (ev.duree ?? 0) * 0.15));
         const n = ev.type === "rate" ? 14 : 8;
         for (let k = 0; k < n; k++) {
           const a = (k / n) * Math.PI * 2;

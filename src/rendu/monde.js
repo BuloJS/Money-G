@@ -23,6 +23,8 @@ import { creerSaisons } from "./saisons.js";
 import { construireEnclos, creerCreatures } from "./creatures.js";
 import { poserTexte } from "../ui/icones.js";
 import { preparerReflets, reglerReflets } from "./reflets.js";
+import { creerEcume } from "./ecume.js";
+import { creerNuages } from "./nuages.js";
 
 export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
   const petitEcran = Math.min(window.innerWidth, window.innerHeight) < 700;
@@ -51,7 +53,9 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
   const mer = construireMer();
   const ile = construireIle();
   const archipel = construireArchipel(); // l'île du circuit et le pont
-  scene.add(mer, ile, archipel);
+  const ecume = creerEcume();
+  const nuages = creerNuages();
+  scene.add(mer, ile, archipel, ecume.groupe, nuages.groupe);
   const saisons = creerSaisons(ile, { petitEcran });
   scene.add(saisons.groupe);
 
@@ -455,6 +459,8 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
       interieur.animer(dt, t, vue.camera);
     } else {
       mer.userData.onduler(t);
+      ecume.animer(t, ciel.etat.nuit);
+      nuages.animer(dt, ciel.etat.nuit, soleil);
       habitants.animer(dt, t, ciel.etat.nuit);
       decos.animer(t, ciel.etat.nuit);
       saisons.animer(dt, t, ciel.etat.nuit);

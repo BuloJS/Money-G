@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { ZONES_DECO } from "./deco.js";
 import { vague } from "../core/jetski.js";
+import { construireTouffes } from "./touffes.js";
 import {
   EMPLACEMENTS, NIVEAU_MER, RAYON_ILE as RAYON, ROUTE_PONT, chemins, contourIle as contour, distanceSegment, routes,
 } from "../core/geographie.js";
@@ -58,6 +59,7 @@ export function construireIle() {
 
   const arbres = construireArbres();
   ile.add(construirePonton(), arbres, construireRochers());
+  ile.add(construireTouffes({ zone: { x: 0, z: 0, rayon: RAYON }, libre: (x, z) => !occupe(x, z), materiau: matHerbe, touffes: 320, plaques: 45 }));
   // Ce que les saisons repeignent (voir saisons.js).
   ile.userData.saison = { herbe: matHerbe, ...arbres.userData };
   return ile;
@@ -117,15 +119,17 @@ function construirePonton() {
   return g;
 }
 
+// Les bâtiments, la place, le garage, les décos et les chemins.
+const occupe = (x, z) =>
+  Object.values(EMPLACEMENTS).some((e) => Math.hypot(x - e.x, z - e.z) < 4.2) ||
+  Math.hypot(x, z) < 4.5 ||
+  Math.hypot(x + 7.6, z + 5.1) < 2.8 || // garage et allée de la Maison
+  ZONES_DECO.some((d) => Math.hypot(x - d.x, z - d.z) < d.r) ||
+  routes().some((r) => distanceSegment(x, z, r) < r.largeur / 2 + 0.9);
+
 // Positions des arbres : en couronne, en évitant les emplacements et les chemins.
 function positionsArbres() {
   const libres = [];
-  const occupe = (x, z) =>
-    Object.values(EMPLACEMENTS).some((e) => Math.hypot(x - e.x, z - e.z) < 4.2) ||
-    Math.hypot(x, z) < 4.5 ||
-    Math.hypot(x + 7.6, z + 5.1) < 2.8 || // garage et allée de la Maison
-    ZONES_DECO.some((d) => Math.hypot(x - d.x, z - d.z) < d.r) ||
-    routes().some((r) => distanceSegment(x, z, r) < r.largeur / 2 + 0.9);
   let k = 0;
   for (let anneau = 0; anneau < 3; anneau++) {
     const r = 10.5 + anneau * 2.3;

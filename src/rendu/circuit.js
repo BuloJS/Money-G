@@ -5,6 +5,7 @@
 // La géographie vient de core/geographie.js, le décor de core/decorCircuit.js.
 
 import * as THREE from "three";
+import { construireTouffes } from "./touffes.js";
 import {
   BERME, ILE_CIRCUIT, NIVEAU_MER, PISTE, PONT, RELIEF, contourCircuit, hauteurBerme, hauteurPiste, hauteurPont, hauteurSol, piste, routeAcces,
 } from "../core/geographie.js";
@@ -533,7 +534,8 @@ export function construireArchipel() {
   const g = new THREE.Group();
   const ile = new THREE.Group();
   ile.position.set(ILE_CIRCUIT.x, 0, ILE_CIRCUIT.z);
-  const herbe = galette(ILE_CIRCUIT.rayon, ILE_CIRCUIT.rayon + 0.6, 2, mat(0x8cc762, { roughness: 1 }));
+  const matHerbe = mat(0x8cc762, { roughness: 1 });
+  const herbe = galette(ILE_CIRCUIT.rayon, ILE_CIRCUIT.rayon + 0.6, 2, matHerbe);
   herbe.position.y = -1;
   const sable = galette(ILE_CIRCUIT.plage, ILE_CIRCUIT.plage + 1.5, 3, mat(0xe8d39c, { roughness: 1 }));
   sable.position.y = -1.65;
@@ -541,6 +543,9 @@ export function construireArchipel() {
   fond.position.y = -4.6;
   ile.add(herbe, sable, fond);
   g.add(ile);
+  g.add(construireTouffes({
+    zone: { x: ILE_CIRCUIT.x, z: ILE_CIRCUIT.z, rayon: ILE_CIRCUIT.rayon * ILE_CIRCUIT.allonge }, materiau: matHerbe, touffes: 900, plaques: 170, graine: 2,
+  }));
 
   construirePiste(g);
   g.add(construireTalus());
