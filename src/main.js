@@ -19,6 +19,7 @@ import { declarerProjet, marquerAcquise, projetDe, statutDe, suiviProjet, suppri
 import { creerMonde } from "./rendu/monde.js";
 import { COULEURS_JOUEURS } from "./rendu/souterrain.js";
 import { classement } from "./core/souterrain.js";
+import { ARMES } from "./core/armes.js";
 import { ENGINS_COURSE, MAX_JOUEURS, codeValide, lireCode, lireMessage, nettoyerPseudo, nouveauCode, nouvelId, salle } from "./core/salle.js";
 import { ouvrirCanal } from "./reseau/course.js";
 import { heureActuelle } from "./rendu/ciel.js";
@@ -67,6 +68,7 @@ if (DEMO) {
     pilote: () => monde.etatPilote(),
     ouvrir: (id) => ouvrir(id),
     sousTerre: (engin = "voiture") => allerSousTerre({ engin, modele: "sportive" }),
+    bagarre: () => ({ robots: monde.course.robots(), armes: monde.course.armes(), tirs: monde.course.tirs() }),
     amis: () => amis && { partie: amis.partie, enCourse: amis.enCourse, joueurs: amis.joueurs, positions: [...amis.positions.keys()], presents: [...amis.presents.keys()], moi: amis.moi.id, vus: monde.course.vus() },
     essai: async (type, options = {}) => {
       const surEvenement = { voiture: surEvenementVoiture, avion: surEvenementAvion, jetski: surEvenementBalade }[type];
@@ -658,6 +660,7 @@ let doigtSaut = false; // le bouton ⤴ tenu (l'avion monte tant qu'on le tient)
 const doigts = new Map(); // doigt → "gauche" | "droite"
 let appuiSaut = false;
 let appuiEjecter = false; // 🪂 ou E : un appui
+let appuiArme = false; // l'arme (circuit souterrain) : bouton, E ou F
 // En voiture et en jet ski, on accélère avec ↑ ou Z. Sur un écran tactile
 // (dernier geste au doigt), ils avancent seuls : les deux moitiés servent déjà à tourner.
 let tactile = window.matchMedia?.("(pointer: coarse)").matches ?? false;
@@ -673,10 +676,11 @@ function lireCommandes() {
   const c = {
     gauche: g && !deuxCotes, droite: d && !deuxCotes, frein: touches.frein || deuxCotes, saut: appuiSaut,
     gaz: touches.gaz || tactile, boost: touches.boost || doigtBoost, monte: touches.monte || doigtSaut,
-    ejecter: appuiEjecter,
+    ejecter: appuiEjecter, arme: appuiArme,
   };
   appuiSaut = false;
   appuiEjecter = false;
+  appuiArme = false;
   if (c.gauche || c.droite) $("#pilotage-aide").classList.add("vue");
   return c;
 }
@@ -745,8 +749,9 @@ function majHud() {
     const compte = monde.course.compte();
     const record = course?.record ? ` · 🏆 ${chrono(course.record.temps)}` : "";
     const temps = s.fini !== null ? s.fini : s.temps;
-    const place = amis?.enCourse ? ` · 🏁 ${placeDansCourse()}` : "";
-    $("#pilotage-hud").textContent = `${Math.round(Math.max(0, s.v) * 3.6)} km/h · ⏱ ${compte > 0 ? "0:00,0" : chrono(temps)}${amis ? place : record}`;
+    const place = amis?.enCourse || course?.mode === "bagarre" ? ` · 🏁 ${placeDansCourse()}` : "";
+    $("#pilotage-hud").textContent = `${Math.round(Math.max(0, s.v) * 3.6)} km/h · ⏱ ${compte > 0 ? "0:00,0" : chrono(temps)}${amis || course?.mode === "bagarre" ? place : record}`;
+    majArme(s);
     majJauge({ reserve: s.boost, booste: s.booste || s.pad > 0 });
     regimeVoiture(s.v, s.enLair || !!s.boucle, s.booste || s.pad > 0, s.engin);
     ambianceVehicule({ vent: s.enLair ? Math.min(1, 0.35 + s.tAir * 0.5) : Math.max(0, (s.v - 24) / 10) * 0.4 });
@@ -778,6 +783,27 @@ function majHud() {
   ambianceVehicule({ vent: s.enLair ? Math.min(1, 0.35 + s.tAir * 0.6) : 0 });
   const record = recordBalade > 0 ? ` · 🏆 ${String(recordBalade).replace(".", ",")} s` : "";
   $("#pilotage-hud").textContent = `${Math.round(s.v * 6)} km/h · 🦘 ${s.sauts}${record}`;
+}
+
+// Le bouton de l'arme : l'icône de celle qu'on tient (et les coups de nitro).
+let armeMontree = null;
+function majArme(s) {
+  const b = $("#pilotage-arme");
+  b.hidden = !monde.course.armes();
+  if (b.hidden) return;
+  const a = s.arme ? ARMES[s.arme] : null;
+  const cle = `${s.arme}:${s.nitro}`;
+  if (cle === armeMontree) return;
+  armeMontree = cle;
+  b.querySelector("span").textContent = a ? a.icone : "·";
+  b.querySelector("small").textContent = s.arme === "nitro" ? String(s.nitro) : "";
+  b.classList.toggle("vide", !a);
+  b.setAttribute("aria-label", a ? `Utiliser : ${a.nom}` : "Arme (aucune)");
+  if (a) {
+    b.classList.remove("pret");
+    void b.offsetWidth;
+    b.classList.add("pret");
+  }
 }
 
 // La jauge du boost : pleine, elle tient 2,5 s ; vide, elle se recharge en 6 s.
@@ -923,7 +949,7 @@ const MOTS_PILOTAGE = {
   jetski: { quitter: "⚓ Ponton", bouton: "⤴", boost: true, aide: "↑ ou Z accélère (au doigt, il avance seul) · un côté pour tourner · lâche le guidon face à un tremplin, tu y vas tout droit · ⤴ saut, puis figures · 🚀 boost", clavier: " · ← → · Espace saut · Maj" },
   monture: { quitter: "🏠 Enclos", bouton: "⤴", aide: "Maintiens à gauche ou à droite pour tourner · les deux pour t'arrêter · ⤴ pour sauter" },
   avion: { quitter: "🏠 Village", bouton: "⤴", boost: true, ejecter: true, aide: "Il roule tout seul · ⤴ tenu : décoller, puis monter · un côté pour virer · les deux pour descendre · lâche, il se remet à plat · pose-toi bas, dans l'axe de la piste", clavier: " · ← → · ↑ ou Espace monte · ↓ descend · Maj · E éjection" },
-  course: { quitter: "⬆️ Surface", bouton: "⤴", boost: true, aide: "↑ ou Z accélère (au doigt, il avance seul) · un côté pour tourner, les deux pour freiner et déraper · 🚀 boost, même en l'air · en l'air, ⤴ = un salto : réussi, il recharge le boost · dans un tube, tiens un côté pour en faire le tour · cerceaux roses : boost plein", clavier: " · ← → · Espace salto · Maj boost" },
+  course: { quitter: "⬆️ Surface", bouton: "⤴", boost: true, aide: "↑ ou Z accélère (au doigt, il avance seul) · un côté pour tourner, les deux pour freiner et déraper · 🚀 boost, même en l'air · en l'air, ⤴ = un salto : réussi, il recharge le boost · dans un tube, tiens un côté pour en faire le tour · en bagarre, les caisses donnent une arme (bouton rouge)", clavier: " · ← → · Espace salto · Maj boost · E arme" },
   voiture: { quitter: "🏠 Garage", bouton: "⤴", boost: true, ejecter: true, aide: "↑ ou Z accélère (au doigt, elle avance seule) · 🚀 boost · un côté pour tourner, les deux pour freiner · glisse sur les talus · ⤴ saut et figures · 🪂 siège éjectable", clavier: " · ← → Espace · Maj · E éjection" },
 };
 function montrerPilotage(type, { remplacer = false } = {}) {
@@ -937,6 +963,7 @@ function montrerPilotage(type, { remplacer = false } = {}) {
   $("#pilotage-saut").classList.remove("vide");
   $("#pilotage-boost").hidden = !mots.boost;
   $("#pilotage-ejecter").hidden = !mots.ejecter;
+  $("#pilotage-arme").hidden = true;
   $("#pilotage-aide").firstChild.textContent = mots.aide;
   $("#pilotage-aide .clavier").textContent = mots.clavier ?? " · ← → Espace · Maj";
   $("#pilotage-aide").classList.remove("vue");
@@ -995,15 +1022,52 @@ let course = null; // { engin, modele, record }
 
 async function allerSousTerre({ engin = "voiture", modele = "citadine", remplacer = false } = {}) {
   const record = recordSouterrain();
-  course = { engin, modele, record };
+  course = { engin, modele, record, mode: null };
   const ok = await monde.piloter("course", {
-    engin, modele, rang: 0, fantome: record ? { poses: record.poses } : null, compte: 3,
+    engin, modele, rang: 0, fantome: null, compte: Infinity,
     commandes: lireCommandes, surEvenement: surEvenementCourse,
   });
   if (!ok) return;
   moteurJetski(true);
   montrerPilotage("course", { remplacer });
-  annoncer(record ? `🕳️ Le circuit souterrain · bats ton fantôme : ${chrono(record.temps)}` : "🕳️ Le circuit souterrain !");
+  carteModes();
+}
+
+// Seul en bas : contre-la-montre (contre son fantôme) ou bagarre (trois
+// robots, des caisses d'armes). L'engin se choisit ici aussi.
+function carteModes() {
+  const record = course.record;
+  montrerCarteCourse("🕳️ Le circuit souterrain", [
+    ...champ("Engin", choixEnginSolo()),
+    record ? `🏆 Ton record : ${chrono(record.temps)}` : "Premier passage : ton temps fera un fantôme à battre.",
+  ], [
+    { texte: "⏱ Contre-la-montre", action: () => lancerSolo("chrono") },
+    { texte: "💥 Bagarre", action: () => lancerSolo("bagarre") },
+  ]);
+}
+
+function choixEnginSolo(apres = null) {
+  return boutonsEngins(course.engin, (e) => {
+    course.engin = e;
+    if (apres) apres(e);
+    else monde.course.relancer({ engin: e, modele: course.modele, rang: 0, compte: Infinity, fantome: null, armes: false, robots: 0 });
+  });
+}
+
+function lancerSolo(mode) {
+  cacherCarteCourse();
+  clearInterval(minuterieBagarre);
+  course.mode = mode;
+  course.fini = null;
+  armeMontree = null;
+  const r = course.record;
+  if (mode === "bagarre") {
+    monde.course.relancer({ engin: course.engin, modele: course.modele, rang: 2, compte: 3, fantome: null, armes: true, robots: 3, moiId: "moi" });
+    annoncer("💥 Bagarre : passe dans les caisses pour ramasser des armes");
+  } else {
+    monde.course.relancer({ engin: course.engin, modele: course.modele, rang: 0, compte: 3, fantome: r ? { poses: r.poses } : null, armes: false, robots: 0 });
+    annoncer(r ? `⏱ Bats ton fantôme : ${chrono(r.temps)}` : "⏱ Contre-la-montre !");
+  }
 }
 
 // Tombé dans le trou en parachute : l'engin qu'on conduisait nous suit en bas.
@@ -1039,7 +1103,28 @@ function surEvenementCourse(e) {
     annoncer("🕳️ Dans le vide ! Retour au dernier passage");
     plouf(0.6);
   } else if (e.type === "boucle") annoncer("🎢 Looping !");
-  else if (e.type === "tube") {
+  else if (e.type === "arme") {
+    const a = ARMES[e.arme];
+    annoncer(`${a.icone} ${a.nom} ! ${tactile ? "Bouton rouge" : "E"} pour t'en servir`);
+    clic();
+  } else if (e.type === "tir") {
+    if (e.arme === "nitro") clic();
+    else envol(0.4);
+  } else if (e.type === "touche") {
+    annoncer(`💥 Touché${e.arme ? ` (${ARMES[e.arme].nom.toLowerCase()})` : ""} !`);
+    reception(1);
+  } else if (e.type === "bloque") {
+    annoncer("🛡️ Le blindage a encaissé le coup");
+    clic();
+  } else if (e.type === "touche-autre") {
+    annoncer(e.effet === "bloque" ? "🛡️ Il était blindé…" : `🎯 Touché${e.nom ? ` : ${e.nom}` : ""} !`);
+  } else if (e.type === "boum") {
+    if (e.loin < 60) reception(Math.max(0.2, 1 - e.loin / 60) * 0.8);
+  } else if (e.type === "tir-reseau") {
+    if (amis?.enCourse) amis.canal.envoyer("tir", { id: amis.moi.id, partie: amis.partie, ...e.tir });
+  } else if (e.type === "boum-reseau") {
+    if (amis?.enCourse) amis.canal.envoyer("boum", { id: amis.moi.id, partie: amis.partie, pid: e.pid });
+  } else if (e.type === "tube") {
     annoncer("🌀 Tube ! Tiens un côté pour faire le tour");
     envol(0.5);
   } else if (e.type === "tube-fin" && e.tours > 0) {
@@ -1054,6 +1139,10 @@ function surEvenementCourse(e) {
 }
 
 function finirCourse(temps) {
+  if (course?.mode === "bagarre") {
+    finirBagarre(temps);
+    return;
+  }
   jingle();
   const record = course?.record;
   const meilleur = !record || temps < record.temps;
@@ -1070,15 +1159,45 @@ function finirCourse(temps) {
   const ecart = record && !meilleur ? ` (+${chrono(temps - record.temps).replace(/^0:/, "")})` : "";
   montrerCarteCourse(
     "🏁 Arrivée !",
-    [`⏱ ${chrono(temps)}${ecart}`, meilleur ? (record ? `🏆 Nouveau record ! (avant : ${chrono(record.temps)})` : "🏆 Premier temps : ton fantôme t'attendra") : `🏆 Record : ${chrono(record.temps)}`],
-    [{ texte: "🔁 Rejouer", action: rejouerCourse }, { texte: "⬆️ Surface", action: quitterBalade }],
+    [
+      `⏱ ${chrono(temps)}${ecart}`,
+      meilleur ? (record ? `🏆 Nouveau record ! (avant : ${chrono(record.temps)})` : "🏆 Premier temps : ton fantôme t'attendra") : `🏆 Record : ${chrono(record.temps)}`,
+      ...champ("Changer d'engin", choixEnginSolo(() => {})),
+    ],
+    [{ texte: "🔁 Rejouer", action: () => lancerSolo("chrono") }, { texte: "💥 Bagarre", action: () => lancerSolo("bagarre") }, { texte: "⬆️ Surface", action: quitterBalade }],
   );
 }
 
-function rejouerCourse() {
-  cacherCarteCourse();
-  const r = course?.record;
-  monde.course.relancer({ fantome: r ? { poses: r.poses } : null, compte: 3 });
+// La bagarre finie : le classement avec les robots (il se complète à mesure
+// qu'ils arrivent), rejouer, changer d'engin ou de mode.
+let minuterieBagarre = null;
+function finirBagarre(temps) {
+  jingle();
+  course.fini = temps;
+  course.signature = null;
+  const maj = () => {
+    if (monde.pilote() !== "course" || course?.mode !== "bagarre" || course.fini === null) {
+      clearInterval(minuterieBagarre);
+      return;
+    }
+    const tous = [{ id: "moi", nom: "Toi", s: monde.etatPilote()?.s ?? 0, fini: course.fini, rang: 2, engin: course.engin }, ...monde.course.robots().map((r) => ({ ...r, nom: `🤖 ${r.nom}` }))];
+    const lignes = classement(tous).map((j, k) => ({ ...j, place: k + 1, droite: j.fini !== null ? chrono(j.fini) : "en course…" }));
+    const signature = JSON.stringify(lignes.map((l) => [l.id, l.droite]));
+    if (signature === course.signature) return;
+    course.signature = signature;
+    const place = lignes.findIndex((l) => l.id === "moi") + 1;
+    montrerCarteCourse(place === 1 ? "🏆 Victoire !" : `🏁 Arrivée : ${place}e`, [
+      listeJoueurs(lignes, "moi"),
+      ...champ("Changer d'engin", choixEnginSolo(() => {})),
+    ], [
+      { texte: "🔁 Rejouer", action: () => lancerSolo("bagarre") },
+      { texte: "⏱ Contre-la-montre", action: () => lancerSolo("chrono") },
+      { texte: "⬆️ Surface", action: quitterBalade },
+    ]);
+  };
+  clearInterval(minuterieBagarre);
+  minuterieBagarre = setInterval(maj, 500);
+  maj();
 }
 
 function montrerCarteCourse(titre, lignes, boutons) {
@@ -1224,7 +1343,7 @@ function carteAccueilAmis(codeInvite = "") {
 function entrerSalle(code, nom) {
   quitterSalle();
   const moi = { id: nouvelId(), nom, engin: enginAmis, depuis: Date.now(), partie: 0 };
-  amis = { code, moi, presents: new Map([[moi.id, { ...moi, vu: Date.now() }]]), positions: new Map(), partie: 0, enCourse: false, joueurs: [], rang: -1, fini: null, etat: "connexion", minuterie: null, dernierEnvoi: 0 };
+  amis = { code, moi, presents: new Map([[moi.id, { ...moi, vu: Date.now() }]]), positions: new Map(), partie: 0, enCourse: false, joueurs: [], rang: -1, fini: null, etat: "connexion", minuterie: null, dernierEnvoi: 0, armes: true };
   const local = PARAMS_COURSE.get("course") === "local";
   amis.canal = ouvrirCanal(code, {
     local,
@@ -1272,7 +1391,11 @@ function recevoirAmis(evenement, payload) {
     if (m.partie === amis.partie) amis.positions.set(m.id, m);
   } else if (evenement === "go") {
     const { hote } = salle(amis.presents, maintenant);
-    if (m.id === hote && m.partie > amis.partie) demarrerPartie(m.partie, m.joueurs);
+    if (m.id === hote && m.partie > amis.partie) demarrerPartie(m.partie, m.joueurs, m.armes);
+  } else if (evenement === "tir") {
+    if (amis.enCourse && m.partie === amis.partie) monde.course.recevoirTir({ ...m, auteur: m.id });
+  } else if (evenement === "boum") {
+    if (amis.enCourse && m.partie === amis.partie) monde.course.retirerTir(m.pid);
   } else if (evenement === "bye") {
     amis.presents.delete(m.id);
     amis.positions.delete(m.id);
@@ -1322,7 +1445,7 @@ function majSalle() {
     amis.rang = moi.rang;
     monde.course.relancer({ engin: enginAmis, rang: moi.rang, couleur: COULEURS_JOUEURS[moi.rang], compte: Infinity, fantome: null });
   }
-  const signature = JSON.stringify([amis.etat, hote, joueurs.map((j) => [j.id, j.nom, j.engin])]);
+  const signature = JSON.stringify([amis.etat, hote, amis.armes, joueurs.map((j) => [j.id, j.nom, j.engin])]);
   if (signature === amis.signature && !$("#course").hidden) return;
   amis.signature = signature;
   amis.vueSalle = true;
@@ -1336,11 +1459,24 @@ function majSalle() {
     ? `Donne ce code à tes amis (${joueurs.length}/${MAX_JOUEURS}).${hote === amis.moi.id ? "" : " L'hôte donnera le départ."}`
     : amis.etat === "erreur" ? "📡 Pas de connexion à la salle." : "📡 Connexion…";
   const boutons = [{ texte: "🔗 Partager", action: partagerSalle }, { texte: "⬆️ Surface", action: quitterBalade }];
-  if (hote === amis.moi.id) boutons.unshift({ texte: "🚦 Lancer la course", action: lancerPartie });
-  montrerCarteCourse("🏁 Salle d'attente", [code, liste, etat], boutons);
+  const lignes = [code, liste, etat];
+  if (hote === amis.moi.id) {
+    boutons.unshift({ texte: "🚦 Lancer la course", action: lancerPartie });
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "bouton";
+    b.textContent = amis.armes ? "💥 Armes : oui" : "🕊️ Armes : non";
+    b.setAttribute("aria-pressed", String(amis.armes));
+    b.addEventListener("click", () => {
+      amis.armes = !amis.armes;
+      majSalle();
+    });
+    lignes.push(b);
+  }
+  montrerCarteCourse("🏁 Salle d'attente", lignes, boutons);
 }
 
-function listeJoueurs(lignes) {
+function listeJoueurs(lignes, moiId = amis?.moi.id) {
   const ol = document.createElement("ol");
   for (const j of lignes) {
     const li = document.createElement("li");
@@ -1349,7 +1485,7 @@ function listeJoueurs(lignes) {
     p.style.background = COULEURS_JOUEURS[j.rang] ?? "#888";
     const nom = document.createElement("span");
     const icones = { voiture: "🏎️", moto: "🏍️", scooter: "🛵", kart: "🏁" };
-    nom.textContent = `${j.place ? `${j.place}. ` : ""}${icones[j.engin] ?? ""} ${j.nom}${j.id === amis.moi.id ? " (toi)" : ""}`;
+    nom.textContent = `${j.place ? `${j.place}. ` : ""}${icones[j.engin] ?? ""} ${j.nom}${j.id === moiId && moiId !== "moi" ? " (toi)" : ""}`;
     const d = document.createElement("b");
     d.textContent = j.droite ?? "";
     li.append(p, nom, d);
@@ -1364,11 +1500,11 @@ function lancerPartie() {
   if (hote !== amis.moi.id) return;
   const partie = amis.partie + 1;
   const ids = joueurs.map((j) => j.id);
-  amis.canal.envoyer("go", { id: amis.moi.id, partie, joueurs: ids });
-  demarrerPartie(partie, ids);
+  amis.canal.envoyer("go", { id: amis.moi.id, partie, joueurs: ids, armes: amis.armes });
+  demarrerPartie(partie, ids, amis.armes);
 }
 
-function demarrerPartie(partie, joueurs) {
+function demarrerPartie(partie, joueurs, avecArmes = true) {
   if (!joueurs.includes(amis.moi.id)) {
     annoncer("👀 Course lancée sans toi : attends la suivante");
     return;
@@ -1381,12 +1517,17 @@ function demarrerPartie(partie, joueurs) {
   amis.positions.clear();
   const rang = joueurs.indexOf(amis.moi.id);
   cacherCarteCourse();
-  monde.course.relancer({ engin: enginAmis, rang, couleur: COULEURS_JOUEURS[rang], compte: 3, fantome: null });
+  armeMontree = null;
+  monde.course.relancer({ engin: enginAmis, rang, couleur: COULEURS_JOUEURS[rang], compte: 3, fantome: null, armes: avecArmes, robots: 0, moiId: amis.moi.id });
 }
 
 function placeDansCourse() {
   const s = monde.etatPilote();
-  if (!amis || !s) return "";
+  if (!s) return "";
+  if (!amis) {
+    const tous = [{ id: "moi", s: s.s, fini: s.fini }, ...monde.course.robots()];
+    return `${classement(tous).findIndex((j) => j.id === "moi") + 1}/${tous.length}`;
+  }
   const tous = [{ id: amis.moi.id, s: s.s, fini: s.fini }];
   for (const id of amis.joueurs) if (id !== amis.moi.id) tous.push({ id, s: amis.positions.get(id)?.s ?? 0, fini: amis.positions.get(id)?.fini ?? null });
   return `${classement(tous).findIndex((j) => j.id === amis.moi.id) + 1}/${tous.length}`;
@@ -1420,7 +1561,14 @@ function majResultats() {
   attente.className = "petit";
   attente.textContent = hote === amis.moi.id ? "Tu es l'hôte : lance la revanche quand tout le monde est là." : "L'hôte peut lancer une revanche.";
   const place = lignes.findIndex((l) => l.id === amis.moi.id) + 1;
-  montrerCarteCourse(place === 1 && lignes.length > 1 ? "🏆 Victoire !" : `🏁 Arrivée : ${place}${place === 1 ? "er" : "e"}`, [listeJoueurs(lignes), attente], boutons);
+  const engins = boutonsEngins(enginAmis, (e) => {
+    enginAmis = e;
+    amis.moi.engin = e;
+    const moi = amis.presents.get(amis.moi.id);
+    if (moi) moi.engin = e;
+    direSalut();
+  });
+  montrerCarteCourse(place === 1 && lignes.length > 1 ? "🏆 Victoire !" : `🏁 Arrivée : ${place}${place === 1 ? "er" : "e"}`, [listeJoueurs(lignes), ...champ("Engin pour la revanche", engins), attente], boutons);
 }
 
 function revanche() {
@@ -1529,6 +1677,11 @@ $("#pilotage-ejecter").addEventListener("pointerdown", (e) => {
   e.preventDefault();
   appuiEjecter = true;
 });
+$("#pilotage-arme").addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  if (e.pointerType === "touch") tactile = true;
+  appuiArme = true;
+});
 const boutonBoost = $("#pilotage-boost");
 boutonBoost.addEventListener("pointerdown", (e) => {
   e.preventDefault();
@@ -1569,6 +1722,8 @@ document.addEventListener("keydown", (e) => {
   if (cle === "Shift") touches.boost = monde.pilote() !== "monture";
   else if (cle === "e" && ["voiture", "avion"].includes(monde.pilote())) {
     if (!e.repeat) appuiEjecter = true;
+  } else if ((cle === "e" || cle === "f") && monde.pilote() === "course") {
+    if (!e.repeat) appuiArme = true;
   }
   else if (CLAVIER[cle]) touches[CLAVIER[cle]] = true;
   else if (["voiture", "jetski", "course"].includes(monde.pilote()) && GAZ.includes(cle)) touches.gaz = true;

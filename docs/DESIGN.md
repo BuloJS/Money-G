@@ -807,9 +807,35 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      roues en bas, il **recharge le boost** et donne un petit coup d'accélérateur ; posé
      au milieu, on perd de l'élan (sans casse). Tombé dans le vide (un saut raté de côté) : on **repart du dernier point de passage** (chaque plateforme, tous
      les 100 m, toujours avant l'élan d'un saut).
-   - **Seul** : contre le **fantôme** de son meilleur temps (une pose tous les 1/10 s),
-     gardé dans le navigateur (`localStorage`, `money-g:souterrain`). Rien dans l'état du
+   - **Seul** : en arrivant en bas, on choisit l'engin et le mode. **⏱ Contre-la-montre** :
+     contre le **fantôme** de son meilleur temps (une pose tous les 1/10 s), gardé dans le
+     navigateur (`localStorage`, `money-g:souterrain`). **💥 Bagarre** : contre **3 robots**
+     (Gaston, Ginette, Bobby, chacun son engin), armes en jeu. Les robots changent de voie,
+     vont chercher les caisses, tirent après un petit temps et restent dans la course
+     (ils lèvent le pied loin devant, poussent le boost loin derrière). Rien dans l'état du
      village, jamais de 🪙 ni de 🎟️.
+   - **Armes** (Bagarre, et entre amis si l'hôte les laisse) : des **caisses militaires**
+     kaki en rangées de 4 sur toute la largeur, à 7 endroits (départ, après chaque
+     réception, après le pont). Chaque voiture a les siennes : une caisse prise disparaît
+     3 s de l'écran de qui l'a prise, et un robot devant ne nous la vole pas. Une arme à la
+     fois, tirée au sort selon la place (devant : surtout blindage et nitro ; derrière :
+     surtout bazooka et sniper ; le premier n'a jamais le sniper, le dernier jamais le
+     blindage). Bouton rouge à gauche du saut, ou **E / F** au clavier.
+     - 💥 **Bazooka** : une roquette file le long de la piste (60 m/s de plus que soi,
+       3 s) et glisse un peu vers la voiture juste devant.
+     - 🎯 **Sniper** : touche aussitôt la voiture juste devant (en tête : celle juste
+       derrière), à 220 m au plus ; un trait blanc le montre.
+     - 💣 **Grenade** : lancée en cloche devant ; le souffle (8 m) touche et **pousse sur le
+       côté**, jusque dans le vide parfois.
+     - 🧨 **Dynamite** : posée derrière, s'arme en 0,6 s, reste 25 s.
+     - 🛡️ **Blindage** : une coque d'acier bleutée, 8 s ; elle arrête tout (clignote avant
+       de s'éteindre).
+     - 🔥 **Nitro ×3** : trois coups d'accélérateur.
+     **Touché** : la voiture part en **vrille 1,2 s**, plus de commandes, perd sa vitesse et
+     repart sur place. Rien ne touche dans un looping, un tube ou une fois arrivé.
+   - **Fin de course** : on peut **rejouer**, **changer d'engin** et passer à l'autre mode
+     (en Bagarre, le classement se complète à mesure que les robots arrivent). Entre amis,
+     « Engin pour la revanche ».
    - **Entre amis** (démo seulement) : le drapeau 🏁 de la barre du haut (à côté des
      soldes) ou « 🏁 Course entre amis », en tête du panneau du circuit, descend directement en bas. En salle d'attente, **🔗 Partager** donne le lien
      `?demo&salle=CODE` : il mène droit à la course, code rempli (le maire accueille au
@@ -819,14 +845,19 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      grille et couleurs (cyan, rose, vert, orange) dans l'ordre d'arrivée. **On se
      cogne** (chocs de billard, on peut pousser l'autre dans le vide) : chacun règle son
      propre bolide contre la position des autres, prolongée à leur vitesse. Classement en
-     direct (🏁 2/4), résultats à l'arrivée, **revanche** par l'hôte.
+     direct (🏁 2/4), résultats à l'arrivée, **revanche** par l'hôte. Armes **en jeu par
+     défaut** : en salle d'attente, l'hôte peut les couper (« 💥 Armes : oui » / « 🕊️ Armes :
+     non »).
    - **Réseau** : de simples messages diffusés (`broadcast` de **Supabase Realtime**, clé
      publique) sur le canal `money-g-course-CODE` ; **rien n'est écrit en base**. On ne
      partage que le **pseudo, l'engin et la position** (8 fois par seconde en course, 2 en
-     salle d'attente). Tout message reçu est vérifié (`lireMessage`). Pour essayer sur une
+     salle d'attente), et les **tirs** : chaque client rejoue le tir reçu (« tir ») ; seul le
+     touché décide qu'il est touché (il ne règle que sa voiture et ses robots) et efface le
+     tir partout (« boum »). Tout message reçu est vérifié (`lireMessage`). Pour essayer sur une
      machine : `?demo&course=local` relie les onglets (BroadcastChannel).
    - **Code** : `core/souterrain.js` (tracé, physique, chocs, classement, fantôme ; testé),
-     `core/salle.js` (salle ; testé), `reseau/course.js`, `rendu/souterrain.js` (caverne,
+     `core/armes.js` (caisses, armes, tirs, robots ; testé), `rendu/combat.js` (caisses,
+     tirs, explosions), `core/salle.js` (salle ; testé), `reseau/course.js`, `rendu/souterrain.js` (caverne,
      bolides, adversaires, caméra), le puits dans `rendu/circuit.js`.
 
 ## 9. Hors v1

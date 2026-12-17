@@ -12,6 +12,11 @@ import {
   versMonde, enregistrer, lireFantome, nouveauFantome, vitesseSol,
 } from "../core/souterrain.js";
 import { penche } from "../core/voiture.js";
+import {
+  ARMES, NOMS_ROBOTS, ajouterTir, nouveauCombat, nouveauRobot, pasCombat, piloteRobot, placeTir, ramasser, retirer, utiliser,
+} from "../core/armes.js";
+import { classement } from "../core/souterrain.js";
+import { creerCombat } from "./combat.js";
 import { construireBolide, ROUE } from "./bolide.js";
 import { construireEngin } from "./engins.js";
 import { creerParticules } from "./jetski.js";
@@ -503,6 +508,17 @@ function creerBolide(type, modele, { couleur = COULEURS_JOUEURS[0], nom = null, 
   );
   halo.position.y = -centre + 0.05;
   caisse.add(halo);
+  // Le blindage : une coque d'acier bleutée autour du bolide (un dôme léger et
+  // ses arêtes), qui palpite tant qu'il protège.
+  const cage = new THREE.Group();
+  const forme = new THREE.IcosahedronGeometry(1, 1);
+  forme.scale(((u.largeur ?? 1.4) + 1) / 2, 0.95, ((u.longueur ?? 2.2) + 1.2) / 2);
+  const coque = new THREE.Mesh(forme, new THREE.MeshBasicMaterial({ color: 0x8fd3ff, transparent: true, opacity: 0.18, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+  const aretes = new THREE.LineSegments(new THREE.EdgesGeometry(forme), new THREE.LineBasicMaterial({ color: 0xd8f1ff, transparent: true, opacity: 0.8 }));
+  cage.add(coque, aretes);
+  cage.position.y = 0.3;
+  cage.visible = false;
+  caisse.add(cage);
   let nomSprite = null;
   if (nom) {
     nomSprite = etiquette(nom, couleur);
@@ -531,7 +547,14 @@ function creerBolide(type, modele, { couleur = COULEURS_JOUEURS[0], nom = null, 
     inclinaison += (penche({ engin: type, volant: st.volant ?? 0, v: st.v ?? 0, enLair: st.enLair }) - inclinaison) * Math.min(1, dt * 7);
     auto.rotation.z = deuxRoues ? inclinaison : 0;
     const salto = (st.salto ?? 0) * Math.PI * 2;
-    eu.set(-(st.tangage ?? 0) - salto, st.cap, -roulis + (deuxRoues ? 0 : -(st.volant ?? 0) * 0.05 * Math.min(1, (st.v ?? 0) / 15)));
+    cage.visible = (st.bouclier ?? 0) > 0;
+    if (cage.visible) {
+      const f = st.bouclier < 1.5 ? 0.5 + 0.5 * Math.sin(st.bouclier * 25) : 1; // clignote avant de s'éteindre
+      coque.material.opacity = 0.18 * f;
+      aretes.material.opacity = 0.8 * f;
+      cage.rotation.y += dt * 0.8;
+    }
+    eu.set(-(st.tangage ?? 0) - salto, st.cap + (st.vrille ?? 0), -roulis + (deuxRoues ? 0 : -(st.volant ?? 0) * 0.05 * Math.min(1, (st.v ?? 0) / 15)));
     caisse.rotation.copy(eu);
     // Au sol (et dans les loopings) la caisse est posée sur ses roues ; en
     // l'air, elle tourne autour de son centre.
@@ -585,6 +608,13 @@ export function creerCourse() {
   let ombreFantome = null;
   let enregistrement = null;
   const adversaires = new Map(); // id → { modele, cible, vu, st }
+  // Les armes (mode Bagarre, ou entre amis) et les robots (Bagarre en solo).
+  let armes = false;
+  let combat = null;
+  let moiId = "moi";
+  let rangMoi = 0;
+  let robots = []; // { id, nom, rang, e, modele, ia }
+  const rendu = creerCombat(scene);
 
   const flammes = creerParticules(40, new THREE.IcosahedronGeometry(0.11, 0), new THREE.MeshBasicMaterial({ color: 0x5ec8ff }));
   const etincelles = creerParticules(60, new THREE.IcosahedronGeometry(0.06, 0), new THREE.MeshBasicMaterial({ color: 0xffd65a }));
@@ -681,6 +711,25 @@ export function creerCourse() {
     }
     for (const a of adversaires.values()) scene.remove(a.modele.groupe);
     adversaires.clear();
+    armes = !!options.armes;
+    moiId = options.moiId ?? "moi";
+    rangMoi = options.rang ?? 0;
+    combat = armes ? { ...nouveauCombat(), t: 0 } : null;
+    rendu.vider();
+    for (const r of robots) scene.remove(r.modele.groupe);
+    robots = [];
+    const places = [0, 1, 2, 3].filter((k) => k !== (options.rang ?? 0));
+    const enginsRobots = ["voiture", "moto", "kart", "scooter"];
+    for (let k = 0; k < (options.robots ?? 0); k++) {
+      const rang = places[k];
+      const engin = enginsRobots[(k + rang) % 4];
+      const id = `robot${k + 1}`;
+      const modele = creerBolide(engin, "sportive", { couleur: COULEURS_JOUEURS[rang], nom: `🤖 ${NOMS_ROBOTS[k]}` });
+      scene.add(modele.groupe);
+      const e = nouveauBolide(rang, engin);
+      modele.poser(e, 0);
+      robots.push({ id, nom: NOMS_ROBOTS[k], rang, engin, e, modele, ia: nouveauRobot(id) });
+    }
     flammes.vider();
     etincelles.vider();
     capCamera = s.cap;
@@ -697,7 +746,7 @@ export function creerCourse() {
 
   // Le compte à rebours repart (une revanche, ou le départ donné par l'hôte).
   function relancer(options = {}) {
-    demarrer({ engin: moi?.type, modele: moi?.modele, couleur: moi?.couleur, fantome, ...options });
+    demarrer({ engin: moi?.type, modele: moi?.modele, couleur: moi?.couleur, fantome, armes, robots: robots.length, moiId, rang: rangMoi, ...options });
   }
 
   function arreter() {
@@ -746,7 +795,7 @@ export function creerCourse() {
       st.z = saut ? tz : st.z + (tz - st.z) * k;
       st.y += (c.y - st.y) * (saut ? 1 : k);
       st.cap += Math.atan2(Math.sin(c.cap - st.cap), Math.cos(c.cap - st.cap)) * k;
-      Object.assign(st, { tangage: c.tangage, salto: c.salto, volant: c.volant, v: c.v, enLair: c.enLair, boucle: c.boucle, s: c.s, lat: c.lat, roulis: c.roulis ?? 0 });
+      Object.assign(st, { tangage: c.tangage, salto: c.salto, volant: c.volant, v: c.v, enLair: c.enLair, boucle: c.boucle, s: c.s, lat: c.lat, roulis: c.roulis ?? 0, vrille: c.vrille ?? 0, bouclier: c.bouclier ?? 0 });
       x.modele.poser(st, dt);
       autres.push({ x: st.x, y: st.y, z: st.z, vx: c.vx ?? 0, vz: c.vz ?? 0, boucle: c.boucle, tube: !!c.roulis });
     }
@@ -766,10 +815,69 @@ export function creerCourse() {
         allumerFeux(compte);
       }
     }
-    const autres = animerAdversaires(dt);
-    const r = pasCourse(s, entrees, dt, autres, compte > 0);
+    const distants = animerAdversaires(dt);
+    const enCourse = compte <= 0;
+    // Les voitures en jeu, pour les armes : la nôtre et nos robots (réglés
+    // ici), les autres joueurs (réglés chez eux).
+    const voitures = () => {
+      const v = [{ id: moiId, e: s, local: true }, ...robots.map((r) => ({ id: r.id, e: r.e, local: true }))];
+      for (const [id, x] of adversaires) v.push({ id, e: { ...x.st, fini: x.cible.fini ?? null }, local: false });
+      const ordre = classement(v.map((x) => ({ id: x.id, s: x.e.s ?? 0, fini: x.e.fini ?? null })));
+      for (const x of v) {
+        x.place = ordre.findIndex((o) => o.id === x.id);
+        x.n = v.length;
+      }
+      return v;
+    };
+    if (combat && enCourse) {
+      combat.t += dt;
+      for (const ev of ramasser(combat, voitures(), combat.t)) if (ev.id === moiId) evenements.push(ev);
+      if (entrees.arme && s.arme) {
+        const v = voitures();
+        const u = utiliser(combat, v[0], v, combat.t);
+        if (u.tir) evenements.push({ type: "tir-reseau", tir: u.tir });
+        evenements.push(...u.ev);
+      }
+    }
+    const pose = (e) => ({ x: e.x, y: e.y, z: e.z, ...vitesseSol(e), boucle: e.boucle, tube: e.tube });
+    const r = pasCourse(s, entrees, dt, [...distants, ...robots.map((x) => pose(x.e))], !enCourse);
     s = r.etat;
     evenements.push(...r.evenements);
+    // Les robots.
+    for (const rb of robots) {
+      let ent = { gaz: false, frein: false, gauche: false, droite: false, boost: false, saut: false };
+      if (enCourse) {
+        const v = voitures();
+        ent = piloteRobot(rb.ia, rb.e, s, v, combat?.t ?? 0, dt);
+        if (combat && ent.arme && rb.e.arme) utiliser(combat, v.find((x) => x.id === rb.id), v, combat.t);
+      }
+      const autresRb = [pose(s), ...distants, ...robots.filter((o) => o !== rb).map((o) => pose(o.e))];
+      rb.e = pasCourse(rb.e, ent, dt, autresRb, !enCourse).etat;
+      rb.modele.poser(rb.e, dt);
+      rb.modele.groupe.visible = !(rb.e.chute > 0.8);
+    }
+    // Les tirs : ils avancent, explosent, touchent.
+    if (combat) {
+      const vv = voitures();
+      for (const b of pasCombat(combat, vv, dt, combat.t)) {
+        const q = placeTir(b);
+        if (b.arme === "sniper") {
+          const de = vv.find((x) => x.id === b.auteur)?.e;
+          const vers = vv.find((x) => x.id === b.cible)?.e;
+          if (de && vers) rendu.tracer(new THREE.Vector3(de.x, de.y + 1, de.z), new THREE.Vector3(vers.x, vers.y + 0.6, vers.z));
+          if (vers) rendu.exploser(vers.x, vers.y, vers.z, 0.5);
+        } else if (!b.eteinte) rendu.exploser(q.x, b.y, q.z, b.arme === "grenade" ? 1.5 : 1);
+        const loin = Math.hypot(q.x - s.x, q.z - s.z);
+        evenements.push({ type: "boum", arme: b.arme, loin });
+        if (b.touches.length && !vv.find((x) => x.id === b.auteur)?.local) evenements.push({ type: "boum-reseau", pid: b.pid });
+        for (const t2 of b.touches) {
+          if (t2.id === moiId) evenements.push({ type: t2.effet, par: b.auteur, arme: b.arme });
+          else if (b.auteur === moiId) evenements.push({ type: "touche-autre", id: t2.id, effet: t2.effet, nom: robots.find((x) => x.id === t2.id)?.nom });
+          if (t2.id === moiId && t2.effet === "touche") secousse = Math.max(secousse, 0.6);
+        }
+      }
+      for (const v of vv) if (v.e.touche > 0 && Math.random() < 0.5) rendu.fumer(v.e.x, v.e.y, v.e.z);
+    }
     if (compte <= 0 && s.fini === null) enregistrer(enregistrement, s);
     if (ombreFantome) {
       const p = lireFantome(fantome.poses, s.temps);
@@ -827,6 +935,7 @@ export function creerCourse() {
       for (const tu of decor.userData.tubes) tu.offset.x = -(t * 0.6) % 1;
       for (const c of decor.userData.cerceaux) c.material.color.setHSL(0.86, 1, 0.55 + 0.15 * Math.sin(t * 6));
     }
+    rendu.animer(dt, t, combat, armes, moiId);
     cadrer(dt);
     const vent = Math.max(0, Math.min(1, (s.v - 24) / 8)) * 0.6 + (s.booste || s.pad > 0 ? 0.5 : 0);
     lignes.animer(dt, camera, Math.min(1, s.boucle ? 0 : vent), s.v);
@@ -847,13 +956,30 @@ export function creerCourse() {
     const { vx, vz } = vitesseSol(s);
     return {
       x: r(s.x), y: r(s.y), z: r(s.z), cap: r(s.cap, 1000), tangage: r(s.tangage, 1000), salto: r(s.salto, 1000),
-      volant: r(s.volant), v: r(s.v), vx: r(vx), vz: r(vz), enLair: s.enLair, boucle: s.boucle ? 1 : 0, roulis: r(s.roulis ?? 0, 1000),
+      volant: r(s.volant), v: r(s.v), vx: r(vx), vz: r(vz), enLair: s.enLair, boucle: s.boucle ? 1 : 0, roulis: r(s.roulis ?? 0, 1000), vrille: r(s.vrille ?? 0, 100), bouclier: s.bouclier > 0 ? 1 : 0,
       s: r(s.s, 10), lat: r(s.lat), fini: s.fini, chute: s.chute > 0 ? 1 : 0,
     };
   }
 
+  // Les tirs des autres joueurs (reçus du réseau) et leur fin.
+  function recevoirTir(tir) {
+    if (combat && ARMES[tir.arme]) ajouterTir(combat, tir, combat.t);
+  }
+  function retirerTir(pid) {
+    if (!combat) return;
+    const p = combat.proj.find((x) => x.pid === pid);
+    if (p) {
+      const q = placeTir(p);
+      rendu.exploser(q.x, p.y, q.z, 1);
+    }
+    retirer(combat, pid);
+  }
+  // Où en sont les robots (pour le classement).
+  const etatRobots = () => robots.map((r) => ({ id: r.id, nom: r.nom, rang: r.rang, engin: r.engin, s: r.e.s, lat: r.e.lat, arme: r.e.arme, fini: r.e.fini }));
+
   return {
     scene, camera, demarrer, relancer, arreter, animer, redimensionner, adversaires: majAdversaires, pose,
+    recevoirTir, retirerTir, robots: etatRobots, armes: () => armes, tirs: () => (combat ? combat.proj.map((p) => ({ pid: p.pid, arme: p.arme, s: +p.s.toFixed(1), y: +p.y.toFixed(1), age: +p.age.toFixed(2) })) : null),
     etat: () => s, compte: () => compte, poses: () => enregistrement?.poses ?? [],
     vus: () => [...adversaires.values()].map((a) => ({ ...a.st, visible: a.modele.groupe.visible, dansScene: !!a.modele.groupe.parent, caisse: a.modele.caisse.position.toArray().map((v) => +v.toFixed(1)), enfants: a.modele.caisse.children.length, cam: camera.position.toArray().map((v) => +v.toFixed(1)) })),
   };

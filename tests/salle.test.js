@@ -48,3 +48,14 @@ test("la salle : l'ordre d'arrivée donne l'hôte et les places ; 4 au plus ; le
   assert.equal(s2.hote, "joueurb");
   assert.ok(s2.joueurs.some((j) => j.id === "joueure"));
 });
+
+test("les messages des armes : un tir vérifié, signé par son auteur", async () => {
+  const { lireMessage } = await import("../src/core/salle.js");
+  const ok = lireMessage("tir", { id: "abcdef12", pid: "abcdef12-3", arme: "bazooka", s: 100, lat: 2, y: 1, vs: 70, vy: 0, partie: 1 });
+  assert.equal(ok.arme, "bazooka");
+  assert.equal(lireMessage("tir", { id: "abcdef12", pid: "zzzzzz99-3", arme: "bazooka" }), null);
+  assert.equal(lireMessage("tir", { id: "abcdef12", pid: "abcdef12-3", arme: "laser" }), null);
+  assert.equal(lireMessage("boum", { id: "abcdef12", pid: "zzzzzz99-3" }).pid, "zzzzzz99-3");
+  assert.equal(lireMessage("go", { id: "abcdef12", partie: 2, joueurs: [] }).armes, true);
+  assert.equal(lireMessage("go", { id: "abcdef12", partie: 2, joueurs: [], armes: false }).armes, false);
+});

@@ -4,6 +4,8 @@
 // place sur la grille et la couleur. On ne partage que le pseudo, l'engin et
 // la position. Règles pures, testées.
 
+import { LISTE_ARMES } from "./armes.js";
+
 export const MAX_JOUEURS = 4;
 export const ABSENT_APRES = 6000; // ms sans nouvelles : parti
 const LETTRES = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // ni I ni O
@@ -42,10 +44,28 @@ export function lireMessage(evenement, m) {
       id, x: nombre(m.x), y: nombre(m.y), z: nombre(m.z), cap: nombre(m.cap, 0, 100), tangage: nombre(m.tangage, 0, 100),
       salto: nombre(m.salto, 0, 100), volant: Math.max(-1, Math.min(1, nombre(m.volant))), v: nombre(m.v, 0, 200),
       vx: nombre(m.vx, 0, 200), vz: nombre(m.vz, 0, 200), enLair: !!m.enLair, boucle: !!m.boucle, s: nombre(m.s),
-      lat: nombre(m.lat, 0, 1000), roulis: nombre(m.roulis, 0, 100), fini: m.fini === null || m.fini === undefined ? null : nombre(m.fini, null), partie: nombre(m.partie, 0, 1e6),
+      lat: nombre(m.lat, 0, 1000), roulis: nombre(m.roulis, 0, 100), vrille: nombre(m.vrille, 0, 1000), bouclier: m.bouclier ? 1 : 0, fini: m.fini === null || m.fini === undefined ? null : nombre(m.fini, null), partie: nombre(m.partie, 0, 1e6),
     };
   }
-  if (evenement === "go") return { id, partie: nombre(m.partie, 0, 1e6), joueurs: Array.isArray(m.joueurs) ? m.joueurs.map(identifiant).filter(Boolean).slice(0, MAX_JOUEURS) : [] };
+  if (evenement === "go") {
+    return {
+      id, partie: nombre(m.partie, 0, 1e6), armes: m.armes !== false,
+      joueurs: Array.isArray(m.joueurs) ? m.joueurs.map(identifiant).filter(Boolean).slice(0, MAX_JOUEURS) : [],
+    };
+  }
+  // Un tir (une arme) et la fin d'un tir (il a touché quelqu'un).
+  const pid = typeof m.pid === "string" && /^[a-z0-9]{6,16}-[0-9]{1,6}$/.test(m.pid) && m.pid.startsWith(`${id}-`) ? m.pid : null;
+  if (evenement === "tir") {
+    if (!pid || !LISTE_ARMES.includes(m.arme)) return null;
+    return {
+      id, partie: nombre(m.partie, 0, 1e6), pid, arme: m.arme, s: nombre(m.s), lat: nombre(m.lat, 0, 1000), y: nombre(m.y),
+      vs: nombre(m.vs, 0, 300), vy: nombre(m.vy, 0, 300), cible: identifiant(m.cible),
+    };
+  }
+  if (evenement === "boum") {
+    const cle = typeof m.pid === "string" && /^[a-z0-9]{6,16}-[0-9]{1,6}$/.test(m.pid) ? m.pid : null;
+    return cle ? { id, partie: nombre(m.partie, 0, 1e6), pid: cle } : null;
+  }
   if (evenement === "bye") return { id };
   return null;
 }

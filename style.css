@@ -581,6 +581,19 @@ body.pilote .hud, body.pilote .rotation, body.pilote .demo, body.pilote #bulle {
 }
 .pilotage-ejecter:active { transform: scale(0.94); background: #1f6fae; }
 body.parachute .pilotage-ejecter { opacity: 0.4; pointer-events: none; }
+/* L'arme (circuit souterrain) : à la place du siège éjectable. */
+.pilotage-arme {
+  position: absolute; bottom: calc(34px + env(safe-area-inset-bottom)); right: calc(50% + 58px);
+  width: 62px; height: 62px; border-radius: 50%; border: 3px solid #fff; padding: 0;
+  background: #c0392b; color: #fff; font-size: 30px; box-shadow: var(--ombre); touch-action: none; cursor: pointer;
+}
+.pilotage-arme small { position: absolute; right: -4px; top: -4px; min-width: 20px; padding: 1px 5px; border-radius: 10px; background: #fff; color: #c0392b; font-size: 13px; font-weight: 800; }
+.pilotage-arme small:empty { display: none; }
+.pilotage-arme:active { transform: scale(0.94); }
+.pilotage-arme.vide { background: rgba(40, 50, 64, 0.55); }
+.pilotage-arme.vide span { opacity: 0.5; }
+.pilotage-arme.pret { animation: arme-pret 0.5s ease-out; }
+@keyframes arme-pret { 0% { transform: scale(1.4); } 100% { transform: scale(1); } }
 
 /* Le circuit souterrain : la carte d'attente et de résultats, néon sur nuit. */
 .course {

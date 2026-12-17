@@ -1,0 +1,225 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  ARMES, CAISSES, caisseLibre, LISTE_ARMES, REGLES, ajouterTir, nouveauCombat, nouveauRobot, pasCombat, piloteRobot, ramasser, retirer, tirerArme,
+  toucher, utiliser,
+} from "../src/core/armes.js";
+import { PISTE, hauteurPiste, nouveauBolide, pasCourse, surPiste, versMonde } from "../src/core/souterrain.js";
+
+const RIEN = { gaz: false, frein: false, gauche: false, droite: false, boost: false, saut: false };
+let graine = 5;
+const hasard = () => ((graine = (graine * 16807) % 2147483647) / 2147483647);
+
+// Un bolide posé à (s, lat), à la vitesse v.
+function bolide(s, lat = 0, v = 0) {
+  const p = versMonde(s, lat);
+  const r = surPiste(p.x, p.z);
+  return { ...nouveauBolide(0), x: p.x, z: p.z, i: r.i, s: r.s, lat: r.lat, y: hauteurPiste(s, lat), cap: p.cap, dir: p.cap, v };
+}
+
+test("six armes, des caisses en rangées de quatre sur la piste", () => {
+  assert.equal(LISTE_ARMES.length, 6);
+  for (const a of LISTE_ARMES) assert.ok(ARMES[a].icone && ARMES[a].nom);
+  assert.ok(CAISSES.length >= 24 && CAISSES.length % 4 === 0);
+  for (const c of CAISSES) assert.ok(hauteurPiste(c.s, c.lat) !== null, `caisse dans le vide à ${c.s}`);
+});
+
+test("le tirage dépend de la place : le premier n'a jamais de sniper, le dernier jamais de blindage", () => {
+  const compte = (place) => {
+    const n = {};
+    for (let k = 0; k < 2000; k++) {
+      const a = tirerArme(place, 4, hasard);
+      n[a] = (n[a] ?? 0) + 1;
+    }
+    return n;
+  };
+  const tete = compte(0);
+  const queue = compte(3);
+  assert.equal(tete.sniper ?? 0, 0);
+  assert.equal(queue.blindage ?? 0, 0);
+  assert.ok((queue.bazooka ?? 0) > (tete.bazooka ?? 0));
+});
+
+test("passer une caisse donne une arme (une seule à la fois) ; la caisse revient après 3 s", () => {
+  const c = nouveauCombat();
+  const q = CAISSES[0];
+  const e = bolide(q.s, q.lat);
+  const ev = ramasser(c, [{ id: "moi", e, local: true, place: 0, n: 1 }], 10, hasard);
+  assert.equal(ev.length, 1);
+  assert.ok(LISTE_ARMES.includes(e.arme));
+  const avant = e.arme;
+  ramasser(c, [{ id: "moi", e, local: true }], 11, hasard);
+  assert.equal(e.arme, avant);
+  assert.ok(!caisseLibre(c, "moi", 0, 12.9));
+  assert.ok(caisseLibre(c, "moi", 0, 13.1));
+  // Un robot qui passe juste devant ne nous la prend pas.
+  const c2 = nouveauCombat();
+  const rb = bolide(q.s, q.lat), moi = bolide(q.s - 10, q.lat);
+  ramasser(c2, [{ id: "moi", e: moi, local: true }, { id: "r", e: rb, local: true }], 10, hasard);
+  assert.ok(rb.arme && !moi.arme);
+  moi.s = q.s;
+  ramasser(c2, [{ id: "moi", e: moi, local: true }, { id: "r", e: rb, local: true }], 10.5, hasard);
+  assert.ok(moi.arme);
+});
+
+test("touché : en vrille sur place, plus de commandes, puis on repart", () => {
+  let e = bolide(500, 0, 30);
+  assert.equal(toucher(e), "touche");
+  for (let k = 0; k < 30; k++) e = pasCourse(e, { ...RIEN, gaz: true }, 1 / 60).etat;
+  assert.ok(e.v < 10, `v ${e.v}`);
+  assert.ok(e.vrille > 0);
+  for (let k = 0; k < 60 * 3; k++) e = pasCourse(e, { ...RIEN, gaz: true }, 1 / 60).etat;
+  assert.equal(e.touche, 0);
+  assert.ok(e.v > 15);
+  assert.ok(e.s > 480 && e.s < 620, `pas renvoyé en arrière : ${e.s}`);
+});
+
+test("le blindage arrête un coup", () => {
+  const c = nouveauCombat();
+  const e = bolide(500);
+  e.arme = "blindage";
+  utiliser(c, { id: "moi", e }, [], 0);
+  assert.ok(e.bouclier > 0);
+  assert.equal(toucher(e), "bloque");
+  assert.equal(e.touche, 0);
+  assert.equal(toucher(e), "touche");
+});
+
+test("le bazooka part tout droit le long de la piste et touche la voiture devant", () => {
+  const c = nouveauCombat();
+  const moi = bolide(500, 0, 30);
+  moi.arme = "bazooka";
+  const cible = bolide(540, 0.5, 20);
+  const voitures = [{ id: "moi", e: moi, local: true }, { id: "lui", e: cible, local: true }];
+  const { tir } = utiliser(c, voitures[0], voitures, 0);
+  assert.equal(tir.arme, "bazooka");
+  let boum = null;
+  for (let k = 0; k < 120 && !boum; k++) boum = pasCombat(c, voitures, 1 / 60, k / 60).find((v) => v.type === "boum");
+  assert.ok(boum);
+  assert.deepEqual(boum.touches.map((x) => x.id), ["lui"]);
+  assert.ok(cible.touche > 0);
+  assert.equal(moi.touche, 0);
+  assert.equal(c.proj.length, 0);
+});
+
+test("la roquette rattrape une voiture lancée à fond, même à côté de sa voie", () => {
+  const c = nouveauCombat();
+  const moi = bolide(1300, 0, 5);
+  moi.arme = "bazooka";
+  const lui = bolide(1325, 4, 41);
+  const voitures = [{ id: "moi", e: moi, local: true }, { id: "lui", e: lui, local: true }];
+  const { tir } = utiliser(c, voitures[0], voitures, 0);
+  assert.equal(tir.cible, "lui");
+  let boum = null;
+  for (let k = 0; k < 200 && !boum; k++) {
+    lui.s += 41 / 60;
+    boum = pasCombat(c, voitures, 1 / 60, k / 60).find((v) => v.type === "boum");
+  }
+  assert.deepEqual(boum?.touches.map((x) => x.id), ["lui"]);
+});
+
+test("le sniper touche la voiture juste devant (en tête : celle juste derrière)", () => {
+  const c = nouveauCombat();
+  const moi = bolide(500);
+  const devant = bolide(600, 3);
+  const loin = bolide(680);
+  const v = [{ id: "moi", e: moi, local: true }, { id: "a", e: devant, local: true }, { id: "b", e: loin, local: true }];
+  moi.arme = "sniper";
+  assert.equal(utiliser(c, v[0], v, 0).tir.cible, "a");
+  pasCombat(c, v, 1 / 60, 0);
+  assert.ok(devant.touche > 0);
+  loin.arme = "sniper";
+  assert.equal(utiliser(c, v[2], v, 1).tir.cible, "a");
+});
+
+test("la grenade retombe devant et souffle tout autour : touche et pousse sur le côté", () => {
+  const c = nouveauCombat();
+  const moi = bolide(420, 0, 25);
+  moi.arme = "grenade";
+  // Où tombe-t-elle ? On la lance seule, pour voir.
+  const essai = nouveauCombat();
+  const temoin = bolide(420, 0, 25);
+  temoin.arme = "grenade";
+  utiliser(essai, { id: "t", e: temoin }, [], 0);
+  let ou = null;
+  for (let k = 0; k < 300 && !ou; k++) ou = pasCombat(essai, [], 1 / 60, k / 60).find((v) => v.type === "boum");
+  assert.ok(ou && ou.s > 445 && ou.s < 500, `tombée à ${ou?.s}`);
+  const voisin = bolide(ou.s + 1, 3, 20);
+  const v = [{ id: "moi", e: moi, local: true }, { id: "v", e: voisin, local: true }];
+  utiliser(c, v[0], v, 0);
+  let boum = null;
+  for (let k = 0; k < 300 && !boum; k++) boum = pasCombat(c, v, 1 / 60, k / 60).find((x) => x.type === "boum");
+  assert.ok(voisin.touche > 0);
+  assert.ok(voisin.pousse > 5, `pousse ${voisin.pousse}`);
+});
+
+test("la dynamite attend derrière ; son poseur ne saute pas dessus en partant", () => {
+  const c = nouveauCombat();
+  const moi = bolide(500, 0, 0);
+  moi.arme = "dynamite";
+  const v = [{ id: "moi", e: moi, local: true }];
+  utiliser(c, v[0], v, 0);
+  for (let k = 0; k < 60; k++) assert.equal(pasCombat(c, v, 1 / 60, k / 60).length, 0);
+  assert.equal(c.proj.length, 1);
+  const suiveur = bolide(c.proj[0].s, c.proj[0].lat, 10);
+  const ev = pasCombat(c, [...v, { id: "s", e: suiveur, local: true }], 1 / 60, 2);
+  assert.ok(ev.some((x) => x.type === "boum") && suiveur.touche > 0);
+});
+
+test("la nitro : trois coups de boost", () => {
+  const c = nouveauCombat();
+  const e = bolide(500);
+  e.arme = "nitro";
+  e.nitro = REGLES.nitro;
+  for (let k = 0; k < 3; k++) {
+    e.pad = 0;
+    utiliser(c, { id: "moi", e }, [], k);
+    assert.ok(e.pad > 0);
+  }
+  assert.equal(e.arme, null);
+});
+
+test("un tir reçu d'un autre joueur se rejoue ; « boum » le retire partout ; seuls nos bolides sont touchés ici", () => {
+  const c = nouveauCombat();
+  const moi = bolide(530);
+  const lui = bolide(530, 0);
+  ajouterTir(c, { pid: "x-1", arme: "bazooka", s: 500, lat: 0, y: moi.y + 0.9, vs: 60, vy: 0, auteur: "x" }, 0);
+  ajouterTir(c, { pid: "x-1", arme: "bazooka", s: 500, lat: 0, y: 1, vs: 60, vy: 0, auteur: "x" }, 0);
+  assert.equal(c.proj.length, 1);
+  let ev = [];
+  for (let k = 0; k < 60 && !ev.length; k++) ev = pasCombat(c, [{ id: "moi", e: moi, local: true }, { id: "lui", e: lui, local: false }], 1 / 60, k / 60);
+  assert.deepEqual(ev[0].touches.map((x) => x.id), ["moi"]);
+  assert.equal(lui.touche, 0);
+  ajouterTir(c, { pid: "x-2", arme: "dynamite", s: 900, lat: 0, y: 0, vs: 0, vy: 0, auteur: "x" }, 0);
+  retirer(c, "x-2");
+  assert.equal(c.proj.length, 0);
+});
+
+test("trois robots finissent la course en se tirant dessus, sans rester coincés", () => {
+  const c = nouveauCombat();
+  const robots = [1, 2, 3].map((k) => ({ id: `r${k}`, ia: nouveauRobot(`r${k}`, hasard), e: nouveauBolide(k) }));
+  let t = 0;
+  const dt = 1 / 30;
+  let tirs = 0;
+  let touches = 0;
+  for (let k = 0; k < 30 * 200 && robots.some((r) => r.e.fini === null); k++) {
+    t += dt;
+    const voitures = robots.map((r, i) => ({ id: r.id, e: r.e, local: true, place: i, n: 3 }));
+    ramasser(c, voitures, t, hasard);
+    for (const r of robots) {
+      const entrees = piloteRobot(r.ia, r.e, null, voitures, t, dt, hasard);
+      if (entrees.arme && r.e.arme) {
+        utiliser(c, voitures.find((v) => v.id === r.id), voitures, t);
+        tirs++;
+      }
+      const autres = robots.filter((o) => o !== r).map((o) => ({ x: o.e.x, y: o.e.y, z: o.e.z, vx: 0, vz: 0 }));
+      r.e = pasCourse(r.e, entrees, dt, autres).etat;
+    }
+    const vv = robots.map((r) => ({ id: r.id, e: r.e, local: true }));
+    for (const b of pasCombat(c, vv, dt, t)) touches += b.touches.length;
+  }
+  for (const r of robots) assert.ok(r.e.fini !== null, `${r.id} pas fini (s=${r.e.s.toFixed(0)})`);
+  assert.ok(tirs >= 6, `tirs ${tirs}`);
+  assert.ok(touches >= 1, `touches ${touches}`);
+  assert.ok(PISTE.L > 0);
+});

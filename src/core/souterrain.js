@@ -262,7 +262,7 @@ export function placeDepart(rang = 0) {
 
 export function nouveauBolide(rang = 0, engin = "voiture") {
   const { s, lat } = placeDepart(rang);
-  return poser({ engin, boost: 1, salto: 0, saltoVise: 0, temps: 0, fini: null, passage: DEPART, sauts: 0, saltos: 0, cerceaux: [] }, s, lat, 0);
+  return poser({ engin, boost: 1, salto: 0, saltoVise: 0, temps: 0, fini: null, passage: DEPART, sauts: 0, saltos: 0, cerceaux: [], arme: null, nitro: 0, bouclier: 0 }, s, lat, 0);
 }
 
 // Pose le bolide sur la piste à (s, lat), dans l'axe, à la vitesse v.
@@ -271,7 +271,7 @@ function poser(e, s, lat, v) {
   const r = surPiste(p.x, p.z);
   return {
     ...e, x: p.x, z: p.z, y: hauteurPiste(s, lat) ?? 0, cap: p.cap, dir: p.cap, v, vy: 0, volant: 0,
-    enLair: false, tAir: 0, chute: 0, boucle: null, tube: null, roulis: 0, pad: 0, booste: false, glisse: 0,
+    enLair: false, tAir: 0, chute: 0, boucle: null, tube: null, roulis: 0, pad: 0, touche: 0, vrille: 0, pousse: 0, booste: false, glisse: 0,
     i: r.i, s: r.s, lat: r.lat, salto: 0, saltoVise: 0, tangage: 0,
   };
 }
@@ -290,10 +290,20 @@ export function pasCourse(e0, entrees, dt, autres = [], bloque = false) {
   return { etat: e, evenements };
 }
 
-function pas(e0, entrees, dt, autres, bloque, evenements) {
+function pas(e0, entrees0, dt, autres, bloque, evenements) {
   const e = { ...e0 };
   if (bloque) return e;
   if (e.fini === null) e.temps += dt;
+  // Touché (une arme) : en vrille, sans commandes, l'élan s'en va.
+  let entrees = entrees0;
+  e.bouclier = Math.max(0, (e.bouclier ?? 0) - dt);
+  if (e.touche > 0) {
+    e.touche = Math.max(0, e.touche - dt);
+    e.vrille = (e.vrille ?? 0) + dt * 11;
+    if (!e.enLair) e.v -= Math.sign(e.v) * Math.min(Math.abs(e.v), 50 * dt);
+    entrees = { gaz: false, frein: false, gauche: false, droite: false, boost: false, saut: false };
+    if (e.touche === 0) e.vrille = 0;
+  }
   const sens = entrees.gauche && entrees.droite ? 0 : (entrees.droite ? 1 : 0) - (entrees.gauche ? 1 : 0);
   e.volant += (sens - e.volant) * Math.min(1, dt * 7);
 
@@ -333,6 +343,14 @@ function pas(e0, entrees, dt, autres, bloque, evenements) {
   const latAvant = e.lat;
   e.x += Math.sin(e.dir) * e.v * dt;
   e.z += Math.cos(e.dir) * e.v * dt;
+  // Le souffle d'une grenade pousse sur le côté (le mur retient… ou pas, au bord d'un vide).
+  if (e.pousse) {
+    const c = versMonde(e.s).cap;
+    e.x += -Math.cos(c) * e.pousse * dt;
+    e.z += Math.sin(c) * e.pousse * dt;
+    e.pousse *= Math.max(0, 1 - 3 * dt);
+    if (Math.abs(e.pousse) < 0.2) e.pousse = 0;
+  }
   const r = surPiste(e.x, e.z, e.i);
   e.i = r.i;
   e.s = r.s;
