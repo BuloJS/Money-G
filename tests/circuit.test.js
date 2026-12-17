@@ -45,6 +45,30 @@ test("géographie : le pont relie l'herbe du village à celle du circuit, en arc
   assert.equal(surface(milieu.x + 4, milieu.z - 4), null);
 });
 
+test("pont : on passe du village au circuit sans à-coup ni décollage, même au boost", () => {
+  const dx = (PONT.x1 - PONT.x0) / PONT.longueur;
+  const dz = (PONT.z1 - PONT.z0) / PONT.longueur;
+  for (const v of [VITESSES.route, VITESSES.route + BONUS_BOOST]) {
+    let s = { ...nouvelleVoiture({ x: PONT.x0 - dx * 8, z: PONT.z0 - dz * 8, cap: PONT.cap }), v, sol: "route" };
+    let vyAvant = 0;
+    let dvAvant = 0;
+    let sursaut = 0;
+    for (let i = 0; surLePont(s.x, s.z).u < 1.05; i++) {
+      assert.ok(i < 600);
+      const r = pasVoiture(s, { ...plancher, boost: v > VITESSES.route }, DT, i * DT);
+      s = r.etat;
+      assert.ok(!s.enLair, `pas de décollage sur le pont à ${v} m/s`);
+      // Un à-coup : l'accélération verticale qui change d'un coup (une marche, une cassure de pente).
+      const dv = s.vy - vyAvant;
+      if (i > 0) sursaut = Math.max(sursaut, Math.abs(dv - dvAvant));
+      dvAvant = dv;
+      vyAvant = s.vy;
+    }
+    assert.ok(sursaut < 0.25, `à-coup de ${sursaut.toFixed(2)} m/s en une image`);
+    assert.ok(surLePont(s.x, s.z).u > 1, "de l'autre côté");
+  }
+});
+
 test("géographie : une longue piste sur l'île du circuit, départ côté pont", () => {
   const pts = piste();
   const n = pts.length;

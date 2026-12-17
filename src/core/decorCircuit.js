@@ -47,7 +47,7 @@ const hasard = (k) => {
 
 // Tremplins sur les lignes droites, pour la voiture : à des fractions du tour,
 // d'un côté ou de l'autre de la piste (on choisit de sauter ou de passer à
-// côté). Deux pentes dos à dos, comme les bosses du jet ski : on décolle dans
+// côté). Trois sur la grande droite du départ, de quoi enchaîner un combo. Deux pentes dos à dos, comme les bosses du jet ski : on décolle dans
 // les deux sens. Chacun a assez de ligne droite derrière lui pour retomber
 // sur la piste ; le grand est sur la longue ligne droite du départ.
 export const TREMPLIN = { longueur: 4.2, largeur: 3.4, hauteur: 0.9 };
@@ -59,6 +59,8 @@ export const TREMPLIN_SORTIE = { longueur: 4, largeur: 2, hauteur: 2.2 };
 const SORTIE = { f: 0.428, deviation: 0.35 };
 const POSES_TREMPLINS = [
   { f: 0.862, cote: -1 }, { f: 0.928, cote: 1, mega: true },
+  // Après la ligne : on enchaîne trois sauts sur la grande droite (combo !).
+  { f: 0.045, cote: -1 },
 ];
 
 let CACHE = null;

@@ -10,11 +10,11 @@
 // parachute. De l'intérieur de l'ovale, on remonte le talus pour revenir.
 
 import {
-  BERME, NIVEAU_MER, PONT, hangarSecret, hauteurSol, ileSecrete, ouvertureBerme, penteSol, piste, surface, surIleCircuit, surIleSecrete, surLaPiste, versLaTerre, PISTE,
+  BERME, NIVEAU_MER, PONT, hangarSecret, hauteurSol, ileSecrete, ouvertureBerme, penteSol, piste, surface, surIleCircuit, surIleSecrete, surLaPiste, surLePont, versLaTerre, PISTE,
 } from "./geographie.js";
 import { nouveauParachute, pasParachute } from "./parachute.js";
 import { decorCircuit } from "./decorCircuit.js";
-import { bilanAtterrissage, compterCombo, decoller, gererBoost, hauteurTremplins, sansFigure, suivreDoigt, surTremplin, tempsCombo, tournerFigures, tremplinSous, viserTremplin } from "./figures.js";
+import { bilanAtterrissage, compterCombo, pointsSaut, decoller, gererBoost, hauteurTremplins, sansFigure, suivreDoigt, surTremplin, tempsCombo, tournerFigures, tremplinEnLair, tremplinSous, viserTremplin } from "./figures.js";
 import { glisser } from "./jetski.js";
 import { dedansObstacle } from "./monture.js";
 
@@ -132,7 +132,7 @@ function ejecter(s) {
 function repartir(s, depart) {
   const neuve = nouvelleVoiture(depart, s.secret);
   const { meilleur, dernier, tours } = s.tour;
-  return { ...neuve, sauts: s.sauts, record: s.record, recordFigures: s.recordFigures, reserve: s.reserve, tour: { ...nouveauTour(), meilleur, dernier, tours } };
+  return { ...neuve, sauts: s.sauts, record: s.record, recordFigures: s.recordFigures, recordPoints: s.recordPoints, reserve: s.reserve, tour: { ...nouveauTour(), meilleur, dernier, tours } };
 }
 
 function rouler(s, entrees, dt, t, obstacles, tremplins) {
@@ -259,6 +259,11 @@ function rouler(s, entrees, dt, t, obstacles, tremplins) {
     }
   }
 
+  // En l'air, arrivé par le côté d'un tremplin, bien plus bas que lui : il fait mur.
+  if (e.enLair) {
+    const t = tremplinEnLair(e, tremplins, hauteurSol(e.x, e.z), { x: ax, z: az });
+    if (t?.mur) repousser(e, t.mur, evenements);
+  }
   const eau = surface(e.x, e.z) === null;
   // Sur le tremplin secret, on roule sur sa pente (`rampe` : sa hauteur ici).
   // En l'air, on peut retomber sur un tremplin (sa pente, son plateau).
@@ -287,7 +292,8 @@ function rouler(s, entrees, dt, t, obstacles, tremplins) {
     const vy = e.vy ?? 0;
     const balistique = e.y + vy * dt - (GRAVITE * dt * dt) / 2;
     const vSol = (ici - e.y) / dt;
-    if (vy > 2 && vy - vSol > GRAVITE * dt * 1.3 && ici < balistique && !versLaPiste(e) && !retenue(e)) {
+    // Le pont est une route : on reste collé à son arc, même au boost.
+    if (vy > 2 && vy - vSol > GRAVITE * dt * 1.3 && ici < balistique && !versLaPiste(e) && !retenue(e) && !surLePont(e.x, e.z).dedans) {
       e.y = balistique;
       const surPiste = !surIleCircuit(e.x, e.z, -12) || surLaPiste(e.x, e.z).distance < BERME.debut;
       decoller(e, Math.min(vy, surPiste ? ENVOL_COLLINE : ENVOL_MAX), evenements, "envol");
@@ -342,7 +348,7 @@ function secrets(e, evenements) {
 function tremplin(e, tremplins, evenements, dt) {
   const sous = tremplinSous(e, tremplins);
   if (!sous) return;
-  const { tremplin: b, dansLAxe, u, w, ax, az } = sous;
+  const { tremplin: b, u, ax, az } = sous;
   if (b.secret) {
     // Le tremplin secret : dans son sens, on le monte droit vers l'île, et
     // l'on décolle de la lèvre, de toute sa hauteur.
@@ -380,11 +386,20 @@ function tremplin(e, tremplins, evenements, dt) {
       return;
     }
   }
+  repousser(e, sous, evenements);
+}
+
+// Par le côté, un tremplin fait mur : repoussé sur le côté le plus proche.
+function repousser(e, { tremplin: b, u, w, ax, az }, evenements) {
   const sortie = Math.sign(w || 1) * (b.largeur / 2 + RAYON_VOITURE);
   e.x = b.x + u * ax + sortie * az;
   e.z = b.z + u * az - sortie * ax;
+  e.dir ??= e.cap;
+  const cap = e.cap;
+  e.cap = e.dir; // on glisse selon le mouvement, pas le nez
   glisser(e, Math.sign(w || 1) * az, -Math.sign(w || 1) * ax, evenements);
   e.dir = e.cap;
+  if (e.enLair) e.cap = cap;
 }
 
 // La pente (les talus, le pont) : la pesanteur tire vers le bas de la pente.
@@ -558,7 +573,10 @@ function atterrir(e, sol, evenements) {
   if (record) e.record = duree;
   const recordFigures = total > 0 && total > e.recordFigures;
   if (recordFigures) e.recordFigures = total;
-  evenements.push({ type: "atterrissage", duree, tours, total, record, recordFigures, combo });
+  const points = pointsSaut(tours, duree, combo);
+  const recordPoints = points > 0 && points > (e.recordPoints ?? 0);
+  if (recordPoints) e.recordPoints = points;
+  evenements.push({ type: "atterrissage", duree, tours, total, record, recordFigures, combo, points, recordPoints });
   if (total > 0) {
     // Le turbo dure plus longtemps à chaque figure du combo.
     e.turbo = TURBO.duree * Math.min(2, total) * (1 + 0.25 * Math.min(4, combo - 1));

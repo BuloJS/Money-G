@@ -246,8 +246,9 @@ test("combos : des figures enchaînées sans traîner au sol ; une figure ratée
   assert.equal(e.combo, 0, "trop longtemps au sol");
   compterCombo(e, 1, false);
   assert.equal(compterCombo(e, 0, true), 0, "raté : remis à zéro");
-  assert.match(messageSaut({ type: "atterrissage", duree: 1.2, tours: { vrille: 1, tonneau: 0, salto: 0 }, combo: 3 }), /Combo ×3/);
-  assert.doesNotMatch(messageSaut({ type: "atterrissage", duree: 1.2, tours: { vrille: 1, tonneau: 0, salto: 0 }, combo: 1 }), /Combo/);
+  const { bullePoints } = await import("../src/core/figures.js");
+  assert.equal(bullePoints({ points: 300, combo: 3 }).detail, "🔥 Combo ×3");
+  assert.equal(bullePoints({ points: 300, combo: 1 }).detail, "");
 });
 
 test("jet ski : retombé proprement, il garde presque toute sa vitesse", () => {
@@ -255,4 +256,39 @@ test("jet ski : retombé proprement, il garde presque toute sa vitesse", () => {
   const { s, evenements } = rouler(depart, (i) => ({ ...rien, saut: i === 0 }), 1.2);
   assert.ok(evenements.some((e) => e.type === "atterrissage"));
   assert.ok(s.v > 9, `vitesse ${s.v.toFixed(1)}`);
+});
+
+test("jet ski : en sautant, on ne traverse jamais une bosse (on se pose dessus, ou elle fait mur)", async () => {
+  const { ENFONCE, tailleBosse } = await import("../src/core/jetski.js");
+  const { profilTremplin } = await import("../src/core/figures.js");
+  for (const b of [BOSSES[1], BOSSES.find((x) => x.mega)]) {
+    const taille = tailleBosse(b);
+    const ax = Math.sin(b.rot);
+    const az = Math.cos(b.rot);
+    // Dans l'axe, par le côté et en biais, un petit saut juste avant la bosse.
+    for (const angle of [0, Math.PI / 2, 0.8, -1.2, Math.PI]) {
+      const cap = b.rot + angle;
+      let s = { ...nouveauJetski(), x: b.x - Math.sin(cap) * 7, z: b.z - Math.cos(cap) * 7, cap, v: 12 };
+      for (let i = 1; i < 120; i++) {
+        s = pas(s, { ...rien, saut: i === 18 }, DT, i * DT).etat;
+        const u = (s.x - b.x) * ax + (s.z - b.z) * az;
+        const w = (s.x - b.x) * az - (s.z - b.z) * ax;
+        if (Math.abs(u) < taille.longueur / 2 - 0.1 && Math.abs(w) < taille.largeur / 2 - 0.1) {
+          const dessus = hauteurMer(b.x, b.z, i * DT) - ENFONCE + profilTremplin({ ...b, ...taille }, u);
+          assert.ok(s.y > dessus - 0.3, `dans la bosse (angle ${angle}, image ${i})`);
+        }
+      }
+    }
+  }
+});
+
+test("points : figures et temps en l'air, multipliés par le combo ; rien sans figure", async () => {
+  const { pointsSaut } = await import("../src/core/figures.js");
+  assert.equal(pointsSaut({ vrille: 0, tonneau: 0, salto: 0 }, 2), 0);
+  const un = pointsSaut({ vrille: 1, tonneau: 1, salto: 0 }, 1.5);
+  assert.equal(un, 340);
+  assert.equal(pointsSaut({ vrille: 1, tonneau: 1, salto: 0 }, 1.5, 3), 680);
+  const { bullePoints } = await import("../src/core/figures.js");
+  assert.deepEqual(bullePoints({ points: 340, recordPoints: true, combo: 2 }), { points: "+340", detail: "🔥 Combo ×2 · 🏆 Record" });
+  assert.equal(bullePoints({ points: 0 }), null);
 });

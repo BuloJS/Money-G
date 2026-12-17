@@ -47,6 +47,16 @@ export function compterCombo(e, total, rate) {
   else if (total > 0) e.combo = Math.min(COMBO.max, (e.combo ?? 0) + 1);
   return e.combo ?? 0;
 }
+// Les points d'un saut réussi : chaque tour de figure, plus le temps passé
+// en l'air, multipliés par le combo (×1,5 au deuxième, ×2 au troisième…).
+export const POINTS = { vrille: 100, tonneau: 150, salto: 200, seconde: 60 };
+export function pointsSaut(tours, duree, combo = 1) {
+  const figures = Object.keys(FIGURES).reduce((n, k) => n + (tours?.[k] ?? 0) * POINTS[k], 0);
+  if (figures === 0) return 0;
+  const base = figures + duree * POINTS.seconde;
+  return Math.round((base * (1 + 0.5 * Math.max(0, combo - 1))) / 10) * 10;
+}
+
 // Au sol, le temps file : passé la fenêtre, le combo retombe.
 export function tempsCombo(e, dt) {
   if (e.enLair || !e.combo) return;
@@ -173,6 +183,20 @@ export function surTremplin(e, sous, hauteur, dt, vMin) {
   return null;
 }
 
+// En l'air, au-dessus d'un tremplin : `base` est la hauteur de son pied,
+// `avant` la position à l'image d'avant. Sa surface est le sol où l'on se pose
+// (et sa pente soulève) ; arrivé par le côté bien plus bas que lui, il fait mur.
+// Renvoie { dessus }, { mur: sous } ou null hors des tremplins.
+export const MARGE_TREMPLIN = 0.35;
+export function tremplinEnLair(e, tremplins, base, avant) {
+  const sous = tremplinSous(e, tremplins);
+  if (!sous) return null;
+  const b = sous.tremplin;
+  const dessus = base + profilTremplin(b, sous.u);
+  const parLeCote = Math.abs(repere(avant, b).w) > b.largeur / 2;
+  return e.y < dessus - MARGE_TREMPLIN && parLeCote ? { mur: sous } : { dessus };
+}
+
 // Le tremplin sous l'engin, s'il y en a un : { tremplin, dansLAxe, w, ax, az, u }.
 // Arriver par une pente (assez dans l'axe) fait décoller ; par le côté, c'est un obstacle.
 export function tremplinSous(e, tremplins) {
@@ -195,10 +219,19 @@ export function messageSaut(ev, rate = "💦 Plouf ! Figure pas finie") {
     .map(([k, f]) => `${f.icone} ${f.nom}${ev.tours[k] > 1 ? ` ×${ev.tours[k]}` : ""}`);
   if (faites.length) {
     const fin = ev.recordFigures ? " · 🏆 record" : ev.record ? ` · 🏆 ${s}` : ` · ${s}`;
-    const combo = ev.combo >= 2 ? ` · 🔥 Combo ×${ev.combo}` : "";
-    return `${faites.join(" + ")}${fin}${combo}`;
+    return `${faites.join(" + ")}${fin}`;
   }
   if (ev.record && ev.duree >= 0.8) return `🏆 Record : ${s} en l'air`;
   if (ev.duree >= 1.2) return `🤩 Beau saut ! ${s}`;
   return null;
+}
+
+// La bulle des points, en grand au milieu de l'écran : « +340 », le combo et
+// le record de la balade. Null sans points.
+export function bullePoints(ev) {
+  if (!ev.points) return null;
+  return {
+    points: `+${ev.points}`,
+    detail: [ev.combo >= 2 ? `🔥 Combo ×${ev.combo}` : "", ev.recordPoints ? "🏆 Record" : ""].filter(Boolean).join(" · "),
+  };
 }

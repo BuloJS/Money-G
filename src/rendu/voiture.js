@@ -146,6 +146,7 @@ export function construireBolide(modele) {
   }
 
   // Phares ronds et feux arrière en bandeau (les feux s'allument au freinage).
+  const reperesFeux = [];
   const phare = new THREE.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xffe9a8, emissiveIntensity: 0.4 });
   const feu = new THREE.MeshStandardMaterial({ color: 0x5a0d0d, emissive: 0xff2a1f, emissiveIntensity: 0.3 });
   const geoPhare = new THREE.CylinderGeometry(0.065, 0.065, 0.04, 16).rotateX(Math.PI / 2);
@@ -155,7 +156,10 @@ export function construireBolide(modele) {
     p.rotation.x = -0.5;
     const f = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.06, 0.03), feu);
     f.position.set(sx * (W / 2 - 0.2), GARDE + h * 0.7, z0 - 0.07);
-    g.add(p, f);
+    const repere = new THREE.Object3D(); // d'où partent les traînées en l'air
+    repere.position.set(sx * (W / 2 - 0.08), GARDE + h * 0.7, z0 - 0.1);
+    reperesFeux.push(repere);
+    g.add(p, f, repere);
   }
   // Deux échappements chromés (les flammes du turbo en sortent).
   const geoPot = new THREE.CylinderGeometry(0.045, 0.05, 0.16, 12).rotateX(Math.PI / 2);
@@ -226,7 +230,7 @@ export function construireBolide(modele) {
   g.traverse((o) => {
     if (o.isMesh) o.castShadow = true;
   });
-  g.userData = { roues, pivots, essieux, phare, feu, longueur: L, essieu, largeur: W };
+  g.userData = { roues, pivots, essieux, phare, feu, longueur: L, essieu, largeur: W, reperesFeux };
   return g;
 }
 
@@ -262,6 +266,15 @@ export function creerConduite(scene) {
     new THREE.MeshBasicMaterial({ color: 0xeeeeee, transparent: true, opacity: 0.45, depthWrite: false }),
   );
   groupe.add(poussiere.mesh, flammes.mesh, etincelles.mesh, fumee.mesh);
+  // En l'air, deux traînées rouges partent des feux : on lit la figure.
+  const trainees = creerParticules(
+    130,
+    new THREE.IcosahedronGeometry(0.09, 0),
+    new THREE.MeshBasicMaterial({ color: 0xff5a3c, transparent: true, opacity: 0.85, depthWrite: false }),
+  );
+  groupe.add(trainees.mesh);
+  const ici = new THREE.Vector3();
+  let chancelle = 0; // réception ratée : la caisse vacille
   const lignes = creerLignesVitesse();
   const traces = creerTraces();
   groupe.add(lignes.mesh, traces.mesh);
@@ -387,6 +400,8 @@ export function creerConduite(scene) {
     ressortV = 0;
     vyAvant = 0;
     coupFov = 0;
+    chancelle = 0;
+    trainees.vider();
     traces.vider();
     poussiere.vider();
     flammes.vider();
@@ -456,8 +471,18 @@ export function creerConduite(scene) {
         coupFov = Math.max(coupFov, ev.type === "mega" || ev.type === "secret" ? 9 : 5);
         ressortV += 1.2;
       }
+      if (ev.type === "rate") {
+        chancelle = 1;
+        for (let k = 0; k < 14; k++) {
+          const a = Math.random() * Math.PI * 2;
+          etincelles.lancer({
+            x: s.x, y: s.y + 0.15, z: s.z, vx: Math.cos(a) * 4, vz: Math.sin(a) * 4, vy: 2 + Math.random() * 2.5,
+            vie: 0.45, taille: 1.2, echelle: (k2) => 1 - k2,
+          });
+        }
+      }
       if (ev.type === "atterrissage" || ev.type === "rate") {
-        secousse = Math.max(secousse, Math.min(0.45, 0.1 + (ev.duree ?? 0) * 0.15));
+        secousse = Math.max(secousse, Math.min(0.45, (ev.type === "rate" ? 0.25 : 0.1) + (ev.duree ?? 0) * 0.15));
         // La caisse s'écrase sur ses ressorts, d'autant plus que le saut était long.
         ressortV -= Math.min(3.2, 1.2 + (ev.duree ?? 0) * 1.4);
         const n = ev.type === "rate" ? 14 : 8;
@@ -500,6 +525,12 @@ export function creerConduite(scene) {
     caisse.rotation.x = assiette + tangage - f.salto * Math.PI * 2;
     caisse.rotation.z = roulis + devers + f.tonneau * f.sensTonneau * Math.PI * 2 + epave;
     caisse.rotation.x += epave * 0.4;
+    // Réception ratée : elle tangue et roule un instant, comme rattrapée de justesse.
+    if (chancelle > 0) {
+      chancelle = Math.max(0, chancelle - dt * 1.6);
+      caisse.rotation.z += Math.sin(t * 26) * 0.2 * chancelle;
+      caisse.rotation.x += Math.sin(t * 19) * 0.1 * chancelle;
+    }
     const hauteur = Math.max(0, s.y - sol);
     ombre.position.set(s.x, sol + 0.03, s.z);
     ombre.rotation.z = s.cap;
@@ -550,6 +581,8 @@ export function creerConduite(scene) {
           });
         }
       }
+      // Flammes bleues au boost, orange au turbo.
+      flammes.mesh.material.color.setHex(s.booste ? 0x5ec8ff : 0xffa21f);
       if (s.turbo > 0 || s.booste) {
         for (const c of [-1, 1]) {
           flammes.lancer({
@@ -564,6 +597,18 @@ export function creerConduite(scene) {
       q.y += q.vy * d;
       q.z += q.vz * d;
     };
+    if (s.enLair && !vole && s.tAir > 0.08) {
+      caisse.updateMatrixWorld(true);
+      for (const r of u.reperesFeux) {
+        r.getWorldPosition(ici);
+        // Elles suivent la voiture aux deux tiers de sa vitesse : la traînée reste
+        // près d'elle et dessine la figure (une spirale au tonneau).
+        const vx = Math.sin(s.dir ?? s.cap) * s.v * 0.65;
+        const vz = Math.cos(s.dir ?? s.cap) * s.v * 0.65;
+        trainees.lancer({ x: ici.x, y: ici.y, z: ici.z, vx, vz, vy: s.vy * 0.65, vie: 0.4, taille: 1.2, echelle: (k) => 1 - k });
+      }
+    }
+    trainees.animer(dt, bouger);
     poussiere.animer(dt, bouger);
     flammes.animer(dt, bouger);
     fumee.animer(dt, bouger);

@@ -67,7 +67,7 @@ export const PONT = {
   x0: -15.2 * DIAG, z0: -15.2 * DIAG, // tête côté village
   x1: BOUT_PONT.x, z1: BOUT_PONT.z, // tête côté circuit
   largeur: 4.6,
-  fleche: 3, // hauteur du tablier au milieu
+  fleche: 2.1, // hauteur du tablier au milieu
   piles: [0.25, 0.5, 0.75], // fractions de la longueur où le pont porte sur des piles
 };
 PONT.longueur = Math.hypot(PONT.x1 - PONT.x0, PONT.z1 - PONT.z0);
@@ -84,8 +84,12 @@ export function surLePont(x, z) {
   return { u, w, dedans: u >= 0 && u <= 1 && Math.abs(w) <= PONT.largeur / 2 };
 }
 
+// Un arc en cloche : pente et courbure partent de zéro à chaque bout (ni
+// marche, ni cassure, ni à-coup en arrivant de la route), douces au sommet.
 export function hauteurPont(u) {
-  return 0.05 + PONT.fleche * Math.sin(Math.PI * Math.min(1, Math.max(0, u)));
+  const k = Math.min(1, Math.max(0, u));
+  const p = k * (1 - k);
+  return PONT.fleche * 64 * p * p * p;
 }
 
 // Les piles, deux par appui, sous les bords du tablier (obstacles du jet ski).
@@ -101,6 +105,19 @@ export function pilesPont() {
         r: 0.45,
       });
     }
+  }
+  return liste;
+}
+
+// Là où le tablier est trop bas pour passer dessous en jet ski (près des
+// bouts) : une rangée de ronds le long du pont, qui font mur.
+export function basDuPont(hauteur = 1.5) {
+  const dx = (PONT.x1 - PONT.x0) / PONT.longueur;
+  const dz = (PONT.z1 - PONT.z0) / PONT.longueur;
+  const liste = [];
+  for (let d = 0; d <= PONT.longueur; d += 1.2) {
+    if (hauteurPont(d / PONT.longueur) >= hauteur) continue;
+    liste.push({ x: PONT.x0 + dx * d, z: PONT.z0 + dz * d, r: PONT.largeur / 2 });
   }
   return liste;
 }

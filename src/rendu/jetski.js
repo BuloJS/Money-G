@@ -109,6 +109,7 @@ export function construireJetski({ pilote = false, couleur = PEINTURE } = {}) {
   const poigneeArriere = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.02, 6, 12, Math.PI), chrome);
   poigneeArriere.position.set(0, 0.5, -0.92);
   g.add(tuyere, poigneeArriere);
+  g.userData.tuyere = tuyere;
   const phare = new THREE.Mesh(
     new THREE.SphereGeometry(0.06, 10, 8),
     new THREE.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xffe9a8, emissiveIntensity: 0.3 }),
@@ -452,7 +453,15 @@ export function creerBalade(scene) {
   const gouttes = creerParticules(90, new THREE.IcosahedronGeometry(0.09, 0), new THREE.MeshBasicMaterial({ color: 0xeaf8ff }));
   groupe.add(sillage.mesh, gouttes.mesh);
   const lignes = creerLignesVitesse();
-  groupe.add(lignes.mesh);
+  // En l'air, une traînée d'embruns blancs sort de la tuyère : on lit la figure.
+  const trainee = creerParticules(
+    80,
+    new THREE.IcosahedronGeometry(0.07, 0),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, depthWrite: false }),
+  );
+  groupe.add(lignes.mesh, trainee.mesh);
+  const ici = new THREE.Vector3();
+  let pose = 0; // le pilote se lève en l'air, se tend pendant les figures
 
   const bosses = BOSSES.map((b) => {
     const o = construireBosse(b);
@@ -513,6 +522,8 @@ export function creerBalade(scene) {
     inclinaison = 0;
     sillage.vider();
     gouttes.vider();
+    trainee.vider();
+    pose = 0;
     groupe.visible = true;
     engin.add(lampe);
     cadrer(null);
@@ -579,8 +590,26 @@ export function creerBalade(scene) {
     engin.rotation.y = s.cap + f.vrille * Math.PI * 2;
     engin.rotation.z = inclinaison + f.tonneau * f.sensTonneau * Math.PI * 2;
     const p = engin.userData.pilote;
-    p.position.y = s.enLair ? 0.05 : Math.sin(t * 9) * 0.015 * (s.v / 13);
+    // En l'air il se soulève de la selle ; pendant une figure, il se tend en arrière.
+    const enFigure = f.vrille < f.cibleVrille || f.tonneau % 1 > 0.01 || f.salto % 1 > 0.01;
+    pose += ((s.enLair ? (enFigure ? 1 : 0.45) : 0) - pose) * Math.min(1, dt * 7);
+    p.position.y = pose * 0.14 + (s.enLair ? 0 : Math.sin(t * 9) * 0.015 * (s.v / 13));
+    p.position.z = -pose * 0.12;
+    p.rotation.x = -pose * 0.35;
     p.rotation.z = s.enLair ? 0 : inclinaison * 0.5; // il se penche encore plus dans le virage
+    if (s.enLair && s.tAir > 0.08) {
+      engin.updateMatrixWorld(true);
+      engin.userData.tuyere.getWorldPosition(ici);
+      trainee.lancer({
+        x: ici.x, y: ici.y, z: ici.z, vx: fx * s.v * 0.5, vz: fz * s.v * 0.5, vy: s.vy * 0.5,
+        vie: 0.6, taille: 1 + Math.random() * 0.5, echelle: (k) => 1 - k,
+      });
+    }
+    trainee.animer(dt, (q, d) => {
+      q.x += q.vx * d;
+      q.y += q.vy * d;
+      q.z += q.vz * d;
+    });
 
     const mer = hauteurMer(s.x, s.z, t);
     const hauteur = Math.max(0, s.y - mer);

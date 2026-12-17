@@ -519,6 +519,22 @@ body[data-mode="reel"] .fiche { bottom: calc(66px + env(safe-area-inset-bottom))
 }
 .pilotage-msg.pop { animation: pop 0.35s ease-out; }
 @keyframes pop { from { transform: translateX(-50%) scale(0.6); opacity: 0; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
+/* Les points d'un saut : un grand chiffre qui jaillit, puis monte et s'efface. */
+.pilotage-points {
+  position: absolute; top: 31%; left: 50%; transform: translateX(-50%); text-align: center;
+  pointer-events: none; color: #fff; text-shadow: 0 2px 0 #c2410c, 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+.pilotage-points b { display: block; font-size: 46px; font-weight: 900; letter-spacing: 1px; line-height: 1; }
+.pilotage-points span { display: block; margin-top: 4px; font-size: 18px; font-weight: 800; }
+.pilotage-points span:empty { display: none; }
+.pilotage-points.pop { animation: points 1.6s ease-out forwards; }
+@keyframes points {
+  0% { transform: translate(-50%, 10px) scale(0.4); opacity: 0; }
+  12% { transform: translate(-50%, 0) scale(1.18); opacity: 1; }
+  22% { transform: translate(-50%, 0) scale(1); }
+  75% { transform: translate(-50%, -14px) scale(1); opacity: 1; }
+  100% { transform: translate(-50%, -34px) scale(0.95); opacity: 0; }
+}
 .pilotage-aide {
   position: absolute; bottom: calc(118px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
   margin: 0; padding: 8px 14px; border-radius: 12px; max-width: calc(100% - 32px); text-align: center;

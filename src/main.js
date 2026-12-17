@@ -23,11 +23,12 @@ import { ajouterCarte, cartesDe, cartesTriees, modifierCarte, supprimerCarte, va
 import { CREATURES_MAX } from "./rendu/creatures.js";
 import { accesInterieur, contenuBar, contenuBourse, contenuCinema, contenuMairie, contenuMaison, phraseBarman, phraseCourtier, phraseOccupant, phraseProjectionniste } from "./core/interieurs.js";
 import { messageSaut, noterBalade, validerJeux } from "./core/jetski.js";
+import { bullePoints } from "./core/figures.js";
 import { titreDe, panneauAvion, panneauBatiment, panneauCartes, panneauCircuit, panneauDeco, panneauJetski, panneauParcelle } from "./ui/panneaux.js";
 import { chrono, noterCircuit, noterSecret } from "./core/voiture.js";
 import { solSous } from "./core/parachute.js";
 import { noterVol } from "./core/avion.js";
-import { activerSon, clic, envol, jingle, moteurAvion, moteurJetski, notesCombo, plouf, preparerSon, reception, regimeAvion, regimeJetski, regimeVoiture, sonActif } from "./ui/son.js";
+import { activerSon, ambianceVehicule, clic, envol, jingle, moteurAvion, moteurJetski, notesCombo, plouf, preparerSon, reception, regimeAvion, regimeJetski, regimeVoiture, sonActif } from "./ui/son.js";
 import { afficherCarte, fermerCarte } from "./ui/carte.js";
 import { euros, eurosPrecis, mesure, nombre, mois as libelleMois } from "./ui/format.js";
 import { avecPieces, poserTexte } from "./ui/icones.js";
@@ -671,6 +672,24 @@ function lireCommandes() {
   return c;
 }
 
+// Les points d'un saut réussi, en grand.
+let minuteriePoints = null;
+function montrerPoints(e) {
+  const b = bullePoints(e);
+  if (!b) return;
+  const m = $("#pilotage-points");
+  m.querySelector("b").textContent = b.points;
+  m.querySelector("span").textContent = b.detail;
+  m.hidden = false;
+  m.classList.remove("pop");
+  void m.offsetWidth; // rejoue l'animation
+  m.classList.add("pop");
+  clearTimeout(minuteriePoints);
+  minuteriePoints = setTimeout(() => {
+    m.hidden = true;
+  }, 1700);
+}
+
 function annoncer(texte) {
   const m = $("#pilotage-msg");
   poserTexte(m, texte);
@@ -700,10 +719,12 @@ function majHud() {
     if (s.parachute) {
       const p = s.parachute;
       regimeAvion(0, false, true);
+      ambianceVehicule({ vent: 0.45 });
       $("#pilotage-hud").textContent = `🪂 ${Math.max(0, Math.round(p.y - solSous(p.x, p.z)))} m · ${Math.round(p.v * 6)} km/h`;
       return;
     }
     regimeAvion(s.v, s.phase === "vol" && s.tangage > 0.1);
+    ambianceVehicule({ vent: s.phase === "vol" ? Math.min(0.6, s.v / 60) + (s.booste ? 0.2 : 0) : 0 });
     const kmh = `${Math.round(s.v * 6)} km/h`;
     const poses = s.poses > 0 ? ` · 🛬 ${s.poses}` : "";
     $("#pilotage-hud").textContent = s.phase === "vol"
@@ -713,6 +734,7 @@ function majHud() {
   }
   if (monde.pilote() === "voiture" && s.parachute) {
     const p = s.parachute;
+    ambianceVehicule({ vent: 0.45 });
     $("#pilotage-hud").textContent = `🪂 ${Math.max(0, Math.round(p.y - solSous(p.x, p.z)))} m · ${Math.round(p.v * 6)} km/h`;
     return;
   }
@@ -724,10 +746,16 @@ function majHud() {
     $("#pilotage-hud").textContent = `${Math.round(Math.abs(s.v) * 6)} km/h${enCours}${meilleur}${turbo}`;
     majJauge(s);
     regimeVoiture(s.v, s.enLair, s.booste || s.turbo > 0);
+    const derape = !s.enLair && (s.sol === "piste" || s.sol === "route") && Math.abs(s.glisse ?? 0) > 0.14 && s.v > 6;
+    ambianceVehicule({
+      vent: s.enLair ? Math.min(1, 0.35 + s.tAir * 0.6) : Math.max(0, (Math.abs(s.v) - 20) / 10) * 0.4,
+      crisse: derape ? Math.min(1, Math.abs(s.glisse) * 2.5) : 0,
+    });
     return;
   }
   majJauge(s);
   regimeJetski(s.v, s.enLair);
+  ambianceVehicule({ vent: s.enLair ? Math.min(1, 0.35 + s.tAir * 0.6) : 0 });
   const record = recordBalade > 0 ? ` · 🏆 ${String(recordBalade).replace(".", ",")} s` : "";
   $("#pilotage-hud").textContent = `${Math.round(s.v * 6)} km/h · 🦘 ${s.sauts}${record}`;
 }
@@ -752,6 +780,7 @@ function surEvenementBalade(e) {
     const texte = messageSaut({ ...e, record });
     if (texte) annoncer(texte);
     plouf(e.type === "plouf" ? 1.4 : 0.5 + Math.min(1, e.duree));
+    montrerPoints(e);
     if (e.combo >= 2) notesCombo(e.combo);
   } else if (e.type === "bosse" || e.type === "mega") {
     envol(e.type === "mega" ? 1 : 0.5);
@@ -768,6 +797,7 @@ function surEvenementVoiture(e) {
     const turbo = e.total > 0 ? " · 🚀 Turbo !" : "";
     if (texte || turbo) annoncer(`${texte ?? "Bien retombé"}${turbo}`);
     reception(Math.min(1, (e.duree ?? 0) / 1.5));
+    montrerPoints(e);
     if (e.combo >= 2) notesCombo(e.combo);
   } else if (["bosse", "mega", "envol", "secret", "sortie"].includes(e.type) && e.vy > 5) {
     envol(e.type === "mega" || e.type === "secret" || e.type === "sortie" ? 1 : 0.5);
@@ -936,6 +966,7 @@ async function debarquer({ suite = null } = {}) {
   clearInterval(minuterieHud);
   moteurJetski(false);
   moteurAvion(false);
+  ambianceVehicule();
   doigts.clear();
   doigtBoost = false;
   doigtSaut = false;

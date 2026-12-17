@@ -459,7 +459,7 @@ function construireArbres(liste) {
 // qui plongent dans l'eau, et des lampadaires sur les piles.
 function construirePont() {
   const g = new THREE.Group();
-  const n = 24;
+  const n = 32;
   const dx = (PONT.x1 - PONT.x0) / PONT.longueur;
   const dz = (PONT.z1 - PONT.z0) / PONT.longueur;
   const point = (u) => ({ x: PONT.x0 + dx * u * PONT.longueur, y: hauteurPont(u), z: PONT.z0 + dz * u * PONT.longueur });
@@ -475,14 +475,14 @@ function construirePont() {
     t.rotation.y = PONT.cap;
     t.rotation.x = -Math.atan2(b.y - a.y, Math.hypot(b.x - a.x, b.z - a.z));
     const tablier = new THREE.Mesh(new THREE.BoxGeometry(PONT.largeur, 0.3, l + 0.05), goudronRoute);
-    tablier.position.y = -0.12;
+    tablier.position.y = -0.16;
     tablier.castShadow = tablier.receiveShadow = true;
     t.add(tablier);
     // Le bord du tablier, en pierre claire.
     const bord = new THREE.Mesh(new THREE.BoxGeometry(PONT.largeur + 0.3, 0.32, l + 0.05), pierre);
     bord.position.y = -0.42;
     t.add(bord);
-    if (i % 2 === 0) {
+    if (i % 3 === 0) {
       const tiret = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.02, l * 0.6), ligne);
       tiret.position.y = 0.04;
       t.add(tiret);

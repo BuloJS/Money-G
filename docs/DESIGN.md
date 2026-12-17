@@ -459,7 +459,11 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      dit les records.
    - **Géographie** (`core/geographie.js`, pure et testée) : les chemins du village sont
      **élargis** ; une **route goudronnée** part du garage vers un **pont en arc** de 26 m
-     (trois paires de piles dans l'eau, garde-corps, lampadaires) qui mène à la **longue
+     (trois paires de piles dans l'eau, garde-corps, lampadaires). Son arc est une cloche
+     (`64·p³`, p = u(1−u), 2,1 m au milieu) : pente et courbure partent de zéro à chaque
+     bout, donc ni marche, ni cassure, ni à-coup en arrivant de la route ; la voiture reste
+     collée au tablier, même au boost. Près des bouts, trop bas pour passer dessous, le
+     tablier arrête le jet ski. Il mène à la **longue
      île du circuit**, un ovale de 240 × 120 m couché le long de la diagonale nord-ouest.
      Une route d'accès tout droit rejoint la ligne droite du départ, 8 m avant la ligne.
    - **Piste** : un **ovale rapide de 510 m** et 8 m de large (points de passage lissés en
@@ -524,9 +528,18 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      dans l'axe et lancé, on **roule sur la pente** et l'on **décolle de la crête**, de
      toute la hauteur du tremplin (plus au pied, comme avant) ; le nez suit la pente. Au
      pas, on passe la bosse sans décoller ; déjà dessus, on suit sa pente ; par le côté,
-     c'est un mur. En l'air, on peut **retomber sur un tremplin** (sa pente, son plateau).
+     c'est un mur. En l'air aussi, les tremplins sont **solides** (`tremplinEnLair`) : on
+     retombe sur leur pente ou leur plateau, leur pente soulève, et arrivé par le côté bien
+     plus bas qu'eux (un petit saut juste avant), ils font mur : on ne les traverse jamais.
+     Trois tremplins sur la grande droite du départ (un petit après la ligne, de quoi
+     enchaîner un combo).
      Habillage : flancs de couleur bordés de rails blancs, piste antidérapante sombre aux
      chevrons jaunes, bande de danger jaune et noire et barre chromée à la lèvre.
+   - **Points** : chaque saut réussi avec figure rapporte des points (vrille 100, tonneau
+     150, salto 200 par tour, plus 60 par seconde en l'air), multipliés par le combo (×1,5
+     au deuxième, ×2 au troisième…). Ils jaillissent en grand au milieu de l'écran
+     (« +390 », le combo, « 🏆 Record » de la balade) ; ce ne sont que des points de jeu,
+     jamais des 🪙 ni des 🎟️.
    - **Combos** : des figures réussies enchaînées sans rester plus de 3,5 s au sol
      (« 🔥 Combo ×3 ») ; chaque figure du combo allonge le turbo (+25 %, jusqu'à ×2) ; une
      figure ratée remet à zéro, un saut sans figure ne casse rien. Une **réception propre**
@@ -540,7 +553,13 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      (`rendu/vitesse.js`, 260 bandes réutilisées). **Lignes de vent** autour de l'écran à
      fond, au boost et au turbo (voiture, jet ski, avion). Sons (si activés) : moteur de la
      voiture qui monte dans les tours et s'emballe en l'air, souffle au décollage, « boum »
-     sourd à la réception, deux notes de plus en plus aiguës à chaque combo.
+     sourd à la réception, deux notes de plus en plus aiguës à chaque combo, **vent** qui
+     souffle en l'air (et en parachute, en avion), **crissement** des pneus en dérapage.
+     En l'air, des **traînées** (rouges aux feux de la voiture, d'embruns à la tuyère du jet
+     ski) dessinent la figure ; le pilote du jet ski se soulève de la selle et se tend en
+     arrière pendant une figure. **Réception ratée** : la voiture tangue et roule un
+     instant, gerbe d'étincelles, secousse plus forte (elle garde sa vitesse). Flammes
+     **bleues au boost**, orange au turbo.
    - **Arène de talus** (`BERME` dans `core/geographie.js`) : des deux côtés, 0,6 m après
      le bord, un talus de 3,4 m : une face de 2,6 m qui se redresse (béton clair qui
      s'éclaircit en montant, frise de panneaux turquoise et crème), une crête de 0,4 m rouge et blanche, un dos d'herbe de 1,2 m ; effacé

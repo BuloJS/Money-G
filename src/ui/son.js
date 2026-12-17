@@ -147,6 +147,36 @@ export function regimeVoiture(vitesse, enLair, booste) {
   moteur.osc.frequency.setTargetAtTime(f, ctx.currentTime, enLair ? 0.25 : 0.1);
 }
 
+// Deux souffles continus : le vent (en l'air, à grande vitesse) et le
+// crissement des pneus (en dérapage). Un seul bruit en boucle, deux filtres.
+let souffles = null;
+function preparerSouffles() {
+  const source = bruit(2, () => 1);
+  source.loop = true;
+  const branche = (type, frequence, q) => {
+    const f = ctx.createBiquadFilter();
+    f.type = type;
+    f.frequency.value = frequence;
+    f.Q.value = q;
+    const g = ctx.createGain();
+    g.gain.value = 0;
+    source.connect(f).connect(g).connect(maitre);
+    return { f, g };
+  };
+  souffles = { vent: branche("bandpass", 700, 0.6), crisse: branche("bandpass", 2600, 9) };
+  source.start();
+}
+
+// `vent` et `crisse` de 0 à 1 ; appelé régulièrement pendant le pilotage.
+export function ambianceVehicule({ vent = 0, crisse = 0 } = {}) {
+  if (!actif || !ctx) return;
+  if (!souffles) preparerSouffles();
+  const t = ctx.currentTime;
+  souffles.vent.g.gain.setTargetAtTime(0.32 * vent, t, 0.15);
+  souffles.vent.f.frequency.setTargetAtTime(500 + 900 * vent, t, 0.2);
+  souffles.crisse.g.gain.setTargetAtTime(0.1 * crisse, t, 0.06);
+}
+
 // Un décollage : un souffle qui monte.
 export function envol(force = 1) {
   if (!actif || !ctx) return;

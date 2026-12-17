@@ -4,8 +4,8 @@
 // Repère : x vers l'est, z vers le sud (vers le ponton), y vers le haut.
 // Le cap est l'angle de la direction (sin cap, cos cap) dans le plan (x, z).
 
-import { ILE_CIRCUIT, NIVEAU_MER, RAYON_ILE, VERSION_PISTE, contourCircuit, contourIle, pilesPont } from "./geographie.js";
-import { FIGURES, bilanAtterrissage, compterCombo, decoller, gererBoost, messageSaut, sansFigure, suivreDoigt, surTremplin, tempsCombo, tournerFigures, tremplinSous, viserTremplin } from "./figures.js";
+import { ILE_CIRCUIT, NIVEAU_MER, RAYON_ILE, VERSION_PISTE, basDuPont, contourCircuit, contourIle, pilesPont } from "./geographie.js";
+import { FIGURES, bilanAtterrissage, compterCombo, pointsSaut, decoller, gererBoost, messageSaut, sansFigure, suivreDoigt, surTremplin, tempsCombo, tournerFigures, tremplinEnLair, tremplinSous, viserTremplin } from "./figures.js";
 
 export { FIGURES, messageSaut };
 
@@ -70,6 +70,7 @@ export const OBSTACLES = {
     { x: 2.3, z: 22, r: 1.2 }, // la barque
     { x: -3.1, z: 21.3, r: 1.3 }, // le voilier (s'il est acheté)
     ...pilesPont(),
+    ...basDuPont(), // le tablier, trop bas près des bouts pour passer dessous
   ],
 };
 
@@ -135,7 +136,17 @@ export function pas(s, entrees, dt, t) {
     e.y += e.vy * dt;
     // Pas de figure à l'image du décollage : le volant tenu en montant ne lance rien.
     if (s.enLair) tournerFigures(e.figures, entrees, dt);
-    if (e.y <= mer && e.vy < 0) atterrir(e, evenements);
+    // Les bosses sont solides en l'air aussi : on se pose dessus, leur pente
+    // soulève ; par le côté, elles font mur.
+    let sol = mer;
+    const bosse = tremplinEnLair(e, TREMPLINS, mer - ENFONCE, s);
+    if (bosse?.mur) repousser(e, bosse.mur, evenements);
+    else if (bosse) sol = Math.max(mer, bosse.dessus);
+    if (e.y < sol && e.vy >= 0) e.y = sol;
+    if (e.y <= sol && e.vy < 0) {
+      atterrir(e, evenements);
+      e.y = Math.max(e.y, sol);
+    }
   } else {
     e.y = mer + e.rampe;
   }
@@ -159,7 +170,10 @@ function atterrir(e, evenements) {
   if (record) e.record = duree;
   const recordFigures = total > 0 && total > e.recordFigures;
   if (recordFigures) e.recordFigures = total;
-  evenements.push({ type: "atterrissage", duree, tours, total, vrille: tours.vrille > 0, record, recordFigures, combo });
+  const points = pointsSaut(tours, duree, combo);
+  const recordPoints = points > 0 && points > (e.recordPoints ?? 0);
+  if (recordPoints) e.recordPoints = points;
+  evenements.push({ type: "atterrissage", duree, tours, total, vrille: tours.vrille > 0, record, recordFigures, combo, points, recordPoints });
 }
 
 // Bosses : arriver par une pente (assez dans l'axe) fait décoller d'autant
@@ -167,7 +181,7 @@ function atterrir(e, evenements) {
 function bosses(e, evenements, dt, t) {
   const sous = tremplinSous(e, TREMPLINS);
   if (!sous) return;
-  const { tremplin: b, dansLAxe, u, w, ax, az } = sous;
+  const b = sous.tremplin;
   // On monte la pente, et l'on décolle de la crête, de toute sa hauteur.
   const mer = hauteurMer(e.x, e.z, t);
   // Les bosses flottent un peu enfoncées dans l'eau.
@@ -181,7 +195,11 @@ function bosses(e, evenements, dt, t) {
     e.rampe = Math.max(0, r.rampe - ENFONCE);
     return;
   }
-  // Repoussé sur le côté le plus proche.
+  repousser(e, sous, evenements);
+}
+
+// Par le côté, une bosse fait mur : repoussé sur le côté le plus proche.
+function repousser(e, { tremplin: b, u, w, ax, az }, evenements) {
   const sortie = Math.sign(w || 1) * (b.largeur / 2 + 0.05);
   e.x = b.x + u * ax + sortie * az;
   e.z = b.z + u * az - sortie * ax;
