@@ -10,7 +10,7 @@
 // s'arrête là.
 
 import {
-  NIVEAU_MER, SECRET, departAvion, distanceTerre, hauteurSol, ileSecrete, penteSol, surface, versPisteAvion,
+  NIVEAU_MER, SECRET, departAvion, distanceTerre, hauteurSol, ileSecrete, penteSol, surface, versLaTerre, versPisteAvion,
 } from "./geographie.js";
 import { gererBoost } from "./figures.js";
 import { dedansObstacle } from "./monture.js";
@@ -69,9 +69,15 @@ export function pasAvion(s, entrees, dt, obstacles = []) {
   const evenements = [];
   e.t += dt;
   if (e.phase === "fini") return { etat: e, evenements };
+  // Le siège éjectable (🪂, ou E), en vol.
+  if (e.phase === "vol" && entrees.ejecter) {
+    crash(e, "ejection", evenements);
+    return { etat: e, evenements };
+  }
   if (e.phase === "parachute") {
     const r = pasParachute(e.parachute, { gauche: entrees.gauche, droite: entrees.droite, frein: entrees.frein, saut: entrees.monte }, dt);
     e.parachute = r.etat;
+    if (e.epave && !e.epave.pose) e.epave = chute(e.epave, dt);
     for (const ev of r.evenements) {
       evenements.push(ev);
       if (ev.type === "atterri") {
@@ -107,12 +113,15 @@ function rouler(e, sens, freine, monte, dt, obstacles, evenements) {
   e.x += Math.sin(e.cap) * e.v * dt;
   e.z += Math.cos(e.cap) * e.v * dt;
   if (surface(e.x, e.z) === null) {
-    // Au bord de l'eau, il s'arrête sur la plage.
+    // Au bord de l'eau, il s'arrête sur la plage, le nez tourné vers la
+    // terre : ⤴ le relance le long du rivage (jamais bloqué face à la mer).
     e.x = ax;
     e.z = az;
     if (e.v > 4) evenements.push({ type: "choc" });
     e.v = 0;
     e.roule = false;
+    const vers = versLaTerre(e.x, e.z, e.cap);
+    if (vers !== null) e.cap = angle(e.cap + angle(vers - e.cap) * Math.min(1, 6 * dt));
   }
   for (const o of obstacles) {
     const touche = dedansObstacle(o, e.x, e.z, RAYON);
@@ -256,9 +265,23 @@ function aideAtterrissage(e, hauteur, monte) {
 function crash(e, raison, evenements) {
   e.phase = "parachute";
   e.parachute = nouveauParachute({ x: e.x, y: Math.max(e.y, solSous(e.x, e.z)), z: e.z, cap: e.cap, v: e.v });
-  e.epave = { x: e.x, y: e.y, z: e.z, cap: e.cap };
+  // L'avion vide : éjecté en vol, il plane en piquant jusqu'au sol (ou la mer).
+  const sol = solSous(e.x, e.z);
+  e.epave = { x: e.x, y: e.y, z: e.z, cap: e.cap, v: raison === "ejection" ? e.v : 0, vy: 0, pose: raison !== "ejection" || e.y <= sol + 0.1, eau: false };
   e.aide = false;
   evenements.push({ type: "crash", raison });
+}
+
+function chute(ep, dt) {
+  const p = { ...ep };
+  p.vy -= 9 * dt;
+  p.v = Math.max(0, p.v - 2 * dt);
+  p.x += Math.sin(p.cap) * p.v * dt;
+  p.z += Math.cos(p.cap) * p.v * dt;
+  p.y += p.vy * dt;
+  const sol = solSous(p.x, p.z);
+  if (p.y <= sol) Object.assign(p, { y: sol, pose: true, eau: surface(p.x, p.z) === null });
+  return p;
 }
 
 // ------------------------------------------------------------- records --

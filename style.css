@@ -551,3 +551,11 @@ body.pilote .hud, body.pilote .rotation, body.pilote .demo, body.pilote #bulle {
 }
 .pilotage-boost.actif { box-shadow: 0 0 0 4px rgba(255, 170, 40, 0.6), var(--ombre); transform: scale(1.06); }
 .pilotage-boost.vide span { opacity: 0.45; }
+/* Le siège éjectable : en miroir du boost, de l'autre côté du saut. */
+.pilotage-ejecter {
+  position: absolute; bottom: calc(34px + env(safe-area-inset-bottom)); right: calc(50% + 58px);
+  width: 58px; height: 58px; border-radius: 50%; border: 3px solid #fff; padding: 0;
+  background: #2f8fd8; color: #fff; font-size: 26px; box-shadow: var(--ombre); touch-action: none; cursor: pointer;
+}
+.pilotage-ejecter:active { transform: scale(0.94); background: #1f6fae; }
+body.parachute .pilotage-ejecter { opacity: 0.4; pointer-events: none; }

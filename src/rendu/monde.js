@@ -22,6 +22,7 @@ import { departEnclos, obstaclesVillage } from "../core/monture.js";
 import { creerSaisons } from "./saisons.js";
 import { construireEnclos, creerCreatures } from "./creatures.js";
 import { poserTexte } from "../ui/icones.js";
+import { preparerReflets, reglerReflets } from "./reflets.js";
 
 export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
   const petitEcran = Math.min(window.innerWidth, window.innerHeight) < 700;
@@ -29,6 +30,7 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
   moteur.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   moteur.shadowMap.enabled = true;
   moteur.shadowMap.type = THREE.PCFShadowMap;
+  preparerReflets(moteur);
 
   const scene = new THREE.Scene();
   const vue = creerCamera(canvas, { surTap: (x, y) => surChoix(choisir(x, y)) });
@@ -458,6 +460,7 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
       saisons.animer(dt, t, ciel.etat.nuit);
       creatures.animer(dt, t);
       archipel.userData.allumerAvion(ciel.etat.nuit, t);
+      reglerReflets(ciel.etat.nuit);
       if (engin && commandes && !enTransition) {
         const e = engins[engin];
         for (const ev of e.animer(dt, t, commandes(), ciel.etat.nuit, obstacles)) surEvenement?.(ev, e.etat());

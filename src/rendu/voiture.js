@@ -11,6 +11,7 @@ import { nouvelleVoiture, pasVoiture } from "../core/voiture.js";
 import { solSous } from "../core/parachute.js";
 import { creerParticules } from "./jetski.js";
 import { construireParachutiste } from "./parachute.js";
+import { refleter } from "./reflets.js";
 
 const nuageK = (k) => (0.4 + k) * (1 - k);
 
@@ -21,16 +22,16 @@ const BOLIDES = {
   berline: { L: 2.2, W: 1.06, h: 0.47, c0: -0.68, c1: 0.36, ch: 0.38, couleur: 0x2a54a6, numero: 5 },
   sportive: { L: 2.3, W: 1.12, h: 0.38, c0: -0.55, c1: 0.22, ch: 0.32, couleur: 0xd23b32, numero: 7, aileron: true },
 };
-const ROUE = 0.22;
-const GARDE = 0.12;
+const ROUE = 0.25;
+const GARDE = 0.13;
 
 // Profil latéral (z vers l'avant, y vers le haut), extrudé sur la largeur.
-function extruder(points, largeur, biseau) {
+function extruder(points, largeur, biseau, segments = 3) {
   const forme = new THREE.Shape();
   points.forEach(([z, y], i) => (i ? forme.lineTo(z, y) : forme.moveTo(z, y)));
   forme.closePath();
   const geo = new THREE.ExtrudeGeometry(forme, {
-    depth: largeur - biseau * 2, bevelEnabled: true, bevelSize: biseau, bevelThickness: biseau, bevelSegments: 2, curveSegments: 4,
+    depth: largeur - biseau * 2, bevelEnabled: true, bevelSize: biseau, bevelThickness: biseau, bevelSegments: segments, curveSegments: 6,
   });
   geo.translate(0, 0, -(largeur - biseau * 2) / 2);
   geo.rotateY(-Math.PI / 2); // la longueur du profil part vers +z
@@ -56,107 +57,162 @@ function disqueNumero(n) {
   return t;
 }
 
+// Une petite voiture de course façon jouet : basse et large, ailes bombées
+// au-dessus de grosses roues qui débordent, bandes de course, échappements.
+// Peinture, vitres et chromes reflètent le ciel (voir reflets.js).
 export function construireBolide(modele) {
   const b = BOLIDES[modele] ?? BOLIDES.citadine;
   const g = new THREE.Group();
-  const peinture = new THREE.MeshStandardMaterial({ color: b.couleur, roughness: 0.35, metalness: 0.25 });
-  const noir = new THREE.MeshStandardMaterial({ color: 0x1d2025, roughness: 0.8 });
-  const chrome = new THREE.MeshStandardMaterial({ color: 0xd5dbe2, roughness: 0.3, metalness: 0.8 });
-  const verre = new THREE.MeshStandardMaterial({ color: 0x223a4c, roughness: 0.1, metalness: 0.6, transparent: true, opacity: 0.72 });
-  const blancMat = new THREE.MeshStandardMaterial({ color: 0xf6f4ee, roughness: 0.5 });
+  const peinture = refleter(new THREE.MeshStandardMaterial({ color: b.couleur, roughness: 0.28, metalness: 0.15 }), 0.9);
+  const noir = new THREE.MeshStandardMaterial({ color: 0x1d2025, roughness: 0.75 });
+  const pneu = new THREE.MeshStandardMaterial({ color: 0x24262b, roughness: 0.95 });
+  const chrome = refleter(new THREE.MeshStandardMaterial({ color: 0xdfe4ea, roughness: 0.2, metalness: 0.9 }), 1.2);
+  const jante = refleter(new THREE.MeshStandardMaterial({ color: 0xd3d8de, roughness: 0.35, metalness: 0.5 }), 0.7);
+  const rayons = new THREE.MeshStandardMaterial({ color: 0x5d636b, roughness: 0.5, metalness: 0.3 });
+  const verre = refleter(new THREE.MeshStandardMaterial({ color: 0x1b2a38, roughness: 0.06, metalness: 0.5 }), 1.3);
+  const blancMat = refleter(new THREE.MeshStandardMaterial({ color: 0xf8f6f0, roughness: 0.35 }), 0.6);
   const { L, W, h } = b;
   const z0 = -L / 2;
   const z1 = L / 2;
+  const essieu = L / 2 - 0.42;
 
-  // Caisse : arrière droit, capot qui descend vers un nez arrondi.
+  // Caisse : arrière arrondi, capot qui plonge vers un nez bas.
   const caisse = new THREE.Mesh(extruder([
-    [z0, GARDE + 0.04], [z1 - 0.12, GARDE + 0.04], [z1, GARDE + 0.14], [z1, GARDE + h * 0.55],
-    [z1 - 0.25, GARDE + h * 0.8], [b.c1 + 0.1, GARDE + h], [z0 + 0.1, GARDE + h], [z0, GARDE + h * 0.85],
-  ], W, 0.06), peinture);
-  // Habitacle vitré, pare-brise incliné.
+    [z0 + 0.06, GARDE + 0.03], [z1 - 0.16, GARDE + 0.03], [z1, GARDE + 0.12], [z1 + 0.02, GARDE + h * 0.42],
+    [z1 - 0.12, GARDE + h * 0.62], [z1 - 0.34, GARDE + h * 0.8], [b.c1 + 0.1, GARDE + h * 0.98], [z0 + 0.16, GARDE + h],
+    [z0 + 0.02, GARDE + h * 0.88], [z0, GARDE + h * 0.4],
+  ], W, 0.08), peinture);
+  // Habitacle vitré, pare-brise et lunette inclinés.
   const hc = GARDE + h;
   const habitacle = new THREE.Mesh(extruder([
-    [b.c0, hc - 0.02], [b.c1 + 0.08, hc - 0.02], [b.c1 - 0.14, hc + b.ch], [b.c0 + 0.12, hc + b.ch],
-  ], W * 0.84, 0.05), verre);
-  // Le biseau déborde de 6 cm tout autour du profil : les détails se posent dessus.
-  const B = 0.06;
-  const toit = new THREE.Mesh(new THREE.BoxGeometry(W * 0.8, 0.05, b.c1 - b.c0 - 0.3), peinture);
-  toit.position.set(0, hc + b.ch + 0.07, (b.c0 + b.c1) / 2 - 0.02);
-  // Deux bandes blanches de course, sur le capot (qui descend vers l'avant) et le toit.
-  const capotZ0 = b.c1 + 0.1;
-  const capotZ1 = z1 - 0.25;
-  const pente = Math.atan2(h * 0.2, capotZ1 - capotZ0);
-  for (const x of [-0.12, 0.12]) {
-    const bande = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.012, Math.hypot(capotZ1 - capotZ0, h * 0.2)), blancMat);
-    bande.position.set(x, GARDE + h * 0.9 + B + 0.01, (capotZ0 + capotZ1) / 2);
-    bande.rotation.x = pente;
-    const bandeToit = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.012, b.c1 - b.c0 - 0.34), blancMat);
-    bandeToit.position.set(x, hc + b.ch + 0.1, toit.position.z);
-    g.add(bande, bandeToit);
-  }
-  // Pare-chocs, calandre, rétroviseurs, numéro sur les portières.
-  const avant = new THREE.Mesh(new THREE.BoxGeometry(W * 0.96, 0.1, 0.08), noir);
-  avant.position.set(0, GARDE + 0.08, z1 + B + 0.02);
-  const arriere = avant.clone();
-  arriere.position.z = z0 - B - 0.02;
-  const calandre = new THREE.Mesh(new THREE.BoxGeometry(W * 0.42, 0.09, 0.02), noir);
-  calandre.position.set(0, GARDE + h * 0.3, z1 + B + 0.005);
-  const numero = new THREE.MeshStandardMaterial({ map: disqueNumero(b.numero), transparent: true, roughness: 0.6 });
-  for (const s of [-1, 1]) {
-    const retro = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 0.1), peinture);
-    retro.position.set(s * (W / 2 + 0.03), hc + 0.06, b.c1 - 0.02);
-    const disque = new THREE.Mesh(new THREE.CircleGeometry(0.15, 20), numero);
-    disque.position.set(s * (W / 2 + 0.004), GARDE + h * 0.55, -0.05);
-    disque.rotation.y = s * Math.PI / 2;
-    g.add(retro, disque);
-  }
-  g.add(caisse, habitacle, toit, avant, arriere, calandre);
+    [b.c0, hc - 0.03], [b.c1 + 0.1, hc - 0.03], [b.c1 - 0.16, hc + b.ch], [b.c0 + 0.2, hc + b.ch],
+  ], W * 0.8, 0.06), verre);
+  const toit = new THREE.Mesh(extruder([
+    [b.c0 + 0.18, 0], [b.c1 - 0.14, 0], [b.c1 - 0.2, 0.05], [b.c0 + 0.24, 0.05],
+  ], W * 0.74, 0.03, 2), peinture);
+  toit.position.y = hc + b.ch + 0.02;
+  g.add(caisse, habitacle, toit);
 
-  // Phares et feux arrière (les feux s'allument au freinage).
+  // Ailes bombées au-dessus de chaque roue : la voiture paraît large et posée.
+  const peintureAile = peinture.clone();
+  peintureAile.side = THREE.DoubleSide;
+  refleter(peintureAile, 0.9);
+  const geoAile = new THREE.CylinderGeometry(ROUE + 0.07, ROUE + 0.07, 0.27, 16, 1, true, 0, Math.PI).rotateZ(Math.PI / 2);
+  for (const sz of [1, -1]) {
+    for (const sx of [-1, 1]) {
+      const aile = new THREE.Mesh(geoAile, peintureAile);
+      aile.position.set(sx * (W / 2 - 0.02), ROUE, sz * essieu);
+      g.add(aile);
+    }
+  }
+  // Bas de caisse noir entre les roues, lame avant, diffuseur arrière.
+  for (const sx of [-1, 1]) {
+    const bas = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.09, essieu * 2 - ROUE * 2 - 0.12), noir);
+    bas.position.set(sx * (W / 2 + 0.03), GARDE + 0.06, 0);
+    g.add(bas);
+  }
+  const lame = new THREE.Mesh(new THREE.BoxGeometry(W * 1.02, 0.035, 0.18), noir);
+  lame.position.set(0, GARDE + 0.01, z1 - 0.02);
+  const diffuseur = new THREE.Mesh(new THREE.BoxGeometry(W * 0.86, 0.1, 0.12), noir);
+  diffuseur.position.set(0, GARDE + 0.06, z0 + 0.02);
+  const calandre = new THREE.Mesh(new THREE.BoxGeometry(W * 0.46, 0.08, 0.02), noir);
+  calandre.position.set(0, GARDE + h * 0.26, z1 + 0.08);
+  g.add(lame, diffuseur, calandre);
+
+  // Deux bandes de course blanches, du nez à la poupe, et une bande sur les flancs.
+  const longCapot = Math.hypot(z1 - 0.34 - (b.c1 + 0.1), h * 0.18);
+  const penteCapot = Math.atan2(h * 0.18, z1 - 0.34 - (b.c1 + 0.1));
+  for (const x of [-0.11, 0.11]) {
+    const capot = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.012, longCapot), blancMat);
+    capot.position.set(x, GARDE + h * 0.89 + 0.085, (z1 - 0.34 + b.c1 + 0.1) / 2);
+    capot.rotation.x = penteCapot;
+    const surToit = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.012, b.c1 - b.c0 - 0.42), blancMat);
+    surToit.position.set(x, toit.position.y + 0.085, (b.c0 + b.c1) / 2);
+    const coffre = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.012, b.c0 - z0 - 0.1), blancMat);
+    coffre.position.set(x, GARDE + h + 0.085, (z0 + 0.12 + b.c0) / 2);
+    g.add(capot, surToit, coffre);
+  }
+  const numero = new THREE.MeshStandardMaterial({ map: disqueNumero(b.numero), transparent: true, roughness: 0.5 });
+  for (const sx of [-1, 1]) {
+    const flancBande = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.05, essieu * 2 - ROUE * 2 - 0.1), blancMat);
+    flancBande.position.set(sx * (W / 2 + 0.081), GARDE + h * 0.5, 0);
+    const disque = new THREE.Mesh(new THREE.CircleGeometry(0.14, 24), numero);
+    disque.position.set(sx * (W / 2 + 0.086), GARDE + h * 0.56, b.c0 + 0.32);
+    disque.rotation.y = sx * Math.PI / 2;
+    const retro = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.06, 0.09), peinture);
+    retro.position.set(sx * (W * 0.42 + 0.06), hc + 0.05, b.c1 - 0.02);
+    g.add(flancBande, disque, retro);
+  }
+
+  // Phares ronds et feux arrière en bandeau (les feux s'allument au freinage).
   const phare = new THREE.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xffe9a8, emissiveIntensity: 0.4 });
   const feu = new THREE.MeshStandardMaterial({ color: 0x5a0d0d, emissive: 0xff2a1f, emissiveIntensity: 0.3 });
-  for (const s of [-1, 1]) {
-    const p = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.08, 0.03), phare);
-    p.position.set(s * (W / 2 - 0.17), GARDE + h * 0.42, z1 + B + 0.01);
-    const f = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.07, 0.03), feu);
-    f.position.set(s * (W / 2 - 0.16), GARDE + h * 0.62, z0 - B - 0.01);
+  const geoPhare = new THREE.CylinderGeometry(0.065, 0.065, 0.04, 16).rotateX(Math.PI / 2);
+  for (const sx of [-1, 1]) {
+    const p = new THREE.Mesh(geoPhare, phare);
+    p.position.set(sx * (W / 2 - 0.16), GARDE + h * 0.46, z1 - 0.02);
+    p.rotation.x = -0.5;
+    const f = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.06, 0.03), feu);
+    f.position.set(sx * (W / 2 - 0.2), GARDE + h * 0.7, z0 - 0.07);
     g.add(p, f);
   }
+  // Deux échappements chromés (les flammes du turbo en sortent).
+  const geoPot = new THREE.CylinderGeometry(0.045, 0.05, 0.16, 12).rotateX(Math.PI / 2);
+  for (const sx of [-1, 1]) {
+    const pot = new THREE.Mesh(geoPot, chrome);
+    pot.position.set(sx * 0.2, 0.22, z0 - 0.06);
+    g.add(pot);
+  }
 
-  // Aileron de la sportive.
+  // Aileron : grand sur la sportive, un becquet sur les autres.
   if (b.aileron) {
-    const lame = new THREE.Mesh(new THREE.BoxGeometry(W * 0.92, 0.04, 0.24), noir);
-    lame.position.set(0, GARDE + h + 0.26, z0 + 0.14);
-    lame.rotation.x = -0.12;
-    g.add(lame);
-    for (const x of [-0.3, 0.3]) {
-      const pied = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.2, 0.08), noir);
-      pied.position.set(x, GARDE + h + 0.14, z0 + 0.14);
-      g.add(pied);
+    const aileron = new THREE.Mesh(new THREE.BoxGeometry(W * 0.98, 0.04, 0.26), noir);
+    aileron.position.set(0, GARDE + h + 0.28, z0 + 0.16);
+    aileron.rotation.x = -0.12;
+    g.add(aileron);
+    for (const sx of [-1, 1]) {
+      const pied = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.24, 0.1), noir);
+      pied.position.set(sx * 0.32, GARDE + h + 0.15, z0 + 0.16);
+      const derive = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.12, 0.3), peinture);
+      derive.position.set(sx * (W * 0.49), GARDE + h + 0.3, z0 + 0.16);
+      g.add(pied, derive);
     }
+  } else {
+    const becquet = new THREE.Mesh(new THREE.BoxGeometry(W * 0.8, 0.035, 0.12), peinture);
+    becquet.position.set(0, GARDE + h + 0.03, z0 + 0.1);
+    becquet.rotation.x = -0.35;
+    g.add(becquet);
   }
 
   // Le pilote : un casque derrière le pare-brise.
-  const casque = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 10), new THREE.MeshStandardMaterial({ color: 0xf2c94c, roughness: 0.4 }));
-  casque.position.set(0.18, hc + 0.12, (b.c0 + b.c1) / 2 + 0.02);
-  const visiere = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, 0.06), noir);
-  visiere.position.set(0.18, hc + 0.13, casque.position.z + 0.11);
+  const casque = new THREE.Mesh(new THREE.SphereGeometry(0.13, 16, 12), refleter(new THREE.MeshStandardMaterial({ color: 0xf2c94c, roughness: 0.3 }), 0.8));
+  casque.position.set(0.17, hc + 0.12, (b.c0 + b.c1) / 2 + 0.02);
+  const visiere = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, 0.06), verre);
+  visiere.position.set(0.17, hc + 0.13, casque.position.z + 0.11);
   g.add(casque, visiere);
 
-  // Roues : pneu, jante chromée ; les avant pivotent pour braquer.
-  const geoPneu = new THREE.CylinderGeometry(ROUE, ROUE, 0.18, 18).rotateZ(Math.PI / 2);
-  const geoJante = new THREE.CylinderGeometry(ROUE * 0.6, ROUE * 0.6, 0.19, 12).rotateZ(Math.PI / 2);
-  const geoRayon = new THREE.BoxGeometry(0.195, ROUE * 1.1, 0.04);
+  // Roues : gros pneu, jante claire à rayons ; elles débordent un peu de la
+  // caisse ; les avant pivotent pour braquer.
+  const geoPneu = new THREE.CylinderGeometry(ROUE, ROUE, 0.22, 20).rotateZ(Math.PI / 2);
+  const geoFlancPneu = new THREE.TorusGeometry(ROUE * 0.82, 0.035, 6, 20).rotateY(Math.PI / 2);
+  const geoJante = new THREE.CylinderGeometry(ROUE * 0.6, ROUE * 0.6, 0.23, 14).rotateZ(Math.PI / 2);
+  const geoMoyeu = new THREE.CylinderGeometry(ROUE * 0.18, ROUE * 0.18, 0.24, 8).rotateZ(Math.PI / 2);
+  const geoRayon = new THREE.BoxGeometry(0.235, ROUE * 1.05, 0.035);
   const roues = [];
   const pivots = [];
   for (const sz of [1, -1]) {
     for (const sx of [-1, 1]) {
       const pivot = new THREE.Group();
-      pivot.position.set(sx * (W / 2 - 0.04), ROUE, sz * (L / 2 - 0.4));
+      pivot.position.set(sx * (W / 2 - 0.02), ROUE, sz * essieu);
       const roue = new THREE.Group();
-      roue.add(new THREE.Mesh(geoPneu, noir), new THREE.Mesh(geoJante, chrome));
-      const rayon = new THREE.Mesh(geoRayon, noir);
-      roue.add(rayon);
+      const flancPneu = new THREE.Mesh(geoFlancPneu, noir);
+      flancPneu.position.x = sx * 0.1;
+      roue.add(new THREE.Mesh(geoPneu, pneu), flancPneu, new THREE.Mesh(geoJante, jante), new THREE.Mesh(geoMoyeu, noir));
+      for (const r of [0, Math.PI / 3, (2 * Math.PI) / 3]) {
+        const rayon = new THREE.Mesh(geoRayon, rayons);
+        rayon.rotation.x = r;
+        roue.add(rayon);
+      }
       pivot.add(roue);
       g.add(pivot);
       roues.push(roue);

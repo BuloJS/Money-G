@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Money-G · aperçu des engins (outil)</title>
+<!-- Outil de développement : les engins sur une dalle, sous la lumière du jeu.
+     ?angle=0.8 (radians) pour tourner la vue. Non lié depuis le jeu. -->
+<style>html, body { margin: 0; height: 100%; background: linear-gradient(#8fd0ea, #e8f4f8); } canvas { display: block; }</style>
+<script type="importmap">{ "imports": { "three": "../vendor/three/three.min.js" } }</script>
+</head>
+<body>
+<script type="module">
+import * as THREE from "three";
+import { construireBolide } from "../src/rendu/voiture.js";
+import { construireJetski } from "../src/rendu/jetski.js";
+import { construireAvion } from "../src/rendu/avion.js";
+import { preparerReflets } from "../src/rendu/reflets.js";
+
+const params = new URLSearchParams(location.search);
+const moteur = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+moteur.setPixelRatio(Math.min(devicePixelRatio, 2));
+moteur.setSize(innerWidth, innerHeight);
+moteur.shadowMap.enabled = true;
+document.body.appendChild(moteur.domElement);
+preparerReflets(moteur);
+const scene = new THREE.Scene();
+scene.add(new THREE.HemisphereLight(0xdff3ff, 0x6b8a4a, 1.6));
+const soleil = new THREE.DirectionalLight(0xfff1d6, 2.4);
+soleil.position.set(6, 12, 5);
+soleil.castShadow = true;
+scene.add(soleil);
+const dalle = new THREE.Mesh(new THREE.PlaneGeometry(30, 12), new THREE.MeshStandardMaterial({ color: 0x4f5157, roughness: 0.9 }));
+dalle.rotation.x = -Math.PI / 2;
+dalle.receiveShadow = true;
+scene.add(dalle);
+// ?seul=sportive (ou citadine, berline, jetski, avion) : un seul engin, de près.
+const fabriques = {
+  citadine: () => construireBolide("citadine"), berline: () => construireBolide("berline"), sportive: () => construireBolide("sportive"),
+  jetski: () => construireJetski({ pilote: true }), avion: () => construireAvion(),
+};
+const seul = params.get("seul");
+const noms = seul ? [seul] : Object.keys(fabriques);
+noms.forEach((nom, i) => {
+  const e = fabriques[nom]();
+  e.position.x = seul ? 0 : [-7, -4.3, -1.5, 1.6, 6][i];
+  e.rotation.y = 0.6;
+  if (nom === "avion") e.position.y = 1.05;
+  scene.add(e);
+});
+const camera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.1, 100);
+const a = Number(params.get("angle") ?? 0.35);
+const d = seul ? (seul === "avion" ? 13 : 5.2) : 16;
+camera.position.set(Math.sin(a) * d, d * 0.34, Math.cos(a) * d);
+camera.lookAt(seul ? 0 : -0.5, seul === "avion" ? 1 : 0.4, 0);
+moteur.render(scene, camera);
+document.body.dataset.pret = "1";
+</script>
+</body>
+</html>

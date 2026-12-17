@@ -588,3 +588,15 @@ export function penteSol(x, z, h = 0.25) {
     gz: (hauteurSol(x, z + h) - hauteurSol(x, z - h)) / (2 * h),
   };
 }
+
+// Le cap vers la terre le plus proche de `cap` (un point à 2 m), ou null :
+// pour longer le rivage au lieu de rester bloqué face à l'eau.
+export function versLaTerre(x, z, cap) {
+  for (let k = 1; k <= 9; k++) {
+    for (const sens of [1, -1]) {
+      const a = cap + sens * k * (Math.PI / 9);
+      if (surface(x + Math.sin(a) * 2, z + Math.cos(a) * 2) !== null) return a;
+    }
+  }
+  return null;
+}

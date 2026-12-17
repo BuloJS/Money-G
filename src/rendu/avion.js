@@ -9,6 +9,7 @@ import { nouvelAvion, pasAvion } from "../core/avion.js";
 import { solSous } from "../core/parachute.js";
 import { creerParticules } from "./jetski.js";
 import { construireParachutiste } from "./parachute.js";
+import { refleter } from "./reflets.js";
 
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.5, ...extra });
 // Les roues touchent le sol à y = 0 ; le fuselage est centré à cette hauteur.
@@ -17,11 +18,11 @@ export const AXE_AVION = 1.05;
 // Le nez vers +z, l'aile gauche (du pilote) vers +x.
 export function construireAvion() {
   const g = new THREE.Group();
-  const rouge = mat(0xd23b32, { roughness: 0.35, metalness: 0.2 });
-  const blanc = mat(0xf6f4ee, { roughness: 0.4 });
-  const gris = mat(0xc9ccd1, { roughness: 0.3, metalness: 0.7 });
+  const rouge = refleter(mat(0xd8392f, { roughness: 0.3, metalness: 0.15 }), 0.9);
+  const blanc = refleter(mat(0xf6f4ee, { roughness: 0.35 }), 0.6);
+  const gris = refleter(mat(0xc9ccd1, { roughness: 0.25, metalness: 0.8 }), 1.1);
   const noir = mat(0x1d2025, { roughness: 0.8 });
-  const verre = mat(0x9fd4ee, { roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.45 });
+  const verre = refleter(mat(0x9fd4ee, { roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.45 }), 1.2);
 
   // Le fuselage : un profil tourné, rond devant, effilé vers la queue.
   const profil = [[0, -2.15], [0.12, -2.1], [0.22, -1.4], [0.36, -0.4], [0.44, 0.5], [0.45, 1.2], [0.42, 1.75], [0, 1.78]]
@@ -295,6 +296,18 @@ export function creerVol(scene) {
 
     const p = s.parachute;
     parachutiste.visible = !!p;
+    // L'avion vide pique vers le sol ; tombé à l'eau, il coule.
+    const ep = p && s.epave;
+    if (ep) {
+      const coule = ep.eau ? Math.min(3, (corps.userData.coule = (corps.userData.coule ?? 0) + dt)) : 0;
+      corps.visible = coule < 3;
+      corps.position.set(ep.x, ep.y + AXE_AVION - coule, ep.z);
+      corps.rotation.y = ep.cap;
+      if (!ep.pose) corps.rotation.x = Math.min(0.9, Math.atan2(-ep.vy, Math.max(1, ep.v)));
+    } else {
+      corps.visible = true;
+      corps.userData.coule = 0;
+    }
     if (p) {
       parachutiste.position.set(p.x, p.y, p.z);
       parachutiste.rotation.y = p.cap;

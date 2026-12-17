@@ -322,8 +322,14 @@ test("talus : on y monte en biais, on glisse, et la pente ramène sur la piste",
 
 test("talus : passer la crête vers l'extérieur à toute vitesse, c'est l'éjection", () => {
   // Volant tenu vers le talus (sinon on le longe).
-  const { evenements } = conduire(versTalus(400, 0.8, VITESSES.piste), { ...plancher, gauche: true }, 1.5, 0, [], []);
+  const { evenements } = conduire(versTalus(400, 0.8, VITESSES.piste), { ...plancher, gauche: true, boost: true }, 1.5, 0, [], []);
   assert.ok(evenements.some((e) => e.type === "ejection"));
+});
+
+test("talus : un coup de volant vers le talus à fond ne suffit pas à éjecter (envol en haut)", () => {
+  const brief = (i) => ({ ...plancher, gauche: i < 30 });
+  const { evenements } = conduire(versTalus(400, 0.8, VITESSES.piste), brief, 2, 0, [], []);
+  assert.ok(!evenements.some((e) => e.type === "ejection"));
 });
 
 test("talus : depuis l'intérieur de l'ovale, on remonte le talus et l'on revient sur la piste", () => {
@@ -640,4 +646,48 @@ test("île secrète : la découverte et le tunnel s'enregistrent, et ne s'oublie
   assert.equal(noterSecret(a, { decouverte: false, tunnel: false }, validerJeux), null);
   const b = noterSecret(a, { decouverte: true, tunnel: true }, validerJeux);
   assert.deepEqual(b.jeux.secret, { decouverte: true, tunnel: true });
+});
+
+test("siège éjectable : au sol comme en l'air, on monte en parachute, la voiture continue seule", () => {
+  const pts = piste();
+  const i = 560;
+  const s0 = { ...nouvelleVoiture({ x: pts[i].x, z: pts[i].z, cap: capPiste(i) }), v: VITESSES.piste, sol: "piste" };
+  const r = pasVoiture(s0, { ...plancher, ejecter: true }, DT, 0, [], []);
+  assert.ok(r.etat.parachute);
+  assert.deepEqual(r.evenements, [{ type: "ejection", volontaire: true }]);
+  const { s } = conduire(r.etat, plancher, 1.5, DT, [], []);
+  assert.ok(s.parachute.y > 15, `il monte (${s.parachute.y.toFixed(1)})`);
+  assert.ok(Math.hypot(s.x - s0.x, s.z - s0.z) > 5, "la voiture vide continue");
+  // Déjà sous la voile : l'appui ne fait rien de plus.
+  const encore = pasVoiture(s, { ...plancher, ejecter: true }, DT, 2, [], []);
+  assert.ok(!encore.evenements.some((e) => e.type === "ejection"));
+});
+
+test("voiture : en l'air, un talus qui monte la soulève, jamais à travers (virage relevé)", () => {
+  const pts = piste();
+  for (const i of [174, 86, 400]) {
+    const c = courbure(i, pts);
+    const cap = Math.atan2(c.ext.x, c.ext.z) - 0.6; // vers l'extérieur, en biais
+    let s = { ...nouvelleVoiture({ x: pts[i].x, z: pts[i].z, cap }), v: 16, sol: "piste", enLair: true, y: hauteurSol(pts[i].x, pts[i].z) + 0.3, vy: 3 };
+    for (let k = 0; k < 60; k++) {
+      s = pasVoiture(s, plancher, DT, k * DT, [], []).etat;
+      if (s.parachute) break;
+      assert.ok(s.y >= hauteurSol(s.x, s.z) - 0.05, `virage ${i}, image ${k} : y ${s.y.toFixed(2)} sous le sol ${hauteurSol(s.x, s.z).toFixed(2)}`);
+    }
+  }
+});
+
+test("voiture : arrêtée face à la mer, l'accélérateur la fait longer le rivage", () => {
+  // Un point de rive du circuit : on part du centre vers le large.
+  let x = ILE_CIRCUIT.x;
+  let z = ILE_CIRCUIT.z;
+  const a = 2.2;
+  while (surface(x + Math.sin(a), z + Math.cos(a)) !== null) {
+    x += Math.sin(a) * 0.5;
+    z += Math.cos(a) * 0.5;
+  }
+  const s0 = { ...nouvelleVoiture({ x, z, cap: a }), v: 0, sol: surface(x, z) };
+  const { s } = conduire(s0, plancher, 3, 0, [], []);
+  assert.ok(Math.hypot(s.x - x, s.z - z) > 4, `elle repart (${Math.hypot(s.x - x, s.z - z).toFixed(1)} m)`);
+  assert.notEqual(surface(s.x, s.z), null);
 });

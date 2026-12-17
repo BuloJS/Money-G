@@ -594,7 +594,8 @@ export function panneauCircuit(ctx) {
       <li><b>Sauter</b> : bouton ⤴ (Espace), ou les tremplins de la piste. Volant lâché face à un tremplin, tu y vas tout droit.</li>
       <li><b>Figures</b> en l'air : ⤴ vrille, un côté tonneau, les deux salto. Retombe bien et c'est un turbo 🚀 ; pas finie, pas de turbo, mais tu gardes ta vitesse.</li>
       <li><b>Boost</b> : tiens 🚀 (Maj) pour filer à 180 km/h ; la jauge tient 5 s, ne se vide pas en l'air, se recharge vite, et une figure réussie la remplit. Après, garde l'accélérateur : l'élan retombe lentement.</li>
-      <li><b>Talus</b> (3,4 m) : monte dessus en biais, tu glisses le long et la pente te ramène sur la piste. Un coup de volant vers le talus, puis lâche : tout en haut, tu t'envoles au-dessus de la crête (place une figure !). La crête retient comme un mur… sauf si tu fonces droit dessus à plus de 70 km/h (ou en l'air, avec le tremplin rouge qui t'envoie vers la mer) : éjection en parachute 🪂. Tourne pour viser une île, les deux côtés pour planer, ⤴ pour piquer. Posé sur une île, la voiture te rejoint ; dans l'eau, retour à la maison.</li>
+      <li><b>Talus</b> (3,4 m) : monte dessus en biais, tu glisses le long et la pente te ramène sur la piste. Un coup de volant vers le talus, puis lâche : tout en haut, tu t'envoles au-dessus de la crête (place une figure !). Avec le boost, c'est encore plus haut. La crête retient comme un mur… sauf si tu fonces droit dessus à fond (ou en l'air, avec le tremplin rouge qui t'envoie vers la mer) : éjection en parachute 🪂.</li>
+      <li><b>Siège éjectable</b> : 🪂 (ou E), quand tu veux, au sol comme en l'air. Tourne pour viser où te poser, les deux côtés pour planer, ⤴ pour piquer. Posé sur une île, la voiture te rejoint ; dans l'eau, retour à la maison.</li>
       <li><b>Relief</b> : les deux grandes courbes sont relevées, tiens-les à fond ; la colline du fond fait décoller : place une figure.</li>
       <li><b>Au milieu de l'ovale</b> ? Fonce vers la piste : tu remontes le talus et tu redescends dessus.</li>
       <li>L'herbe ne ralentit pas ; seul le sable freine un peu.</li>
@@ -629,7 +630,7 @@ export function panneauAvion(ctx) {
       <li><b>Monter</b> : tiens ⤴ (↑) · <b>descendre</b> : les deux côtés à la fois (↓) · lâché, il se remet à plat.</li>
       <li><b>Boost</b> : tiens 🚀 (Maj).</li>
       <li><b>Se poser</b> : arrive bas, dans l'axe de la piste ; une aide te guide jusqu'au sol. Posé, il s'arrête ; ⤴ pour repartir.</li>
-      <li><b>Crash</b> : le volcan, un bâtiment ou l'eau (les arbres, ça passe) : tu t'éjectes en parachute 🪂 et le vol s'arrête là.</li>
+      <li><b>Crash</b> : le volcan, un bâtiment ou l'eau (les arbres, ça passe) : tu t'éjectes en parachute 🪂 et le vol s'arrête là. 🪂 (ou E) en vol : tu t'éjectes quand tu veux, l'avion pique tout seul.</li>
       <li>Trop loin des îles, il fait demi-tour tout seul ; au-dessus de 60 m, il ne monte plus.</li>
     </ul>
     <h3>Records</h3>

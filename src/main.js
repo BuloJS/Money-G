@@ -56,7 +56,17 @@ let dateAchat = () => new Date().toISOString().slice(0, 10);
 
 const monde = creerMonde($("#scene"), { surChoix: choisir, bulle: $("#bulle"), fondu: $("#fondu") });
 // En démo seulement : lecture de l'engin piloté, pour les essais automatiques.
-if (DEMO) window.moneyG = { pilote: () => monde.etatPilote() };
+// En démo, pour les essais : l'état de l'engin, et en lancer un directement.
+if (DEMO) {
+  window.moneyG = {
+    pilote: () => monde.etatPilote(),
+    essai: async (type, options = {}) => {
+      const surEvenement = { voiture: surEvenementVoiture, avion: surEvenementAvion, jetski: surEvenementBalade }[type];
+      if (!(await monde.piloter(type, { modele: "sportive", secret: { decouverte: true, tunnel: true }, ...options, commandes: lireCommandes, surEvenement }))) return;
+      montrerPilotage(type);
+    },
+  };
+}
 
 // Un tap : un habitant parle, un bâtiment ouvre son panneau, le vide ferme.
 // Deux taps rapides sur un bâtiment : on entre. Dans une pièce : un objet
@@ -637,6 +647,7 @@ let doigtBoost = false; // le bouton 🚀 tenu
 let doigtSaut = false; // le bouton ⤴ tenu (l'avion monte tant qu'on le tient)
 const doigts = new Map(); // doigt → "gauche" | "droite"
 let appuiSaut = false;
+let appuiEjecter = false; // 🪂 ou E : un appui
 // En voiture, on accélère avec ↑ ou Z. Sur un écran tactile (dernier geste au
 // doigt), elle avance toute seule : les deux moitiés servent déjà à tourner.
 let tactile = window.matchMedia?.("(pointer: coarse)").matches ?? false;
@@ -652,8 +663,10 @@ function lireCommandes() {
   const c = {
     gauche: g && !deuxCotes, droite: d && !deuxCotes, frein: touches.frein || deuxCotes, saut: appuiSaut,
     gaz: touches.gaz || tactile, boost: touches.boost || doigtBoost, monte: touches.monte || doigtSaut,
+    ejecter: appuiEjecter,
   };
   appuiSaut = false;
+  appuiEjecter = false;
   if (c.gauche || c.droite) $("#pilotage-aide").classList.add("vue");
   return c;
 }
@@ -676,6 +689,8 @@ let montee = null; // la carte dont on monte la créature
 function majHud() {
   const s = monde.etatPilote();
   if (!s) return;
+  // 🪂 : seulement aux commandes (pas déjà sous la voile, ni l'avion au sol).
+  document.body.classList.toggle("parachute", !!s.parachute || (monde.pilote() === "avion" && s.phase !== "vol"));
   if (monde.pilote() === "monture") {
     $("#pilotage-hud").textContent = `🐾 ${montee?.nom ?? ""} · ${Math.round(s.v * 6)} km/h`;
     return;
@@ -750,7 +765,7 @@ function surEvenementVoiture(e) {
     if (texte || turbo) annoncer(`${texte ?? "Bien retombé"}${turbo}`);
     plouf(e.type === "rate" ? 0.6 : 0.25);
   } else if (e.type === "ejection") {
-    annoncer("🪂 Éjecté ! Tourne à gauche ou à droite, vise une île");
+    annoncer(e.volontaire ? "🪂 Siège éjectable ! Tourne pour viser où te poser" : "🪂 Éjecté ! Tourne à gauche ou à droite, vise une île");
     plouf(0.5);
   } else if (e.type === "voile") clic();
   else if (e.type === "atterri") {
@@ -809,7 +824,8 @@ function surEvenementAvion(e) {
   else if (e.type === "limite") annoncer("↩️ Trop loin des îles : demi-tour");
   else if (e.type === "crash") {
     const pourquoi = { eau: "dans l'eau", relief: "contre le relief", batiment: "contre un bâtiment", dur: "atterrissage trop dur" }[e.raison] ?? "";
-    annoncer(`💥 Crash ${pourquoi} ! Éjection 🪂 · tourne pour viser une île`);
+    if (e.raison === "ejection") annoncer("🪂 Siège éjectable ! L'avion pique, toi tu planes · vise une île");
+    else annoncer(`💥 Crash ${pourquoi} ! Éjection 🪂 · tourne pour viser une île`);
     plouf(1.2);
   } else if (e.type === "voile") clic();
   else if (e.type === "fin") {
@@ -844,8 +860,8 @@ async function basculerAvion() {
 const MOTS_PILOTAGE = {
   jetski: { quitter: "⚓ Ponton", bouton: "⤴", boost: true, aide: "Maintiens à gauche ou à droite pour tourner · lâche face à un tremplin, tu y vas tout droit · ⤴ saut, puis figures · 🚀 boost" },
   monture: { quitter: "🏠 Enclos", bouton: "⤴", aide: "Maintiens à gauche ou à droite pour tourner · les deux pour t'arrêter · ⤴ pour sauter" },
-  avion: { quitter: "🏠 Village", bouton: "⤴", boost: true, aide: "Il roule tout seul · ⤴ tenu : décoller, puis monter · un côté pour virer · les deux pour descendre · lâche, il se remet à plat · pose-toi bas, dans l'axe de la piste", clavier: " · ← → · ↑ ou Espace monte · ↓ descend · Maj" },
-  voiture: { quitter: "🏠 Garage", bouton: "⤴", boost: true, aide: "↑ ou Z accélère (au doigt, elle avance seule) · 🚀 boost · un côté pour tourner, les deux pour freiner · glisse sur les talus · ⤴ saut et figures · fonce sur la crête : parachute 🪂" },
+  avion: { quitter: "🏠 Village", bouton: "⤴", boost: true, ejecter: true, aide: "Il roule tout seul · ⤴ tenu : décoller, puis monter · un côté pour virer · les deux pour descendre · lâche, il se remet à plat · pose-toi bas, dans l'axe de la piste", clavier: " · ← → · ↑ ou Espace monte · ↓ descend · Maj · E éjection" },
+  voiture: { quitter: "🏠 Garage", bouton: "⤴", boost: true, ejecter: true, aide: "↑ ou Z accélère (au doigt, elle avance seule) · 🚀 boost · un côté pour tourner, les deux pour freiner · glisse sur les talus · ⤴ saut et figures · 🪂 siège éjectable", clavier: " · ← → Espace · Maj · E éjection" },
 };
 function montrerPilotage(type, { remplacer = false } = {}) {
   const mots = MOTS_PILOTAGE[type];
@@ -857,6 +873,7 @@ function montrerPilotage(type, { remplacer = false } = {}) {
   $("#pilotage-saut").setAttribute("aria-label", type === "avion" ? "Monter" : "Sauter");
   $("#pilotage-saut").classList.remove("vide");
   $("#pilotage-boost").hidden = !mots.boost;
+  $("#pilotage-ejecter").hidden = !mots.ejecter;
   $("#pilotage-aide").firstChild.textContent = mots.aide;
   $("#pilotage-aide .clavier").textContent = mots.clavier ?? " · ← → Espace · Maj";
   $("#pilotage-aide").classList.remove("vue");
@@ -917,7 +934,7 @@ async function debarquer({ suite = null } = {}) {
   const type = monde.pilote();
   const bilan = await monde.debarquer();
   if (!bilan) return;
-  document.body.classList.remove("pilote");
+  document.body.classList.remove("pilote", "parachute");
   $("#pilotage").hidden = true;
   $("#pilotage-msg").hidden = true;
   if (type === "monture") {
@@ -975,6 +992,10 @@ for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
     doigtSaut = false;
   });
 }
+$("#pilotage-ejecter").addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  appuiEjecter = true;
+});
 const boutonBoost = $("#pilotage-boost");
 boutonBoost.addEventListener("pointerdown", (e) => {
   e.preventDefault();
@@ -1013,6 +1034,9 @@ document.addEventListener("keydown", (e) => {
   const cle = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   tactile = false;
   if (cle === "Shift") touches.boost = monde.pilote() !== "monture";
+  else if (cle === "e" && ["voiture", "avion"].includes(monde.pilote())) {
+    if (!e.repeat) appuiEjecter = true;
+  }
   else if (CLAVIER[cle]) touches[CLAVIER[cle]] = true;
   else if (monde.pilote() === "voiture" && GAZ.includes(cle)) touches.gaz = true;
   else if (monde.pilote() === "avion" && [" ", ...GAZ].includes(cle)) touches.monte = true;

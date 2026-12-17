@@ -206,3 +206,29 @@ test("records : atterrissages et plus long vol, gardés et validés", () => {
   assert.deepEqual(deux.jeux.avion, { poses: 3, plusLong: 31.2 });
   assert.equal(noterVol(deux, { poses: 0, plusLong: 5 }, validerJeux), null);
 });
+
+test("avion : siège éjectable en vol, l'avion vide pique jusqu'au sol", () => {
+  let s = { ...nouvelAvion(), phase: "vol", y: 40, v: 25 };
+  const r = pasAvion(s, { ejecter: true }, 1 / 60);
+  assert.equal(r.etat.phase, "parachute");
+  assert.ok(r.evenements.some((e) => e.type === "crash" && e.raison === "ejection"));
+  assert.equal(r.etat.epave.pose, false);
+  s = r.etat;
+  for (let k = 0; k < 60 * 8 && !s.epave.pose; k++) s = pasAvion(s, {}, 1 / 60).etat;
+  assert.ok(s.epave.pose, "posé ou à l'eau");
+});
+
+test("avion : au sol face à la mer, il se tourne vers la terre et repart", () => {
+  const S = ileSecrete();
+  const p = S.depuis(SECRET.aerodrome.u0 + 6, 0);
+  // On roule vers le large jusqu'au bord.
+  let cap = Math.atan2(p.x - S.centre.x, p.z - S.centre.z);
+  let { x, z } = p;
+  while (surface(x + Math.sin(cap), z + Math.cos(cap)) !== null) {
+    x += Math.sin(cap) * 0.5;
+    z += Math.cos(cap) * 0.5;
+  }
+  let s = { ...nouvelAvion(), x, z, cap, v: 0, roule: false };
+  for (let k = 0; k < 180; k++) s = pasAvion(s, { monte: true }, 1 / 60).etat;
+  assert.ok(Math.hypot(s.x - x, s.z - z) > 3, `il repart (${Math.hypot(s.x - x, s.z - z).toFixed(1)} m)`);
+});

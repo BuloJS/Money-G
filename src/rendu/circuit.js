@@ -207,14 +207,22 @@ function construireTalus() {
   const pos = [];
   const col = [];
   const C = (h) => new THREE.Color(h);
-  const bleu = C(0x3a78d4);
-  const blancT = C(0xf1eee6);
-  const beton = C(0xc9c4b8);
-  const rougeT = C(0xd8413a);
+  // Béton clair qui s'éclaircit en montant (du relief sans texture), une
+  // frise de panneaux turquoise et crème en haut, la crête en vibreur.
+  const turquoise = C(0x47c4d2);
+  const blancT = C(0xf6f2e8);
+  const betonBas = C(0xcfc8ba);
+  const betonHaut = C(0xf2ede3);
+  const rougeT = C(0xe0473d);
   const herbeT = C(0x84bf5c);
-  const quad = (a, b, c, d, couleur) => {
+  const tmp = new THREE.Color();
+  const quad = (a, b, c, d, couleur, haut = couleur) => {
     pos.push(...a, ...b, ...c, ...a, ...c, ...d);
-    for (let k = 0; k < 6; k++) col.push(couleur.r, couleur.g, couleur.b);
+    // a et b sont sur le bord bas de la bande, c et d sur le bord haut.
+    for (const k of [0, 0, 1, 0, 1, 1]) {
+      const cc = k ? haut : couleur;
+      col.push(cc.r, cc.g, cc.b);
+    }
   };
   for (const cote of [-1, 1]) {
     // Les sommets d'une coupe, au point i.
@@ -235,13 +243,17 @@ function construireTalus() {
         if (Math.max(A[k][1], A[k + 1][1], B[k][1], B[k + 1][1]) < 0.06) continue; // effacé
         const d = coupe[k];
         let couleur;
+        let haut = null;
         if (d >= debut + pente + crete || d < debut) couleur = herbeT;
         else if (d >= debut + pente - 0.01) couleur = Math.floor(i / 2) % 2 ? blancT : rougeT;
-        else if (d >= debut + pente / 2) couleur = Math.floor(i / 5) % 2 ? blancT : bleu;
-        else couleur = beton;
+        else if (d >= debut + pente * 0.62) couleur = Math.floor(i / 5) % 2 ? blancT : turquoise;
+        else {
+          couleur = tmp.copy(betonBas).lerp(betonHaut, (d - debut) / (pente * 0.62)).clone();
+          haut = new THREE.Color().copy(betonBas).lerp(betonHaut, (coupe[k + 1] - debut) / (pente * 0.62));
+        }
         // Le dessus vers le haut, quel que soit le côté.
-        if (cote > 0) quad(A[k], B[k], B[k + 1], A[k + 1], couleur);
-        else quad(A[k + 1], B[k + 1], B[k], A[k], couleur);
+        if (cote > 0) quad(A[k], B[k], B[k + 1], A[k + 1], couleur, haut ?? couleur);
+        else quad(A[k + 1], B[k + 1], B[k], A[k], haut ?? couleur, couleur);
       }
     }
   }

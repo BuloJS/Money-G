@@ -3,6 +3,7 @@
 // sont dans le cœur (core/jetski.js) ; ici, on ne fait qu'afficher.
 
 import * as THREE from "three";
+import { refleter } from "./reflets.js";
 import { BOSSES, ILOTS, NIVEAU_MER, hauteurMer, nouveauJetski, pas, tailleBosse } from "../core/jetski.js";
 import { silhouette } from "./habitants.js";
 
@@ -50,8 +51,8 @@ function geometrieCoque() {
 
 export function construireJetski({ pilote = false, couleur = PEINTURE } = {}) {
   const g = new THREE.Group();
-  const peinture = new THREE.MeshStandardMaterial({ color: couleur, roughness: 0.35, metalness: 0.2 });
-  const coque = new THREE.Mesh(geometrieCoque(), mat(0xf7f7f2, { flatShading: false, roughness: 0.4 }));
+  const peinture = refleter(new THREE.MeshStandardMaterial({ color: couleur, roughness: 0.3, metalness: 0.15 }), 0.9);
+  const coque = new THREE.Mesh(geometrieCoque(), refleter(mat(0xf7f7f2, { flatShading: false, roughness: 0.35 }), 0.6));
   // Le pont coloré, un peu plus petit que la coque.
   const geoPont = new THREE.ExtrudeGeometry(contourCoque(0.9), { depth: 0.08, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 2, curveSegments: 10 });
   geoPont.rotateX(Math.PI / 2);
@@ -63,7 +64,7 @@ export function construireJetski({ pilote = false, couleur = PEINTURE } = {}) {
   capot.position.set(0, 0.44, 0.55);
   const parebrise = new THREE.Mesh(
     new THREE.BoxGeometry(0.42, 0.14, 0.03),
-    new THREE.MeshStandardMaterial({ color: 0x1f3442, roughness: 0.1, metalness: 0.5, transparent: true, opacity: 0.8 }),
+    refleter(new THREE.MeshStandardMaterial({ color: 0x1f3442, roughness: 0.1, metalness: 0.5, transparent: true, opacity: 0.8 }), 1.2),
   );
   parebrise.position.set(0, 0.66, 0.36);
   parebrise.rotation.x = -0.6;

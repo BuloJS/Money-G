@@ -10,7 +10,7 @@
 // parachute. De l'intérieur de l'ovale, on remonte le talus pour revenir.
 
 import {
-  BERME, NIVEAU_MER, PONT, hangarSecret, hauteurSol, ileSecrete, ouvertureBerme, penteSol, piste, surface, surIleCircuit, surIleSecrete, surLaPiste, PISTE,
+  BERME, NIVEAU_MER, PONT, hangarSecret, hauteurSol, ileSecrete, ouvertureBerme, penteSol, piste, surface, surIleCircuit, surIleSecrete, surLaPiste, versLaTerre, PISTE,
 } from "./geographie.js";
 import { nouveauParachute, pasParachute } from "./parachute.js";
 import { decorCircuit } from "./decorCircuit.js";
@@ -44,14 +44,14 @@ const ENVOL_MAX = 6;
 // Le haut d'un talus fait quarter-pipe : monté vite (sans la vitesse
 // d'éjection), on s'envole tout droit au-dessus de la crête, puis on retombe
 // sur la face. `seuil` : vitesse vers le haut de la face, `max` : envol (m/s).
-const AIR_TALUS = { seuil: 3, max: 9, haut: 0.4 };
+const AIR_TALUS = { seuil: 3, max: 11.5, haut: 0.4, elan: 0.55 };
 // Décoller de la colline de la piste : un vrai petit saut.
 const ENVOL_COLLINE = 7;
 const ROUE_LIBRE = 3; // m/s², accélérateur lâché
 const MARCHE_ARRIERE = -4;
 // Passer la crête d'un talus vers l'extérieur, avec cette vitesse vers
 // l'extérieur (pas en biais) : éjection.
-export const VITESSE_EJECTION = 70 / 6;
+export const VITESSE_EJECTION = 120 / 6;
 // Comme le guidon du jet ski : il suit le doigt en douceur, et la voiture
 // tourne aussi vite à fond qu'à mi-vitesse.
 const VOLANT = { tourner: 5, redresser: 8 };
@@ -92,12 +92,13 @@ const angle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 const RIEN = { gauche: false, droite: false, frein: false, saut: false, gaz: false, boost: false };
 
-// `entrees` : { gauche, droite, frein, saut, gaz, boost } (saut = un appui, vrai
-// une image ; gaz = l'accélérateur tenu ; boost = Maj tenue). `t` : l'horloge (secondes), pour le
+// `entrees` : { gauche, droite, frein, saut, gaz, boost, ejecter } (saut et
+// ejecter = un appui, vrai une image ; gaz = l'accélérateur tenu ; boost = Maj tenue). `t` : l'horloge (secondes), pour le
 // chrono. `obstacles` : ronds et boîtes. `tremplins` : par défaut ceux du circuit.
 // Pendant un vol en parachute, la voiture vide continue sa course seule et
 // les commandes dirigent la voile.
 export function pasVoiture(s, entrees, dt, t, obstacles = [], tremplins = decorCircuit().tremplins) {
+  if (!s.parachute && entrees.ejecter) return ejecter(s);
   if (!s.parachute) return rouler(s, entrees, dt, t, obstacles, tremplins);
   const voiture = rouler({ ...s, parachute: null }, RIEN, dt, t, obstacles, tremplins);
   const vol = pasParachute(s.parachute, entrees, dt);
@@ -109,6 +110,15 @@ export function pasVoiture(s, entrees, dt, t, obstacles = [], tremplins = decorC
   const p = vol.etat;
   const depart = atterri.ile ? { x: p.x, z: p.z, cap: p.cap } : DEPART_GARAGE;
   return { etat: repartir(s, depart), evenements };
+}
+
+// Le siège éjectable (🪂, ou E), au sol comme en l'air : on monte haut, puis
+// on plane où l'on veut ; la voiture vide continue sa course.
+function ejecter(s) {
+  const e = { ...s, figures: sansFigure() };
+  e.parachute = nouveauParachute({ x: e.x, y: e.y, z: e.z, cap: e.dir ?? e.cap, v: e.v });
+  e.tour = { ...e.tour, depart: null, indice: null, sens: 0, attendue: null };
+  return { etat: e, evenements: [{ type: "ejection", volontaire: true }] };
 }
 
 // Une voiture neuve à `depart`, qui garde les records, la jauge, le meilleur
@@ -152,8 +162,10 @@ function rouler(s, entrees, dt, t, obstacles, tremplins) {
     // Tourner à droite fait baisser le cap. Une voiture ne tourne qu'en
     // roulant (à l'envers en marche arrière).
     const v = Math.abs(e.v);
-    const prise = Math.min(1, v / 1.5) * (0.35 + 0.65 * Math.min(1, v / 6));
-    e.cap = angle(e.cap - e.volant * VIRAGE * prise * Math.sign(e.v) * dt);
+    // Presque arrêtée, accélérateur tenu (calée face à un talus) : elle
+    // pivote un peu sur place, pour ne jamais rester bloquée.
+    const prise = Math.max(Math.min(1, v / 1.5) * (0.35 + 0.65 * Math.min(1, v / 6)), entrees.gaz && !freine ? 0.3 : 0);
+    e.cap = angle(e.cap - e.volant * VIRAGE * prise * (e.v < -0.05 ? -1 : 1) * dt);
     if (sens === 0 && !freine && e.v > 4) viserTremplin(e, dt, tremplins, AIMANT);
     const dir0 = e.dir ?? e.cap;
     if (e.v <= 0) e.dir = e.cap;
@@ -193,6 +205,16 @@ function rouler(s, entrees, dt, t, obstacles, tremplins) {
     }
     if (Math.abs(e.v) > 4) evenements.push({ type: "choc" });
     e.v *= 0.6;
+    // Comme contre un mur : le nez pivote vers la terre la plus proche de
+    // son cap, pour longer le rivage au lieu de rester collé face à l'eau.
+    if (e.v >= 0 && !freine) {
+      const vers = versLaTerre(e.x, e.z, e.dir);
+      if (vers !== null) {
+        e.cap = angle(e.dir + angle(vers - e.dir) * Math.min(1, 6 * dt));
+        e.dir = e.cap;
+        e.v = Math.max(e.v, 1.5);
+      }
+    }
   }
   const sol = hauteurSol(e.x, e.z);
   for (const o of obstacles) {
@@ -239,6 +261,9 @@ function rouler(s, entrees, dt, t, obstacles, tremplins) {
     e.y += e.vy * dt;
     // Pas de figure à l'image du décollage : le volant tenu en montant ne lance rien.
     if (s.enLair) tournerFigures(e.figures, entrees, dt);
+    // Un sol qui monte plus vite que soi (un talus abordé en l'air) soulève
+    // la voiture sans la poser : jamais à travers. On se pose en retombant.
+    if (e.y < ici && e.vy >= 0 && !eau) e.y = ici;
     if (e.y <= ici && e.vy < 0) {
       // Dans l'eau : plouf, et l'on repart du garage.
       if (eau) return { etat: repartir(e, DEPART_GARAGE), evenements: [...evenements, { type: "plouf" }] };
@@ -455,7 +480,7 @@ function crete(e, ax, az) {
       e.v = Math.sign(e.v) * v;
     } else e.v = 0;
   }
-  if (e.enLair && e.vy > 0) e.vy = 0;
+  // En l'air, on garde sa vitesse vers le haut : on monte le long du mur.
 }
 
 // Tout en haut de la face, en montant vite (mais pas assez pour l'éjection) :
@@ -480,7 +505,8 @@ function quartDeTube(e, evenements) {
     e.dir = Math.atan2(vx, vz);
     e.v = v;
   } else e.v = 0;
-  decoller(e, Math.min(AIR_TALUS.max, e.vy + dehors * 0.3), evenements, "envol");
+  e.y = Math.max(e.y, hauteurSol(e.x, e.z)); // depuis la face, pas dessous
+  decoller(e, Math.min(AIR_TALUS.max, e.vy + dehors * AIR_TALUS.elan), evenements, "envol");
 }
 
 // Sur la face d'un talus, côté piste, en montant vers la crête sans la

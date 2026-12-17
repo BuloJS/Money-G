@@ -471,8 +471,14 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      l'extérieur des courbes serrées, environ 170 arbres, 44 fanions sur la plage. Tout ce qui a du
      volume est un obstacle.
    - **Conduite** : une **petite voiture de course** d'après le modèle du garage (citadine
-     verte n° 3, berline bleue n° 5, sportive rouge n° 7 à aileron : carrosserie arrondie,
-     vitres fumées, pilote casqué, bandes, roues qui tournent et braquent, feux stop),
+     verte n° 3, berline bleue n° 5, sportive rouge n° 7 à aileron, les autres à becquet),
+     façon jouet : basse et large, **ailes bombées au-dessus de grosses roues** qui débordent
+     (jantes claires à rayons), bas de caisse et lame avant noirs, bandes de course du nez à
+     la poupe et sur les flancs, numéro, phares ronds, feux stop en bandeau, **deux
+     échappements** d'où sortent les flammes du turbo, pilote casqué. Peinture, vitres,
+     chromes (et ceux du jet ski et de l'avion) **reflètent un petit ciel** préfiltré une
+     seule fois (`rendu/reflets.js`, éteint la nuit) : du relief sans ombres ni effets
+     coûteux. `tools/apercu-vehicules.html` montre les engins (outil de dev),
      caméra derrière qui suit en douceur (en l'air, elle monte moins vite : on voit la
      voiture s'envoler).
    - **Conduite « fun », comme le jet ski** : on accélère soi-même, **↑ ou Z** au clavier ;
@@ -503,8 +509,8 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      figure, 3,6 s au plus). Retomber, c'est **garder sa vitesse** : une figure pas finie
      (tolérance 0,3 tour) ne ralentit pas, elle ne donne simplement pas de turbo.
    - **Arène de talus** (`BERME` dans `core/geographie.js`) : des deux côtés, 0,6 m après
-     le bord, un talus de 3,4 m : une face de 2,6 m qui se redresse (béton clair, panneaux
-     bleus et blancs), une crête de 0,4 m rouge et blanche, un dos d'herbe de 1,2 m ; effacé
+     le bord, un talus de 3,4 m : une face de 2,6 m qui se redresse (béton clair qui
+     s'éclaircit en montant, frise de panneaux turquoise et crème), une crête de 0,4 m rouge et blanche, un dos d'herbe de 1,2 m ; effacé
      à la jonction de la route d'accès. Le sol monte vraiment (`hauteurSol`) : la pesanteur
      tire vers le bas de la pente (vitesse et direction, pas le nez), grimper coûte de la
      vitesse. Volant lâché ou tourné vers la piste, le nez se remet le long du talus : on
@@ -512,9 +518,11 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      vite. La **crête retient comme un mur** : on perd la vitesse vers l'extérieur, on garde
      celle le long du talus. **Quarter-pipe** : monté vite (un coup de volant vers le talus,
      puis lâcher), tout en haut de la face on **s'envole à la verticale** au-dessus de la
-     crête (jusqu'à 9 m/s vers le haut, environ 6 m au-dessus de la piste) : la vitesse
-     vers l'extérieur part en hauteur, on garde celle le long du talus, on peut placer une
-     figure et l'on retombe sur la face. Foncer droit dessus reste l'éjection.
+     crête (jusqu'à 11,5 m/s vers le haut : environ 7 m au-dessus de la piste, 0,6 à 0,8 s
+     en l'air ; avec le boost, 10 m et 1,4 s) : 55 % de la vitesse vers l'extérieur part en
+     hauteur, on garde celle le long du talus, on peut placer une figure et l'on retombe sur
+     la face. En l'air contre la crête, on garde sa vitesse vers le haut : on monte le long
+     du mur. Foncer droit dessus à fond, ou avec le boost, reste l'éjection.
      **Du milieu de l'ovale**, on remonte le dos et l'on redescend
      sur la piste (pas d'envol en plongeant vers la piste).
    - **Relief** (`RELIEF` dans `core/geographie.js`) : les **deux grandes courbes sont
@@ -525,9 +533,14 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      long de la piste (abscisse interpolée, pas de marches) ; la voiture décolle quand le
      sol se dérobe plus vite que la pesanteur, pas sur les ondulations. La caisse se couche
      avec le dévers. Elle remplace le petit tremplin de cette ligne droite.
+   - **Siège éjectable 🪂** (bouton à gauche du saut, ou **E**) : à tout moment, au sol
+     comme en l'air, on s'éjecte et l'on plane où l'on veut, pour aller là où aucun saut ne
+     mène. Grisé une fois sous la voile.
    - **Éjection en parachute** (`core/parachute.js`) : franchir la crête vers l'extérieur
-     éjecte le pilote — au sol, en fonçant dessus à plus de 70 km/h **vers l'extérieur**
-     (longer le talus à fond n'éjecte pas), au sol comme en l'air ; ailleurs la crête retient. Le **tremplin rouge
+     éjecte aussi le pilote, mais seulement en fonçant dessus à plus de **120 km/h vers
+     l'extérieur** (presque de face à fond, ou avec le boost) : un simple coup de volant
+     vers le talus donne un envol, pas une éjection (longer le talus n'éjecte jamais) ;
+     ailleurs la crête retient. Le **tremplin rouge
      de sortie**, au bord de la piste au bout de la ligne droite du fond (le milieu reste
      libre) : pris dans le sens de la course, il dévie de 0,35 rad vers la mer et envoie toujours par-dessus la crête, très haut. Le pilote monte à environ
      45 m (on voit les trois îles), la voile s'ouvre au sommet, puis on descend à 2,8 m/s en
@@ -536,7 +549,11 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      **Posé sur une île**, la voiture réapparaît à côté ; **dans l'eau**, plouf et retour en
      voiture devant le garage. Le tour en cours est perdu, le meilleur reste. Caméra
      derrière et au-dessus du pilote, le regard plongeant.
-   - **Limites** : elle ne va pas dans l'eau et longe les talus et obstacles au lieu d'y rester collée.
+   - **Limites** : elle ne va pas dans l'eau et longe les talus, les obstacles **et le
+     rivage** au lieu d'y rester collée (face à la mer, le nez pivote vers la terre la plus
+     proche). Presque arrêtée, accélérateur tenu, elle pivote un peu sur place : jamais
+     bloquée face à un talus. En l'air, un sol qui monte plus vite qu'elle (un talus de
+     virage relevé) la soulève : jamais à travers ; on se pose en retombant.
      Phares la nuit, poussière hors de la route. Le soleil suit l'engin pendant une balade :
      les ombres restent nettes loin du village.
    - **Chrono** : la piste est coupée en 6 portes ; un tour compte en repassant la ligne
@@ -603,11 +620,13 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      (moins de 4,5 m/s vers le bas, pas trop penché). Arrivé **bas, avant le seuil et dans
      l'axe** (±10 m, ±30°, sous 14 m), une **aide** l'aligne, règle la descente pour toucher
      au premier tiers et arrondit près du sol. Posé : il ralentit et s'arrête (au bord de
-     l'eau il s'arrête sur la plage) ; ⤴ pour repartir.
+     l'eau il s'arrête sur la plage, le nez tourné vers la terre) ; ⤴ pour repartir.
    - **Crash** : le relief (le volcan, les talus), un **bâtiment** (boîtes, ou ronds assez
      gros : phare, fontaine, kiosque ; les **arbres ne comptent pas**), l'**eau**, ou un
      toucher trop dur → **éjection en parachute** (le même que la voiture), puis fin du
-     vol : l'avion retourne au hangar, on revient au village.
+     vol : l'avion retourne au hangar, on revient au village. **Siège éjectable 🪂** (ou
+     **E**) en vol : même fin, mais l'avion vide plane en piquant jusqu'au sol (ou coule
+     dans la mer) pendant qu'on descend sous la voile.
    - **Limites** : au-delà de **60 m** des îles, il fait demi-tour tout seul ; **plafond
      60 m**. Brouillard repoussé (140 à 420 m).
    - **Records** : atterrissages réussis et plus long vol posé, dans `etat.jeux.avion`,
