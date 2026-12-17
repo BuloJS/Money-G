@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  ARMES, CAISSES, caisseLibre, cibleVisee, pilotageAuto, viser, LISTE_ARMES, REGLES, ajouterTir, nouveauCombat, nouveauRobot, pasCombat, piloteRobot, ramasser, retirer, tirerArme,
+  ARMES, ARMES_EN_JEU, CAISSES, caisseLibre, cibleVisee, pilotageAuto, viser, LISTE_ARMES, REGLES, ajouterTir, nouveauCombat, nouveauRobot, pasCombat, piloteRobot, ramasser, retirer, tirerArme,
   toucher, utiliser,
 } from "../src/core/armes.js";
 import { PISTE, hauteurPiste, nouveauBolide, pasCourse, surPiste, versMonde } from "../src/core/souterrain.js";
@@ -16,6 +16,11 @@ function bolide(s, lat = 0, v = 0) {
   const r = surPiste(p.x, p.z);
   return { ...nouveauBolide(0), x: p.x, z: p.z, i: r.i, s: r.s, lat: r.lat, y: hauteurPiste(s, lat), cap: p.cap, dir: p.cap, v };
 }
+
+test("le sniper est mis de côté : il ne sort plus des caisses", () => {
+  assert.ok(!ARMES_EN_JEU.includes("sniper"));
+  for (const place of [0, 1, 2, 3]) for (let k = 0; k < 300; k++) assert.notEqual(tirerArme(place, 4, Math.random), "sniper");
+});
 
 test("six armes, des caisses en rangées de quatre sur la piste", () => {
   assert.equal(LISTE_ARMES.length, 6);

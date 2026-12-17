@@ -27,13 +27,15 @@ import { poserTexte } from "../ui/icones.js";
 import { preparerReflets, reglerReflets } from "./reflets.js";
 import { creerEcume } from "./ecume.js";
 import { creerNuages } from "./nuages.js";
+import { reglerQualite } from "./qualite.js";
 
 export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
   const petitEcran = Math.min(window.innerWidth, window.innerHeight) < 700;
   const moteur = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-  moteur.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   moteur.shadowMap.enabled = true;
   moteur.shadowMap.type = THREE.PCFShadowMap;
+  // Sur ordinateur : image plus fine, ombres adoucies, textures nettes.
+  const qualite = reglerQualite(moteur);
   preparerReflets(moteur);
 
   const scene = new THREE.Scene();
@@ -45,7 +47,7 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
   const soleil = new THREE.DirectionalLight(0xfff1d6, 2.4);
   soleil.position.set(14, 26, 10);
   soleil.castShadow = true;
-  const taille = petitEcran ? 1024 : 2048;
+  const taille = qualite.tailleOmbres(petitEcran);
   soleil.shadow.mapSize.set(taille, taille);
   Object.assign(soleil.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 70 });
   soleil.shadow.bias = -0.0005;
@@ -513,6 +515,8 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
       a.objet.scale.setScalar(rebond(a.t) * (a.echelle ?? 1));
       if (a.t >= 1) apparitions.splice(i, 1);
     }
+    const affichee = dedans ? interieur.scene : engin === "course" ? engins.course.scene : scene;
+    qualite.surImage(dt, affichee);
     if (dedans) moteur.render(interieur.scene, vue.camera);
     else if (engin === "course") moteur.render(engins.course.scene, engins.course.camera);
     else moteur.render(scene, engin ? engins[engin].camera : vue.camera);

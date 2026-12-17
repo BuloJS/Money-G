@@ -45,13 +45,17 @@ const POIDS = {
   milieu: { grenade: 2, bazooka: 2, dynamite: 2, nitro: 2, sniper: 1, blindage: 1 },
   queue: { sniper: 3, bazooka: 3, nitro: 3, grenade: 2, dynamite: 0, blindage: 0 },
 };
+// Les armes qu'on trouve dans les caisses. Le sniper est mis de côté pour
+// l'instant (trop dur à viser) : son code reste, il ne sort plus.
+export const ARMES_EN_JEU = LISTE_ARMES.filter((a) => a !== "sniper");
+
 export function tirerArme(place, n, hasard = Math.random) {
   const f = n > 1 ? place / (n - 1) : 0.5;
   const poids = LISTE_ARMES.map((a) => {
     const p = f < 0.5
       ? POIDS.tete[a] + (POIDS.milieu[a] - POIDS.tete[a]) * f * 2
       : POIDS.milieu[a] + (POIDS.queue[a] - POIDS.milieu[a]) * (f - 0.5) * 2;
-    return Math.max(0, p);
+    return ARMES_EN_JEU.includes(a) ? Math.max(0, p) : 0;
   });
   let r = hasard() * poids.reduce((a, b) => a + b, 0);
   for (const [k, p] of poids.entries()) {

@@ -19,6 +19,7 @@ import { classement } from "../core/souterrain.js";
 import { creerCombat } from "./combat.js";
 import { creerDecorZones } from "./decorSouterrain.js";
 import { SURFACE, creerPlafond } from "./plafondSouterrain.js";
+import { HAUTE } from "./qualite.js";
 import { construireBolide, ROUE } from "./bolide.js";
 import { construireEngin } from "./engins.js";
 import { creerParticules } from "./jetski.js";
@@ -599,7 +600,16 @@ export function creerCourse() {
   scene.add(new THREE.HemisphereLight(0x8fb8ff, 0x24133a, 1.5));
   const lumiere = new THREE.DirectionalLight(0xffffff, 1.3);
   lumiere.position.set(30, 80, 20);
-  scene.add(lumiere);
+  scene.add(lumiere, lumiere.target);
+  // Sur ordinateur, les bolides portent leur ombre sur la piste (la lumière
+  // suit le nôtre, comme le soleil du village).
+  if (HAUTE) {
+    lumiere.castShadow = true;
+    lumiere.shadow.mapSize.set(2048, 2048);
+    Object.assign(lumiere.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 160 });
+    lumiere.shadow.bias = -0.0006;
+    lumiere.shadow.normalBias = 0.04;
+  }
   let decor = null;
 
   const camera = new THREE.PerspectiveCamera(64, 1, 0.1, 1200);
@@ -717,6 +727,10 @@ export function creerCourse() {
     if (!decor) {
       decor = construireCaverne();
       scene.add(decor);
+      // La piste et ses murs reçoivent les ombres des bolides (sur ordinateur).
+      if (HAUTE) decor.traverse((o) => {
+        if (o.isMesh && o.material?.isMeshStandardMaterial && !o.material.vertexColors) o.receiveShadow = true;
+      });
     }
     const type = options.engin ?? "voiture";
     if (!moi || moi.type !== type || moi.modele !== options.modele || moi.couleur !== options.couleur) {
@@ -970,6 +984,10 @@ export function creerCourse() {
     }
     rendu.animer(dt, t, combat, armes, moiId);
     cadrer(dt);
+    if (HAUTE) {
+      lumiere.target.position.set(s.x, s.y, s.z);
+      lumiere.position.set(s.x + 30, s.y + 80, s.z + 20);
+    }
     const vent = Math.max(0, Math.min(1, (s.v - 24) / 8)) * 0.6 + (s.booste || s.pad > 0 ? 0.5 : 0);
     lignes.animer(dt, camera, Math.min(1, s.boucle ? 0 : vent), s.v);
     return evenements;

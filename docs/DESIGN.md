@@ -847,7 +847,8 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      tourne au clavier.
      - 💥 **Bazooka** : une roquette file le long de la piste (60 m/s de plus que soi,
        3 s) et glisse un peu vers la voiture juste devant.
-     - 🎯 **Sniper** : un 1er appui ouvre la **lunette** (vue zoomée depuis le capot,
+     - 🎯 **Sniper** (mis de côté pour l'instant : trop dur, il ne sort plus des caisses ;
+       son code reste) : un 1er appui ouvre la **lunette** (vue zoomée depuis le capot,
        tout noir autour) pour **2,5 s** ; la voiture passe en **pilote auto** (plein gaz,
        au milieu de la piste). La **souris**, ←/→ (ou ◀ ▶) tournent la mire ; elle devient **rouge** et
        nomme la voiture quand il y en a une dedans (à 220 m au plus, 2,4 m de marge ; sortie
@@ -889,6 +890,16 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      `core/armes.js` (caisses, armes, tirs, robots ; testé), `rendu/combat.js` (caisses,
      tirs, explosions), `core/salle.js` (salle ; testé), `reseau/course.js`, `rendu/souterrain.js` (caverne,
      bolides, adversaires, caméra), le puits dans `rendu/circuit.js`.
+
+## Qualité d'image
+
+Sur **ordinateur** (souris et grand écran) : l'image est calculée plus fine que l'écran
+(1,5× sur un écran ordinaire, 2× au plus), les ombres sont deux fois plus fines et
+adoucies, les textures restent nettes vues de biais (filtrage anisotrope au maximum),
+et au circuit souterrain les bolides portent leur ombre sur la piste. Si les images par
+seconde passent sous ~40, la finesse redescend toute seule, d'un cran à la fois (jamais
+sous celle de l'écran). Sur **téléphone**, rien ne change. `?qualite=haute` ou
+`?qualite=normale` force l'un ou l'autre (`rendu/qualite.js`).
 
 ## 9. Hors v1
 
