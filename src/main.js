@@ -1101,7 +1101,29 @@ const PARAMS_COURSE = new URLSearchParams(location.search);
 let amis = null;
 let enginAmis = "voiture";
 
-async function courseAmis() {
+// Lien à partager : ?demo&salle=CODE ouvre directement la course, code rempli.
+function lienSalle(code) {
+  const p = new URLSearchParams({ salle: code });
+  if (PARAMS_COURSE.get("course") === "local") p.set("course", "local");
+  return `${location.origin}${location.pathname}?demo&${p}`;
+}
+
+async function partagerSalle() {
+  if (!amis) return;
+  const url = lienSalle(amis.code);
+  try {
+    if (navigator.share && matchMedia("(pointer: coarse)").matches) {
+      await navigator.share({ title: "Money-G · course", text: `Course ${amis.code} sous le circuit 🏁`, url });
+      return;
+    }
+    await navigator.clipboard.writeText(url);
+    annoncer("🔗 Lien copié : envoie-le à tes amis");
+  } catch (e) {
+    if (e?.name !== "AbortError") prompt("Le lien de la course :", url);
+  }
+}
+
+async function courseAmis(codeInvite = "") {
   if (!DEMO || monde.dedans() || monde.pilote()) return;
   ouvrir(null);
   fermerFiche();
@@ -1113,7 +1135,7 @@ async function courseAmis() {
   if (!ok) return;
   moteurJetski(true);
   montrerPilotage("course");
-  carteAccueilAmis();
+  carteAccueilAmis(codeInvite);
 }
 
 function boutonsEngins(choisi, surChoix) {
@@ -1142,7 +1164,9 @@ function champ(etiquette, input) {
   return [l, input];
 }
 
-function carteAccueilAmis() {
+function carteAccueilAmis(codeInvite = "") {
+  // Invité : « Rejoindre » passe devant.
+  const ordonner = (b) => (codeInvite ? [b[1], b[0]] : b);
   const pseudo = document.createElement("input");
   pseudo.maxLength = 12;
   pseudo.value = localStorage.getItem(CLE_PSEUDO) ?? "";
@@ -1153,6 +1177,7 @@ function carteAccueilAmis() {
   code.maxLength = 4;
   code.placeholder = "CODE";
   code.autocomplete = "off";
+  code.value = lireCode(codeInvite);
   code.addEventListener("input", () => {
     code.value = lireCode(code.value);
   });
@@ -1172,7 +1197,7 @@ function carteAccueilAmis() {
     })),
     ...champ("Code d'une course (pour la rejoindre)", code),
     note,
-  ], [
+  ], ordonner([
     { texte: "➕ Créer", action: () => entrerSalle(nouveauCode(), nom()) },
     {
       texte: "🔗 Rejoindre",
@@ -1186,7 +1211,7 @@ function carteAccueilAmis() {
         entrerSalle(c, nom());
       },
     },
-  ]);
+  ]));
 }
 
 function entrerSalle(code, nom) {
@@ -1303,7 +1328,7 @@ function majSalle() {
   etat.textContent = amis.etat === "ouvert"
     ? `Donne ce code à tes amis (${joueurs.length}/${MAX_JOUEURS}).${hote === amis.moi.id ? "" : " L'hôte donnera le départ."}`
     : amis.etat === "erreur" ? "📡 Pas de connexion à la salle." : "📡 Connexion…";
-  const boutons = [{ texte: "⬆️ Surface", action: quitterBalade }];
+  const boutons = [{ texte: "🔗 Partager", action: partagerSalle }, { texte: "⬆️ Surface", action: quitterBalade }];
   if (hote === amis.moi.id) boutons.unshift({ texte: "🚦 Lancer la course", action: lancerPartie });
   montrerCarteCourse("🏁 Salle d'attente", [code, liste, etat], boutons);
 }
@@ -1434,6 +1459,8 @@ async function debarquer({ suite = null } = {}) {
     quitterSalle();
     notifier(bilan.temps !== null ? `🕳️ Retour à la surface · ⏱ ${chrono(bilan.temps)}` : "🕳️ Retour à la surface");
     course = null;
+    // Venu par un lien de course : le maire accueille au retour.
+    if (DEMO && !etat) accueillir();
     return;
   }
   if (type === "monture") {
@@ -1744,7 +1771,12 @@ async function demarrerDemo() {
 
   majCurseur();
   rafraichir();
-  if (!etat) accueillir();
+  // Invité par un lien de course : droit sous terre, le village attendra.
+  const invite = lireCode(PARAMS_COURSE.get("salle") ?? "");
+  if (codeValide(invite)) {
+    if (etat) marquerVisite({ montrer: "rien" });
+    courseAmis(invite);
+  } else if (!etat) accueillir();
   else marquerVisite();
 }
 

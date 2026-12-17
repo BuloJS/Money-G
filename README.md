@@ -39,8 +39,9 @@ Deux modes :
 - Elle suit aussi les saisons (neige et sapin de Noël en décembre) ; `&saison=printemps`,
   `ete`, `automne`, `hiver` ou `noel` pour les voir.
 - En démo, le curseur **« Le temps passe »** fait défiler cinq ans de vie fictive.
-- En démo, **« 🏁 Course entre amis »** (panneau du circuit) : une course à 4 sous l'île,
-  avec un code. Ajoute `&course=local` pour la tester entre deux onglets sans réseau.
+- En démo, **« 🏁 Course entre amis »** (en haut du panneau du circuit) : une course à 4
+  sous l'île, avec un code. **🔗 Partager** donne le lien `?demo&salle=CODE`, qui ouvre
+  directement la course avec le code rempli. Ajoute `&course=local` pour la tester entre deux onglets sans réseau.
   En ligne, elle passe par Supabase Realtime : il doit être activé sur le projet.
 
 ## Avancement

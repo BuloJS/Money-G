@@ -592,7 +592,12 @@ export function panneauJetski(ctx) {
 export function panneauCircuit(ctx) {
   const action = `${boutonsRouler(ctx.voiture)}
     <p class="discret">La moto, le scooter et le kart attendent au garage, gratuits.${ctx.voiture ? "" : " Ta voiture viendra s'y garer si tu la déclares (panneau de la Maison 🏠)."}</p>`;
+  const amis = ctx.demo
+    ? `<div class="rouler"><button class="bouton principal" data-action="course-amis">🏁 Course entre amis</button></div>
+    <p class="discret">Jusqu'à 4 joueurs dans le circuit souterrain, avec un code de 4 lettres. On ne partage que le pseudo et la position.</p>`
+    : "";
   return `
+    ${amis}
     <p>Un grand circuit de 510 m sur la longue île d'à côté, par le pont : une arène
       bordée de talus en pente, avec deux longues lignes droites, de larges courbes et des
       tremplins. Elle se conduit comme le jet ski : vive, avec drift, sauts et figures.
@@ -615,8 +620,6 @@ export function panneauCircuit(ctx) {
     <p>Au milieu de l'île, un trou clôturé de néon : on n'y entre que par le ciel. Éjecte-toi 🪂
       au-dessus et laisse-toi tomber dedans : en bas, une course de 2,3 km dans une caverne,
       avec loopings et sauts au-dessus du vide. Bats le fantôme de ton meilleur temps.</p>
-    ${ctx.demo ? `<div class="rouler"><button class="bouton" data-action="course-amis">🏁 Course entre amis</button></div>
-    <p class="discret">Jusqu'à 4 joueurs avec un code de 4 lettres. On ne partage que le pseudo et la position.</p>` : ""}
     <h3>Records</h3>
     <dl class="records">
       <div><dt>Meilleur tour</dt><dd>${ctx.tour > 0 ? ctx.chrono(ctx.tour) : "—"}</dd></div>
