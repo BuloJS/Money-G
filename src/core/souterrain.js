@@ -28,6 +28,7 @@ export const COURSE = {
   adherenceDrift: 2.4,
   lacetAir: 0.7, // en l'air, les côtés tournent à peine (viser la réception)
   dureeSalto: 0.8, // un salto par appui sur ⤴
+  bond: 5, // m/s : ⤴ au sol, un petit bond (0,7 s en l'air, sans salto)
   boost: { vidage: 1 / 3, recharge: 1 / 9, salto: 0.35 },
   pad: { vitesse: 41, duree: 0.9, demiLong: 4, demiLarge: 6 },
   rayonVoiture: 1.1,
@@ -412,6 +413,10 @@ function pas(e0, entrees0, dt, autres, bloque, evenements) {
         }
       }
     }
+    // ⤴ au sol : un petit bond (au milieu de la piste, pas sur un mur relevé).
+    if (!e.enLair && entrees.saut && !e.boucle && !e.tube && e.tSol > 0.15 && Math.abs(e.lat) < DEMI - 0.5) {
+      decoller(e, COURSE.bond, evenements, "bond");
+    }
     // Les loopings : en passant leur pied dans le bon sens, on monte sur les rails.
     for (const b of BOUCLES) {
       if (!e.enLair && sAvant <= b.s && e.s > b.s && Math.abs(e.lat) < DEMI && Math.cos(angle(e.dir - versMonde(b.s).cap)) > 0.7) {
@@ -525,7 +530,7 @@ function voler(e, entrees, dt, pointe) {
   }
   e.dir = angle(e.dir + angle(e.cap - e.dir) * Math.min(1, dt * 0.8));
   if (e.booste && e.v < pointe) e.v = Math.min(pointe, e.v + COURSE.accel * dt);
-  if (entrees.saut) e.saltoVise = Math.min(Math.ceil(e.salto - 1e-6) + 1, e.saltoVise + 1);
+  if (entrees.saut && !e.bond) e.saltoVise = Math.min(Math.ceil(e.salto - 1e-6) + 1, e.saltoVise + 1);
   if (e.salto < e.saltoVise) e.salto = Math.min(e.saltoVise, e.salto + dt / COURSE.dureeSalto);
   e.tangage += (Math.atan2(e.vy, Math.max(4, e.v)) * 0.6 - e.tangage) * Math.min(1, dt * 3);
 }
@@ -535,6 +540,7 @@ function voler(e, entrees, dt, pointe) {
 // garde un peu de l'angle, pour la conduite).
 export const LANCER = { vitesseMin: 24, angleMax: 0.12 };
 function lancer(e, g) {
+  e.bond = false; // lancé par un tremplin : les saltos reviennent
   const axe = versMonde(g.a).cap;
   const ecart = Math.max(-LANCER.angleMax, Math.min(LANCER.angleMax, angle(e.dir - axe)));
   e.dir = axe + ecart;
@@ -548,6 +554,7 @@ function decoller(e, vy, evenements, quoi) {
   e.tAir = 0;
   e.salto = 0;
   e.saltoVise = 0;
+  e.bond = quoi === "bond"; // un petit bond : pas de salto pendant
   if (quoi !== "bord") evenements.push({ type: "envol", quoi });
 }
 

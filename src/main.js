@@ -660,7 +660,8 @@ let doigtSaut = false; // le bouton ⤴ tenu (l'avion monte tant qu'on le tient)
 const doigts = new Map(); // doigt → "gauche" | "droite"
 let appuiSaut = false;
 let appuiEjecter = false; // 🪂 ou E : un appui
-let appuiArme = false; // l'arme (circuit souterrain) : bouton, E ou F
+let appuiArme = false; // l'arme (circuit souterrain) : bouton, E, F ou clic gauche
+let mireSouris = 0; // la souris qui bouge dans la lunette du sniper (rad)
 // En voiture et en jet ski, on accélère avec ↑ ou Z. Sur un écran tactile
 // (dernier geste au doigt), ils avancent seuls : les deux moitiés servent déjà à tourner.
 let tactile = window.matchMedia?.("(pointer: coarse)").matches ?? false;
@@ -676,8 +677,9 @@ function lireCommandes() {
   const c = {
     gauche: g && !deuxCotes, droite: d && !deuxCotes, frein: touches.frein || deuxCotes, saut: appuiSaut,
     gaz: touches.gaz || tactile, boost: touches.boost || doigtBoost, monte: touches.monte || doigtSaut,
-    ejecter: appuiEjecter, arme: appuiArme,
+    ejecter: appuiEjecter, arme: appuiArme, mire: mireSouris,
   };
+  mireSouris = 0;
   appuiSaut = false;
   appuiEjecter = false;
   appuiArme = false;
@@ -818,7 +820,7 @@ function majViseur(s) {
   v.classList.toggle("accroche", !!s.viseur.cible);
   v.querySelector(".viseur-temps i").style.transform = `scaleX(${s.viseur.reste / REGLES.sniper.visee})`;
   const nom = s.viseur.cible ? nomCible(s.viseur.cible) : null;
-  const aide = nom ? `🎯 ${nom} dans la mire : tire !` : tactile ? "◀ ▶ pour viser · 🎯 pour tirer" : "← → pour viser · E pour tirer";
+  const aide = nom ? `🎯 ${nom} dans la mire : tire !` : tactile ? "◀ ▶ pour viser · 🎯 pour tirer" : "Souris ou ← → pour viser · clic gauche pour tirer";
   const p = v.querySelector(".viseur-aide");
   if (p.textContent !== aide) p.textContent = aide;
 }
@@ -971,7 +973,7 @@ const MOTS_PILOTAGE = {
   jetski: { quitter: "⚓ Ponton", bouton: "⤴", boost: true, aide: "↑ ou Z accélère (au doigt, il avance seul) · un côté pour tourner · lâche le guidon face à un tremplin, tu y vas tout droit · ⤴ saut, puis figures · 🚀 boost", clavier: " · ← → · Espace saut · Maj" },
   monture: { quitter: "🏠 Enclos", bouton: "⤴", aide: "Maintiens à gauche ou à droite pour tourner · les deux pour t'arrêter · ⤴ pour sauter" },
   avion: { quitter: "🏠 Village", bouton: "⤴", boost: true, ejecter: true, aide: "Il roule tout seul · ⤴ tenu : décoller, puis monter · un côté pour virer · les deux pour descendre · lâche, il se remet à plat · pose-toi bas, dans l'axe de la piste", clavier: " · ← → · ↑ ou Espace monte · ↓ descend · Maj · E éjection" },
-  course: { quitter: "⬆️ Surface", bouton: "⤴", boost: true, aide: "↑ ou Z accélère (au doigt, il avance seul) · un côté pour tourner, les deux pour freiner et déraper · 🚀 boost, même en l'air · en l'air, ⤴ = un salto : réussi, il recharge le boost · dans un tube, tiens un côté pour en faire le tour · en bagarre, les caisses donnent une arme (bouton rouge)", clavier: " · ← → · Espace salto · Maj boost · E arme" },
+  course: { quitter: "⬆️ Surface", bouton: "⤴", boost: true, aide: "↑ ou Z accélère (au doigt, il avance seul) · un côté pour tourner, les deux pour freiner et déraper · 🚀 boost, même en l'air · ⤴ au sol = un petit bond ; en l'air = un salto : réussi, il recharge le boost · dans un tube, tiens un côté pour en faire le tour · en bagarre, les caisses donnent une arme (bouton rouge)", clavier: " · ← → · Espace salto · Maj boost · clic gauche ou E : arme" },
   voiture: { quitter: "🏠 Garage", bouton: "⤴", boost: true, ejecter: true, aide: "↑ ou Z accélère (au doigt, elle avance seule) · 🚀 boost · un côté pour tourner, les deux pour freiner · glisse sur les talus · ⤴ saut et figures · 🪂 siège éjectable", clavier: " · ← → Espace · Maj · E éjection" },
 };
 function montrerPilotage(type, { remplacer = false } = {}) {
@@ -1115,6 +1117,7 @@ function surEvenementCourse(e) {
     jingle();
   } else if (e.type === "pad") clic();
   else if (e.type === "envol" && e.quoi === "saut") envol(0.8);
+  else if (e.type === "envol" && e.quoi === "bond") envol(0.25);
   else if (e.type === "atterrissage") {
     reception(Math.min(1, (e.duree ?? 0) / 2));
     if (e.saltos > 0) annoncer(`🤸 Salto${e.saltos > 1 ? ` ×${e.saltos}` : ""} · 🚀 boost`);
@@ -1127,7 +1130,7 @@ function surEvenementCourse(e) {
   } else if (e.type === "boucle") annoncer("🎢 Looping !");
   else if (e.type === "arme") {
     const a = ARMES[e.arme];
-    annoncer(`${a.icone} ${a.nom} ! ${tactile ? "Bouton rouge" : "E"} pour ${e.arme === "sniper" ? "viser (pilote auto)" : "t'en servir"}`);
+    annoncer(`${a.icone} ${a.nom} ! ${tactile ? "Bouton rouge" : "Clic gauche ou E"} pour ${e.arme === "sniper" ? "viser (pilote auto)" : "t'en servir"}`);
     clic();
   } else if (e.type === "visee") {
     clic();
@@ -1724,9 +1727,21 @@ const zone = $("#pilotage-zone");
 const coteDe = (x) => (x < window.innerWidth / 2 ? "gauche" : "droite");
 zone.addEventListener("pointerdown", (e) => {
   e.preventDefault();
+  // À la souris, cliquer ne fait pas tourner (le clavier s'en charge) : au
+  // circuit souterrain, le clic gauche sert l'arme (et tire au sniper).
+  if (e.pointerType === "mouse") {
+    if (e.button === 0 && monde.pilote() === "course") appuiArme = true;
+    return;
+  }
   if (e.pointerType === "touch") tactile = true;
   zone.setPointerCapture(e.pointerId);
   doigts.set(e.pointerId, coteDe(e.clientX));
+});
+zone.addEventListener("contextmenu", (e) => e.preventDefault());
+// Dans la lunette du sniper, la souris déplace la mire.
+document.addEventListener("pointermove", (e) => {
+  if (e.pointerType !== "mouse" || monde.pilote() !== "course" || !monde.etatPilote()?.viseur) return;
+  mireSouris += e.movementX * 0.0025;
 });
 zone.addEventListener("pointermove", (e) => {
   if (doigts.has(e.pointerId)) doigts.set(e.pointerId, coteDe(e.clientX));

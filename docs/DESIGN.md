@@ -813,7 +813,9 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
    - **Conduite** : la même pour tous les engins (108 km/h, 140 au boost, 148 sur un
      accélérateur) ; ↑/Z accélère, un côté tourne, les deux freinent (et font déraper à
      haute vitesse) ; 🚀 marche aussi en l'air. **En l'air**, les côtés ne tournent qu'à
-     peine (viser la réception) et **⤴ = un salto** par appui (rien sur Z ou ↑) : posé
+     peine (viser la réception) et **⤴ = un salto** par appui (rien sur Z ou ↑) ; **au sol, ⤴
+     (ou Espace) fait un petit bond** (0,9 m, sans salto possible ; un bond sur la lèvre
+     d'un tremplin n'empêche pas la catapulte) : posé
      roues en bas, il **recharge le boost** et donne un petit coup d'accélérateur ; posé
      au milieu, on perd de l'élan (sans casse). Tombé dans le vide (un saut raté de côté) : on **repart du dernier point de passage** (chaque plateforme, tous
      les 100 m, toujours avant l'élan d'un saut).
@@ -830,12 +832,14 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      3 s de l'écran de qui l'a prise, et un robot devant ne nous la vole pas. Une arme à la
      fois, tirée au sort selon la place (devant : surtout blindage et nitro ; derrière :
      surtout bazooka et sniper ; le premier n'a jamais le sniper, le dernier jamais le
-     blindage). Bouton rouge à gauche du saut, ou **E / F** au clavier.
+     blindage). Bouton rouge à gauche du saut, **E / F** ou **clic gauche** sur ordinateur.
+     À la souris, cliquer ne fait plus tourner (et les flèches ◀ ▶ disparaissent) : on
+     tourne au clavier.
      - 💥 **Bazooka** : une roquette file le long de la piste (60 m/s de plus que soi,
        3 s) et glisse un peu vers la voiture juste devant.
      - 🎯 **Sniper** : un 1er appui ouvre la **lunette** (vue zoomée depuis le capot,
        tout noir autour) pour **2,5 s** ; la voiture passe en **pilote auto** (plein gaz,
-       au milieu de la piste). ←/→ (ou ◀ ▶) tournent la mire ; elle devient **rouge** et
+       au milieu de la piste). La **souris**, ←/→ (ou ◀ ▶) tournent la mire ; elle devient **rouge** et
        nomme la voiture quand il y en a une dedans (à 220 m au plus, 2,4 m de marge ; sortie
        de la mire depuis moins de 0,3 s, elle compte encore). Un 2e appui tire ; le temps
        écoulé tire tout seul ; mire dans le vide : raté. Touché pendant la visée : elle

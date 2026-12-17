@@ -164,6 +164,7 @@ export function viser(e, entrees, voitures, dt, moi) {
   const r = REGLES.sniper;
   if (entrees.gauche) v.angle += r.pivot * dt;
   if (entrees.droite) v.angle -= r.pivot * dt;
+  if (entrees.mire) v.angle -= entrees.mire; // la souris (vers la droite : la mire va à droite)
   v.angle = Math.max(-r.ouverture, Math.min(r.ouverture, v.angle));
   v.reste = Math.max(0, v.reste - dt);
   v.cible = cibleVisee(e, voitures, moi);

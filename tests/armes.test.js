@@ -157,6 +157,12 @@ test("sniper du joueur : 2,5 s pour viser en pilote auto, ←/→ tournent la mi
   for (let k = 0; k < 30 && moi.viseur.cible !== "b"; k++) feu = viser(moi, { ...RIEN, droite: true }, v, 1 / 60, "moi");
   assert.equal(moi.viseur.cible, "b");
   assert.equal(feu, null);
+  // La souris aussi déplace la mire (vers la gauche : retour sur « a »).
+  const angleAvant = moi.viseur.angle;
+  viser(moi, { ...RIEN, mire: -0.05 }, v, 1 / 60, "moi");
+  assert.ok(moi.viseur.angle > angleAvant);
+  viser(moi, { ...RIEN, mire: 0.05 }, v, 1 / 60, "moi");
+  assert.equal(moi.viseur.cible, "b");
   // 2e appui : le coup part sur « b ».
   const u2 = utiliser(c, v[0], v, 0.5, { visee: true });
   assert.equal(u2.tir.cible, "b");

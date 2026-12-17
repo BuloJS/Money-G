@@ -347,3 +347,53 @@ test("la route ondulée : après la réception du 2e saut, finie avant l'élan d
   assert.ok(e.s >= o.s + o.long, `s ${e.s}`);
   assert.equal(enLair, 0);
 });
+
+test("⤴ au sol : un petit bond, sans salto possible (pas de boost gratuit)", () => {
+  const q = versMonde(250, 0);
+  const r = surPiste(q.x, q.z);
+  let e = { ...nouveauBolide("voiture"), x: q.x, z: q.z, y: profil(250), cap: q.cap, dir: q.cap, v: 25, i: r.i, s: r.s, lat: r.lat, boucle: null, tSol: 1 };
+  const RIEN = { gaz: true, frein: false, gauche: false, droite: false, boost: false, saut: false };
+  let res = pasCourse(e, { ...RIEN, saut: true }, 1 / 60);
+  e = res.etat;
+  assert.ok(e.enLair);
+  assert.ok(res.evenements.some((v) => v.type === "envol" && v.quoi === "bond"));
+  assert.equal(e.salto, 0); // le bond ne lance pas de salto
+  // Un salto demandé pendant le bond : rien.
+  const boost = e.boost;
+  for (let k = 0; k < 10; k++) e = pasCourse(e, { ...RIEN, saut: k % 3 === 0 }, 1 / 60).etat;
+  assert.equal(e.salto, 0);
+  const evs = [];
+  let haut = 0;
+  for (let k = 0; k < 120 && e.enLair; k++) {
+    res = pasCourse(e, RIEN, 1 / 60);
+    e = res.etat;
+    haut = Math.max(haut, e.y - profil(e.s));
+    evs.push(...res.evenements);
+  }
+  assert.ok(!e.enLair);
+  assert.ok(haut > 0.6 && haut < 1.2, `haut ${haut}`);
+  assert.ok(!evs.some((v) => v.type === "rate"));
+  assert.equal(e.saltos, 0);
+  assert.ok(e.boost <= boost + 0.05);
+});
+
+test("un bond juste avant la lèvre : la catapulte lance quand même, et le salto revient", () => {
+  const g = PISTE.sauts[0];
+  const s0 = g.a - 6;
+  const q = versMonde(s0, 0);
+  const r = surPiste(q.x, q.z);
+  let e = { ...nouveauBolide("voiture"), x: q.x, z: q.z, y: profil(s0), cap: q.cap, dir: q.cap, v: 30, i: r.i, s: r.s, lat: r.lat, boucle: null, tSol: 1 };
+  const AV = { gaz: true, frein: false, gauche: false, droite: false, boost: false, saut: false };
+  e = pasCourse(e, { ...AV, saut: true }, 1 / 60).etat;
+  assert.ok(e.enLair && e.bond);
+  const evs = [];
+  for (let k = 0; k < 60 && e.s < g.a + 5; k++) {
+    const res = pasCourse(e, AV, 1 / 60);
+    e = res.etat;
+    evs.push(...res.evenements);
+  }
+  assert.ok(evs.some((v) => v.type === "envol" && v.quoi === "saut"));
+  assert.ok(!e.bond);
+  e = pasCourse(e, { ...AV, saut: true }, 1 / 60).etat;
+  assert.ok(e.saltoVise > 0);
+});

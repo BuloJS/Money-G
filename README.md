@@ -46,7 +46,7 @@ Deux modes :
   Armes en jeu par défaut (l'hôte peut les couper en salle d'attente).
 - Seul en bas : **⏱ Contre-la-montre** contre ton fantôme, ou **💥 Bagarre** contre 3 robots,
   avec des caisses d'armes (bazooka, sniper, grenade, dynamite, blindage, nitro) : bouton
-  rouge ou **E**. À l'arrivée : rejouer, changer d'engin ou de mode.
+  rouge, **E** ou **clic gauche** (au sniper : 2,5 s pour viser à la souris, la voiture roule seule). À l'arrivée : rejouer, changer d'engin ou de mode.
 
 ## Avancement
 
