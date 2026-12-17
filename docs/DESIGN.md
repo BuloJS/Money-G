@@ -205,6 +205,8 @@ src/core/               cœur de règles PUR : ni Three.js, ni DOM, ni réseau
   achats.js             matériaux disponibles, achat, journal
   possessions.js        voiture du garage, bilan du patrimoine
   voiture.js            conduite (voiture, moto, scooter, kart), circuit, chrono
+  souterrain.js         circuit souterrain : tracé, course, loopings, sauts, fantôme
+  salle.js              course entre amis : code, joueurs, hôte, messages vérifiés
   cartes.js             collection de cartes Pokémon (ajout, modification, valeur)
   quetes.js             paliers, quêtes libres (échéance, rythme), réussites et primes
   saisons.js            saison et Noël selon la date
@@ -216,6 +218,7 @@ src/sources/            renvoient un INSTANTANÉ normalisé de mes données
   demo.js               données fictives + curseur du temps
   normaliser.js         calculs copiés (Finance, Bourse) et résumés Series / Menu
   supabase.js           lecture Supabase : user_data + series + cours
+src/reseau/course.js    le fil entre amis : diffusion Supabase Realtime (ou onglets, `?course=local`)
 src/etat/               où l'état du village est gardé
   local.js              localStorage (démo)
   supabase.js           user_data, app = 'village'
@@ -770,6 +773,49 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
    - **Code** : `core/avion.js` (vol pur et testé), `core/geographie.js` (`hangarSecret`,
      `departAvion`, `versPisteAvion`, `distanceTerre`), `rendu/avion.js` (modèle, caméra,
      fumée, traînées), `ui/son.js` (`moteurAvion`).
+
+11. **Circuit souterrain** — une course sous l'île du circuit.
+   - **Entrée** : un **trou** au milieu de l'ovale, un vrai puits (parois sombres cerclées
+     de néon), dans une clairière, entouré d'une **clôture néon** (obstacle pour tous les
+     engins) et signalé de loin par un **faisceau cyan**. On n'y entre **que du ciel** :
+     éjecté 🪂 au-dessus, la voile est **aspirée** à moins de 15 m (sous 30 m), descend
+     dans le puits et l'on arrive en bas **avec l'engin qu'on conduisait**.
+   - **Tracé** : celui du prototype du joueur, **réduit à 44 %** : un sprint de **2,3 km**
+     (environ 1 min 15 à fond), piste de 22 m bordée de vibreurs et de néon, au-dessus du
+     vide. **Deux loopings** (dans la ligne droite du départ et juste avant l'arrivée), sur
+     rails : on entre côté gauche, on ressort décalé à droite, on ne tombe jamais.
+     **Quatre sauts** au-dessus du vide : un tremplin rayé de 66 m catapulte la voiture
+     pour qu'elle se pose 10 m après le vide à 90 km/h (trop lent : on tombe) ; au sommet,
+     un **cerceau rose** remplit le boost. **Murs relevés** avant chaque tremplin et après
+     chaque réception (on glisse dessus), un **pont**, des **bosses** douces,
+     **accélérateurs** à chevrons, flèches au sol, portiques, feux de départ, arche à damier.
+   - **Conduite** : la même pour tous les engins (108 km/h, 140 au boost, 148 sur un
+     accélérateur) ; ↑/Z accélère, un côté tourne, les deux freinent (et font déraper à
+     haute vitesse) ; 🚀 marche aussi en l'air. **En l'air**, les côtés ne tournent qu'à
+     peine (viser la réception) et **⤴ = un salto** par appui (rien sur Z ou ↑) : posé
+     roues en bas, il **recharge le boost** et donne un petit coup d'accélérateur ; posé
+     au milieu, on perd de l'élan (sans casse). Tombé dans le vide (par un saut trop court
+     ou par le côté) : on **repart du dernier point de passage** (chaque plateforme, tous
+     les 100 m, toujours avant l'élan d'un saut).
+   - **Seul** : contre le **fantôme** de son meilleur temps (une pose tous les 1/10 s),
+     gardé dans le navigateur (`localStorage`, `money-g:souterrain`). Rien dans l'état du
+     village, jamais de 🪙 ni de 🎟️.
+   - **Entre amis** (démo seulement) : « 🏁 Course entre amis » au panneau du circuit
+     descend directement en bas. Pseudo (12 signes), engin, puis **créer** (un code de
+     **4 lettres**) ou **rejoindre**. **4 joueurs** au plus ; le premier arrivé est l'hôte
+     et donne le départ (3, 2, 1) ; s'il part, le suivant prend la main. Places sur la
+     grille et couleurs (cyan, rose, vert, orange) dans l'ordre d'arrivée. **On se
+     cogne** (chocs de billard, on peut pousser l'autre dans le vide) : chacun règle son
+     propre bolide contre la position des autres, prolongée à leur vitesse. Classement en
+     direct (🏁 2/4), résultats à l'arrivée, **revanche** par l'hôte.
+   - **Réseau** : de simples messages diffusés (`broadcast` de **Supabase Realtime**, clé
+     publique) sur le canal `money-g-course-CODE` ; **rien n'est écrit en base**. On ne
+     partage que le **pseudo, l'engin et la position** (8 fois par seconde en course, 2 en
+     salle d'attente). Tout message reçu est vérifié (`lireMessage`). Pour essayer sur une
+     machine : `?demo&course=local` relie les onglets (BroadcastChannel).
+   - **Code** : `core/souterrain.js` (tracé, physique, chocs, classement, fantôme ; testé),
+     `core/salle.js` (salle ; testé), `reseau/course.js`, `rendu/souterrain.js` (caverne,
+     bolides, adversaires, caméra), le puits dans `rendu/circuit.js`.
 
 ## 9. Hors v1
 

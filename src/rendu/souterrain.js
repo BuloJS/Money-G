@@ -770,5 +770,6 @@ export function creerCourse() {
   return {
     scene, camera, demarrer, relancer, arreter, animer, redimensionner, adversaires: majAdversaires, pose,
     etat: () => s, compte: () => compte, poses: () => enregistrement?.poses ?? [],
+    vus: () => [...adversaires.values()].map((a) => ({ ...a.st, visible: a.modele.groupe.visible, dansScene: !!a.modele.groupe.parent, caisse: a.modele.caisse.position.toArray().map((v) => +v.toFixed(1)), enfants: a.modele.caisse.children.length, cam: camera.position.toArray().map((v) => +v.toFixed(1)) })),
   };
 }

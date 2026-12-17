@@ -39,6 +39,9 @@ Deux modes :
 - Elle suit aussi les saisons (neige et sapin de Noël en décembre) ; `&saison=printemps`,
   `ete`, `automne`, `hiver` ou `noel` pour les voir.
 - En démo, le curseur **« Le temps passe »** fait défiler cinq ans de vie fictive.
+- En démo, **« 🏁 Course entre amis »** (panneau du circuit) : une course à 4 sous l'île,
+  avec un code. Ajoute `&course=local` pour la tester entre deux onglets sans réseau.
+  En ligne, elle passe par Supabase Realtime : il doit être activé sur le projet.
 
 ## Avancement
 
@@ -75,6 +78,7 @@ Deux modes :
 | + | Décor plus vivant : mer turquoise près des plages avec des paillettes de soleil, plage du village (palmiers, parasols, château de sable, étoiles de mer), mouettes, drapeaux et public sur les talus du circuit | ✅ |
 | + | Moto, scooter et kart gratuits au garage : même conduite que la voiture, chacun son caractère (moto rapide, scooter agile, kart ras du sol qui drifte) ; les deux-roues se penchent et lèvent la roue avant au boost ; peinture vernie sur tous les engins | ✅ |
 | + | Engins à 9 : pilotes vivants (ils se couchent dans les virages, regardent où l'on tourne, se redressent en roue arrière), pilote visible dans la voiture sous une bulle vitrée, nez de moto effilé, tablier de scooter galbé, roues floues à grande vitesse | ✅ |
+| + | Circuit souterrain : un trou au milieu de l'île du circuit (on y tombe en parachute), une course néon de 2,3 km avec deux loopings, quatre sauts au-dessus du vide, saltos et fantôme du meilleur temps ; en démo, courses entre amis à 4 avec un code | ✅ |
 | + | Avion (3 000 🪙, après la découverte de l'île secrète) : décollage de l'aérodrome, vol d'arcade au-dessus des îles, aide à l'atterrissage, crash en parachute | ✅ |
 | + | Intérieurs, étape 4 : mobilier et ambiances sonores | à venir |
 
@@ -86,6 +90,7 @@ src/core/               règles du jeu, pures (ni Three.js, ni DOM, ni réseau)
 src/acces/              config Supabase (clé publique), garde Home, session
 src/sources/            instantané de mes données : démo ou Supabase
 src/etat/               où l'état du village est gardé (navigateur ou Supabase)
+src/reseau/             courses entre amis (diffusion Supabase Realtime, rien en base)
 src/rendu/              Three.js : île, caméra, un fichier par bâtiment
 src/ui/                 panneaux, carte des lieux (MapLibre, chargée à la demande)
 vendor/three/           Three.js r187 minifié (MIT), voir tools/vendor-three.sh

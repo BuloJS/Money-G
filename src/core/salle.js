@@ -1,0 +1,63 @@
+// La salle d'une course entre amis (démo) : un code de 4 lettres, au plus 4
+// joueurs. Pas de serveur de jeu : chacun annonce sa présence ; le plus
+// ancien arrivé est l'hôte (il lance la course), l'ordre d'arrivée donne la
+// place sur la grille et la couleur. On ne partage que le pseudo, l'engin et
+// la position. Règles pures, testées.
+
+export const MAX_JOUEURS = 4;
+export const ABSENT_APRES = 6000; // ms sans nouvelles : parti
+const LETTRES = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // ni I ni O
+export const ENGINS_COURSE = ["voiture", "moto", "scooter", "kart"];
+
+export function nouveauCode(hasard = Math.random) {
+  let c = "";
+  for (let k = 0; k < 4; k++) c += LETTRES[Math.floor(hasard() * LETTRES.length) % LETTRES.length];
+  return c;
+}
+export const lireCode = (texte) => String(texte ?? "").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4);
+export const codeValide = (c) => typeof c === "string" && c.length === 4 && [...c].every((l) => LETTRES.includes(l));
+
+// Un pseudo affichable : sans caractères de contrôle, 12 signes au plus.
+export function nettoyerPseudo(p) {
+  const propre = [...String(p ?? "").replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, "").trim()].slice(0, 12).join("");
+  return propre || "Pilote";
+}
+
+const nombre = (x, defaut = 0, borne = 1e5) => (Number.isFinite(x) && Math.abs(x) < borne ? x : defaut);
+const identifiant = (x) => (typeof x === "string" && /^[a-z0-9]{6,16}$/.test(x) ? x : null);
+
+// Ce qu'on reçoit des autres, vérifié (un message mal formé est ignoré).
+export function lireMessage(evenement, m) {
+  if (!m || typeof m !== "object") return null;
+  const id = identifiant(m.id);
+  if (!id) return null;
+  if (evenement === "salut") {
+    return {
+      id, nom: nettoyerPseudo(m.nom), engin: ENGINS_COURSE.includes(m.engin) ? m.engin : "voiture",
+      depuis: nombre(m.depuis, Date.now(), 1e14), partie: nombre(m.partie, 0, 1e6),
+    };
+  }
+  if (evenement === "pos") {
+    return {
+      id, x: nombre(m.x), y: nombre(m.y), z: nombre(m.z), cap: nombre(m.cap, 0, 100), tangage: nombre(m.tangage, 0, 100),
+      salto: nombre(m.salto, 0, 100), volant: Math.max(-1, Math.min(1, nombre(m.volant))), v: nombre(m.v, 0, 200),
+      vx: nombre(m.vx, 0, 200), vz: nombre(m.vz, 0, 200), enLair: !!m.enLair, boucle: !!m.boucle, s: nombre(m.s),
+      lat: nombre(m.lat, 0, 1000), fini: m.fini === null || m.fini === undefined ? null : nombre(m.fini, null), partie: nombre(m.partie, 0, 1e6),
+    };
+  }
+  if (evenement === "go") return { id, partie: nombre(m.partie, 0, 1e6), joueurs: Array.isArray(m.joueurs) ? m.joueurs.map(identifiant).filter(Boolean).slice(0, MAX_JOUEURS) : [] };
+  if (evenement === "bye") return { id };
+  return null;
+}
+
+// La salle vue d'ici : les présents (nouvelles depuis moins de 6 s), dans
+// l'ordre d'arrivée ; les 4 premiers courent, le premier est l'hôte.
+export function salle(presents, maintenant = Date.now()) {
+  const vivants = [...presents.values()]
+    .filter((j) => maintenant - j.vu < ABSENT_APRES)
+    .sort((a, b) => a.depuis - b.depuis || (a.id < b.id ? -1 : 1));
+  const joueurs = vivants.slice(0, MAX_JOUEURS).map((j, rang) => ({ ...j, rang }));
+  return { joueurs, hote: joueurs[0]?.id ?? null, refuses: vivants.slice(MAX_JOUEURS).map((j) => j.id) };
+}
+
+export const nouvelId = (hasard = Math.random) => Array.from({ length: 10 }, () => "abcdefghijklmnopqrstuvwxyz0123456789"[Math.floor(hasard() * 36) % 36]).join("");

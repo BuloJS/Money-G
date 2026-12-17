@@ -604,3 +604,4 @@ body.parachute .pilotage-ejecter { opacity: 0.4; pointer-events: none; }
 .course-boutons .bouton { min-width: 120px; }
 .course .petit { font-size: 13px; opacity: 0.75; }
 .pilotage[data-engin="course"] .pilotage-msg { background: rgba(8, 12, 26, 0.9); color: #e8f7ff; border: 2px solid #22d3ee; }
+.pilotage:has(.course:not([hidden])) .pilotage-aide { display: none; }

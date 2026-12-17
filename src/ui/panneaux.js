@@ -611,6 +611,12 @@ export function panneauCircuit(ctx) {
       <li><b>Au milieu de l'ovale</b> ? Fonce vers la piste : tu remontes le talus et tu redescends dessus.</li>
       <li>L'herbe ne ralentit pas ; seul le sable freine un peu.</li>
     </ul>
+    <h3>🕳️ Le circuit souterrain</h3>
+    <p>Au milieu de l'île, un trou clôturé de néon : on n'y entre que par le ciel. Éjecte-toi 🪂
+      au-dessus et laisse-toi tomber dedans : en bas, une course de 2,3 km dans une caverne,
+      avec loopings et sauts au-dessus du vide. Bats le fantôme de ton meilleur temps.</p>
+    ${ctx.demo ? `<div class="rouler"><button class="bouton" data-action="course-amis">🏁 Course entre amis</button></div>
+    <p class="discret">Jusqu'à 4 joueurs avec un code de 4 lettres. On ne partage que le pseudo et la position.</p>` : ""}
     <h3>Records</h3>
     <dl class="records">
       <div><dt>Meilleur tour</dt><dd>${ctx.tour > 0 ? ctx.chrono(ctx.tour) : "—"}</dd></div>

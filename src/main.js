@@ -17,6 +17,10 @@ import { depuis, recapVisite, resumeVisite } from "./core/recap.js";
 import { completerEtat, detecterReussites, historique, nouvelleQuete, quetesEnCours, supprimerQuete } from "./core/quetes.js";
 import { declarerProjet, marquerAcquise, projetDe, statutDe, suiviProjet, supprimerProjet } from "./core/sci.js";
 import { creerMonde } from "./rendu/monde.js";
+import { COULEURS_JOUEURS } from "./rendu/souterrain.js";
+import { classement } from "./core/souterrain.js";
+import { ENGINS_COURSE, MAX_JOUEURS, codeValide, lireCode, lireMessage, nettoyerPseudo, nouveauCode, nouvelId, salle } from "./core/salle.js";
+import { ouvrirCanal } from "./reseau/course.js";
 import { heureActuelle } from "./rendu/ciel.js";
 import { saisonDe } from "./core/saisons.js";
 import { ajouterCarte, cartesDe, cartesTriees, modifierCarte, supprimerCarte, valeurCollection } from "./core/cartes.js";
@@ -63,6 +67,7 @@ if (DEMO) {
     pilote: () => monde.etatPilote(),
     ouvrir: (id) => ouvrir(id),
     sousTerre: (engin = "voiture") => allerSousTerre({ engin, modele: "sportive" }),
+    amis: () => amis && { partie: amis.partie, enCourse: amis.enCourse, joueurs: amis.joueurs, positions: [...amis.positions.keys()], presents: [...amis.presents.keys()], moi: amis.moi.id, vus: monde.course.vus() },
     essai: async (type, options = {}) => {
       const surEvenement = { voiture: surEvenementVoiture, avion: surEvenementAvion, jetski: surEvenementBalade }[type];
       if (!(await monde.piloter(type, { modele: "sportive", secret: { decouverte: true, tunnel: true }, ...options, commandes: lireCommandes, surEvenement }))) return;
@@ -311,7 +316,7 @@ function remplirPanneau(id, niveaux, soldes) {
   if (id === "jetski") {
     html = panneauJetski(validerJeux(etat?.jeux).jetski);
   } else if (id === "circuit") {
-    html = panneauCircuit({ voiture: voitureDe(etat), ...validerJeux(etat?.jeux).circuit, secret: validerJeux(etat?.jeux).secret, chrono });
+    html = panneauCircuit({ demo: DEMO, voiture: voitureDe(etat), ...validerJeux(etat?.jeux).circuit, secret: validerJeux(etat?.jeux).secret, chrono });
   } else if (id === "avion") {
     html = panneauAvion({ posee: avionAchete(), ...validerJeux(etat?.jeux).avion, chrono });
   } else if (id === "deco") {
@@ -511,6 +516,8 @@ $("#panneau-corps").addEventListener("click", async (e) => {
     piloter();
   } else if (action === "conduire") {
     conduire(bouton.dataset.engin);
+  } else if (action === "course-amis") {
+    courseAmis();
   } else if (action === "voler") {
     voler();
   } else if (action === "monter") {
@@ -738,7 +745,8 @@ function majHud() {
     const compte = monde.course.compte();
     const record = course?.record ? ` · 🏆 ${chrono(course.record.temps)}` : "";
     const temps = s.fini !== null ? s.fini : s.temps;
-    $("#pilotage-hud").textContent = `${Math.round(Math.max(0, s.v) * 3.6)} km/h · ⏱ ${compte > 0 ? "0:00,0" : chrono(temps)}${record}`;
+    const place = amis?.enCourse ? ` · 🏁 ${placeDansCourse()}` : "";
+    $("#pilotage-hud").textContent = `${Math.round(Math.max(0, s.v) * 3.6)} km/h · ⏱ ${compte > 0 ? "0:00,0" : chrono(temps)}${amis ? place : record}`;
     majJauge({ reserve: s.boost, booste: s.booste || s.pad > 0 });
     regimeVoiture(s.v, s.enLair || !!s.boucle, s.booste || s.pad > 0, s.engin);
     ambianceVehicule({ vent: s.enLair ? Math.min(1, 0.35 + s.tAir * 0.5) : Math.max(0, (s.v - 24) / 10) * 0.4 });
@@ -1012,6 +1020,7 @@ async function tomberDansLeTrou() {
 
 function surEvenementCourse(e) {
   if (e.type === "compte") {
+    if (e.n > 3) return; // en salle d'attente
     if (e.n > 0) annoncer(`🚦 ${e.n}`);
     else annoncer("🚦 Partez !");
     clic();
@@ -1031,7 +1040,10 @@ function surEvenementCourse(e) {
     plouf(0.6);
   } else if (e.type === "boucle") annoncer("🎢 Looping !");
   else if (e.type === "choc") clic();
-  else if (e.type === "arrivee") finirCourse(e.temps);
+  else if (e.type === "arrivee") {
+    if (amis) finirCourseAmis(e.temps);
+    else finirCourse(e.temps);
+  }
 }
 
 function finirCourse(temps) {
@@ -1079,6 +1091,313 @@ function cacherCarteCourse() {
   $("#course").hidden = true;
 }
 
+// ------------------------------------------------ course entre amis --
+// En démo seulement : on descend directement au circuit souterrain, on crée
+// une course (un code de 4 lettres) ou on en rejoint une. Le premier arrivé
+// est l'hôte et donne le départ ; jusqu'à 4 joueurs ; on se cogne, on peut
+// pousser les autres dans le vide. Rien n'est enregistré nulle part.
+const CLE_PSEUDO = "money-g:pseudo";
+const PARAMS_COURSE = new URLSearchParams(location.search);
+let amis = null;
+let enginAmis = "voiture";
+
+async function courseAmis() {
+  if (!DEMO || monde.dedans() || monde.pilote()) return;
+  ouvrir(null);
+  fermerFiche();
+  course = { engin: enginAmis, modele: "sportive", record: null };
+  const ok = await monde.piloter("course", {
+    engin: enginAmis, modele: "sportive", rang: 0, couleur: COULEURS_JOUEURS[0], compte: Infinity,
+    commandes: lireCommandes, surEvenement: surEvenementCourse,
+  });
+  if (!ok) return;
+  moteurJetski(true);
+  montrerPilotage("course");
+  carteAccueilAmis();
+}
+
+function boutonsEngins(choisi, surChoix) {
+  const d = document.createElement("div");
+  d.className = "engins";
+  const icones = { voiture: "🏎️", moto: "🏍️", scooter: "🛵", kart: "🏁" };
+  for (const e of ENGINS_COURSE) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = icones[e];
+    b.title = e;
+    b.setAttribute("aria-label", e);
+    b.setAttribute("aria-pressed", String(e === choisi));
+    b.addEventListener("click", () => {
+      for (const x of d.children) x.setAttribute("aria-pressed", String(x === b));
+      surChoix(e);
+    });
+    d.append(b);
+  }
+  return d;
+}
+
+function champ(etiquette, input) {
+  const l = document.createElement("label");
+  l.textContent = etiquette;
+  return [l, input];
+}
+
+function carteAccueilAmis() {
+  const pseudo = document.createElement("input");
+  pseudo.maxLength = 12;
+  pseudo.value = localStorage.getItem(CLE_PSEUDO) ?? "";
+  pseudo.placeholder = "Ton pseudo";
+  pseudo.autocomplete = "off";
+  const code = document.createElement("input");
+  code.className = "code";
+  code.maxLength = 4;
+  code.placeholder = "CODE";
+  code.autocomplete = "off";
+  code.addEventListener("input", () => {
+    code.value = lireCode(code.value);
+  });
+  const note = document.createElement("p");
+  note.className = "petit";
+  note.textContent = "Même performances pour tous. Seuls ton pseudo et ta position sont partagés.";
+  const nom = () => {
+    const n = nettoyerPseudo(pseudo.value);
+    localStorage.setItem(CLE_PSEUDO, n);
+    return n;
+  };
+  montrerCarteCourse("🏁 Course entre amis", [
+    ...champ("Pseudo", pseudo),
+    ...champ("Engin", boutonsEngins(enginAmis, (e) => {
+      enginAmis = e;
+      monde.course.relancer({ engin: e, rang: 0, compte: Infinity });
+    })),
+    ...champ("Code d'une course (pour la rejoindre)", code),
+    note,
+  ], [
+    { texte: "➕ Créer", action: () => entrerSalle(nouveauCode(), nom()) },
+    {
+      texte: "🔗 Rejoindre",
+      action: () => {
+        const c = lireCode(code.value);
+        if (!codeValide(c)) {
+          code.focus();
+          annoncer("🔤 Un code de 4 lettres");
+          return;
+        }
+        entrerSalle(c, nom());
+      },
+    },
+  ]);
+}
+
+function entrerSalle(code, nom) {
+  quitterSalle();
+  const moi = { id: nouvelId(), nom, engin: enginAmis, depuis: Date.now(), partie: 0 };
+  amis = { code, moi, presents: new Map([[moi.id, { ...moi, vu: Date.now() }]]), positions: new Map(), partie: 0, enCourse: false, joueurs: [], rang: -1, fini: null, etat: "connexion", minuterie: null, dernierEnvoi: 0 };
+  const local = PARAMS_COURSE.get("course") === "local";
+  amis.canal = ouvrirCanal(code, {
+    local,
+    surMessage: recevoirAmis,
+    surEtat: (e, detail) => {
+      if (!amis) return;
+      amis.etat = e;
+      if (e === "ouvert") direSalut();
+      if (e === "erreur") annoncer(`📡 Connexion impossible (${detail ?? "réseau"})`);
+      if (!amis.enCourse) majSalle();
+    },
+  });
+  amis.minuterie = setInterval(tictacAmis, 125);
+  majSalle();
+}
+
+function direSalut() {
+  const m = amis.moi;
+  amis.canal.envoyer("salut", { id: m.id, nom: m.nom, engin: m.engin, depuis: m.depuis, partie: amis.partie });
+  amis.dernierSalut = Date.now();
+}
+
+function quitterSalle() {
+  if (!amis) return;
+  amis.canal?.envoyer("bye", { id: amis.moi.id });
+  clearInterval(amis.minuterie);
+  setTimeout((c) => c?.fermer(), 300, amis.canal);
+  amis = null;
+}
+
+function recevoirAmis(evenement, payload) {
+  if (!amis) return;
+  const m = lireMessage(evenement, payload);
+  if (!m || m.id === amis.moi.id) return;
+  const maintenant = Date.now();
+  if (evenement === "salut") {
+    const nouveau = !amis.presents.has(m.id);
+    amis.presents.set(m.id, { ...m, vu: maintenant });
+    // Un nouveau venu : on se présente tout de suite (il ne nous connaît pas).
+    if (nouveau) direSalut();
+    if (!amis.enCourse) majSalle();
+  } else if (evenement === "pos") {
+    const p = amis.presents.get(m.id);
+    if (p) p.vu = maintenant;
+    if (m.partie === amis.partie) amis.positions.set(m.id, m);
+  } else if (evenement === "go") {
+    const { hote } = salle(amis.presents, maintenant);
+    if (m.id === hote && m.partie > amis.partie) demarrerPartie(m.partie, m.joueurs);
+  } else if (evenement === "bye") {
+    amis.presents.delete(m.id);
+    amis.positions.delete(m.id);
+    if (!amis.enCourse) majSalle();
+  }
+}
+
+// Huit fois par seconde : notre position (deux fois en salle d'attente),
+// une présentation toutes les 2 s, les adversaires à l'écran.
+function tictacAmis() {
+  if (!amis || monde.pilote() !== "course") return;
+  const maintenant = Date.now();
+  if (maintenant - (amis.dernierSalut ?? 0) > 2000) direSalut();
+  amis.presents.get(amis.moi.id).vu = maintenant;
+  const pose = monde.course.pose();
+  if (pose && (amis.enCourse || maintenant - amis.dernierEnvoi > 500)) {
+    amis.canal.envoyer("pos", { id: amis.moi.id, partie: amis.partie, ...pose });
+    amis.dernierEnvoi = maintenant;
+  }
+  const { joueurs, refuses } = salle(amis.presents, maintenant);
+  if (refuses.includes(amis.moi.id)) {
+    annoncer(`🚫 Course complète (${MAX_JOUEURS} joueurs)`);
+    quitterSalle();
+    carteAccueilAmis();
+    return;
+  }
+  const ids = amis.enCourse ? amis.joueurs : joueurs.map((j) => j.id);
+  const autres = [];
+  for (const j of joueurs) {
+    if (j.id === amis.moi.id || !ids.includes(j.id)) continue;
+    const p = amis.positions.get(j.id);
+    if (!p) continue;
+    const rang = amis.enCourse ? amis.joueurs.indexOf(j.id) : j.rang;
+    autres.push({ ...p, nom: j.nom, engin: j.engin, modele: "sportive", couleur: COULEURS_JOUEURS[rang] ?? COULEURS_JOUEURS[0] });
+  }
+  monde.course.adversaires(autres);
+  if (!amis.enCourse && !$("#course").hidden && amis.vueSalle) majSalle();
+  if (amis.fini !== null) majResultats();
+}
+
+// La salle d'attente : le code, les joueurs, le départ (pour l'hôte).
+function majSalle() {
+  if (!amis || amis.enCourse) return;
+  const { joueurs, hote } = salle(amis.presents);
+  const moi = joueurs.find((j) => j.id === amis.moi.id);
+  if (moi && moi.rang !== amis.rang) {
+    amis.rang = moi.rang;
+    monde.course.relancer({ engin: enginAmis, rang: moi.rang, couleur: COULEURS_JOUEURS[moi.rang], compte: Infinity, fantome: null });
+  }
+  const signature = JSON.stringify([amis.etat, hote, joueurs.map((j) => [j.id, j.nom, j.engin])]);
+  if (signature === amis.signature && !$("#course").hidden) return;
+  amis.signature = signature;
+  amis.vueSalle = true;
+  const code = document.createElement("p");
+  code.className = "code";
+  code.textContent = amis.code;
+  const liste = listeJoueurs(joueurs.map((j) => ({ ...j, droite: j.id === hote ? "hôte" : "" })));
+  const etat = document.createElement("p");
+  etat.className = "petit";
+  etat.textContent = amis.etat === "ouvert"
+    ? `Donne ce code à tes amis (${joueurs.length}/${MAX_JOUEURS}).${hote === amis.moi.id ? "" : " L'hôte donnera le départ."}`
+    : amis.etat === "erreur" ? "📡 Pas de connexion à la salle." : "📡 Connexion…";
+  const boutons = [{ texte: "⬆️ Surface", action: quitterBalade }];
+  if (hote === amis.moi.id) boutons.unshift({ texte: "🚦 Lancer la course", action: lancerPartie });
+  montrerCarteCourse("🏁 Salle d'attente", [code, liste, etat], boutons);
+}
+
+function listeJoueurs(lignes) {
+  const ol = document.createElement("ol");
+  for (const j of lignes) {
+    const li = document.createElement("li");
+    const p = document.createElement("span");
+    p.className = "pastille";
+    p.style.background = COULEURS_JOUEURS[j.rang] ?? "#888";
+    const nom = document.createElement("span");
+    const icones = { voiture: "🏎️", moto: "🏍️", scooter: "🛵", kart: "🏁" };
+    nom.textContent = `${j.place ? `${j.place}. ` : ""}${icones[j.engin] ?? ""} ${j.nom}${j.id === amis.moi.id ? " (toi)" : ""}`;
+    const d = document.createElement("b");
+    d.textContent = j.droite ?? "";
+    li.append(p, nom, d);
+    ol.append(li);
+  }
+  return ol;
+}
+
+function lancerPartie() {
+  if (!amis) return;
+  const { joueurs, hote } = salle(amis.presents);
+  if (hote !== amis.moi.id) return;
+  const partie = amis.partie + 1;
+  const ids = joueurs.map((j) => j.id);
+  amis.canal.envoyer("go", { id: amis.moi.id, partie, joueurs: ids });
+  demarrerPartie(partie, ids);
+}
+
+function demarrerPartie(partie, joueurs) {
+  if (!joueurs.includes(amis.moi.id)) {
+    annoncer("👀 Course lancée sans toi : attends la suivante");
+    return;
+  }
+  amis.partie = partie;
+  amis.joueurs = joueurs;
+  amis.enCourse = true;
+  amis.fini = null;
+  amis.vueSalle = false;
+  amis.positions.clear();
+  const rang = joueurs.indexOf(amis.moi.id);
+  cacherCarteCourse();
+  monde.course.relancer({ engin: enginAmis, rang, couleur: COULEURS_JOUEURS[rang], compte: 3, fantome: null });
+}
+
+function placeDansCourse() {
+  const s = monde.etatPilote();
+  if (!amis || !s) return "";
+  const tous = [{ id: amis.moi.id, s: s.s, fini: s.fini }];
+  for (const id of amis.joueurs) if (id !== amis.moi.id) tous.push({ id, s: amis.positions.get(id)?.s ?? 0, fini: amis.positions.get(id)?.fini ?? null });
+  return `${classement(tous).findIndex((j) => j.id === amis.moi.id) + 1}/${tous.length}`;
+}
+
+function finirCourseAmis(temps) {
+  jingle();
+  amis.fini = temps;
+  amis.signatureResultats = null;
+  majResultats();
+}
+
+// Les résultats, qui se complètent à mesure que les autres arrivent.
+function majResultats() {
+  if (!amis || amis.fini === null) return;
+  const s = monde.etatPilote();
+  const { joueurs, hote } = salle(amis.presents);
+  const noms = new Map(joueurs.map((j) => [j.id, j]));
+  const tous = amis.joueurs.map((id) => {
+    const p = id === amis.moi.id ? { s: s?.s ?? 0, fini: amis.fini } : amis.positions.get(id) ?? { s: 0, fini: null };
+    const j = noms.get(id);
+    return { id, s: p.s, fini: p.fini, nom: j?.nom ?? "Parti", engin: j?.engin, rang: amis.joueurs.indexOf(id) };
+  });
+  const lignes = classement(tous).map((j, k) => ({ ...j, place: k + 1, droite: j.fini !== null ? chrono(j.fini) : noms.has(j.id) ? "en course…" : "parti" }));
+  const signature = JSON.stringify([lignes.map((l) => [l.id, l.droite]), hote]);
+  if (signature === amis.signatureResultats) return;
+  amis.signatureResultats = signature;
+  const boutons = [{ texte: "⬆️ Surface", action: quitterBalade }];
+  if (hote === amis.moi.id) boutons.unshift({ texte: "🔁 Revanche", action: revanche });
+  const attente = document.createElement("p");
+  attente.className = "petit";
+  attente.textContent = hote === amis.moi.id ? "Tu es l'hôte : lance la revanche quand tout le monde est là." : "L'hôte peut lancer une revanche.";
+  const place = lignes.findIndex((l) => l.id === amis.moi.id) + 1;
+  montrerCarteCourse(place === 1 && lignes.length > 1 ? "🏆 Victoire !" : `🏁 Arrivée : ${place}${place === 1 ? "er" : "e"}`, [listeJoueurs(lignes), attente], boutons);
+}
+
+function revanche() {
+  if (!amis) return;
+  amis.enCourse = false;
+  amis.fini = null;
+  lancerPartie();
+}
+
 // Monter une créature de l'enclos (une des cartes qui ont la leur).
 async function chevaucher(id) {
   const carte = cartesTriees(etat).slice(0, CREATURES_MAX).find((c) => c.id === id);
@@ -1112,6 +1431,7 @@ async function debarquer({ suite = null } = {}) {
   $("#pilotage-msg").hidden = true;
   if (type === "course") {
     cacherCarteCourse();
+    quitterSalle();
     notifier(bilan.temps !== null ? `🕳️ Retour à la surface · ⏱ ${chrono(bilan.temps)}` : "🕳️ Retour à la surface");
     course = null;
     return;
@@ -1209,7 +1529,7 @@ const CLAVIER = {
 // En voiture et en jet ski, ↑ et Z accélèrent ; seul Espace fait sauter.
 const GAZ = ["ArrowUp", "z", "w"];
 document.addEventListener("keydown", (e) => {
-  if (!monde.pilote()) return;
+  if (!monde.pilote() || e.target.closest?.("input, textarea")) return;
   const cle = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   tactile = false;
   if (cle === "Shift") touches.boost = monde.pilote() !== "monture";
