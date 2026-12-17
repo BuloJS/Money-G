@@ -263,18 +263,19 @@ function palmiers(S) {
   return g;
 }
 
-// Le chemin de terre, de la brèche au tremplin, et le tremplin en planches.
+// L'entonnoir de terre, du bord de la piste au tremplin, et le tremplin en planches.
 function cheminEtTremplin(S) {
   const g = new THREE.Group();
-  const c = S.chemin;
-  const fin = S.levre;
-  const long = Math.hypot(fin.x - c.x0, fin.z - c.z0);
-  const terre = new THREE.Mesh(new THREE.PlaneGeometry(c.largeur, long), mat(0xa47b52, { flatShading: false }));
-  terre.rotation.order = "YXZ";
-  terre.rotation.set(-Math.PI / 2, S.cap, 0);
-  terre.position.set((c.x0 + fin.x) / 2, 0.035, (c.z0 + fin.z) / 2);
-  terre.receiveShadow = true;
-  g.add(terre);
+  const terreM = mat(0xa47b52, { flatShading: false });
+  for (const v of S.voies) {
+    const long = Math.hypot(v.x1 - v.x0, v.z1 - v.z0);
+    const terre = new THREE.Mesh(new THREE.PlaneGeometry(v.largeur, long + v.largeur * 0.4), terreM);
+    terre.rotation.order = "YXZ";
+    terre.rotation.set(-Math.PI / 2, Math.atan2(v.x1 - v.x0, v.z1 - v.z0), 0);
+    terre.position.set((v.x0 + v.x1) / 2, 0.035, (v.z0 + v.z1) / 2);
+    terre.receiveShadow = true;
+    g.add(terre);
+  }
   // Le tremplin : un plan incliné qui monte jusqu'à la lèvre, sur pilotis.
   const { longueur: L, largeur: W, hauteur: H } = TREMPLIN_SECRET;
   const rampe = new THREE.Group();

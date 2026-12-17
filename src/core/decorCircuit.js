@@ -33,9 +33,9 @@ const dansIle = (x, z, marge) => surIleCircuit(x, z, marge, ILE_CIRCUIT.rayon);
 const BORD = BERME.fin; // le pied extérieur des talus, depuis le milieu de la piste
 function libre(x, z, marge) {
   const acces = routeAcces();
-  const { chemin, porte, levre } = ileSecrete();
+  const { voies, porte } = ileSecrete();
   return dansIle(x, z, 1.2) && surLaPiste(x, z).distance > BORD + marge && distanceSegment(x, z, acces) > acces.largeur / 2 + marge
-    && distanceSegment(x, z, { ...chemin, x1: levre.x, z1: levre.z }) > chemin.largeur / 2 + marge + 1
+    && voies.every((v) => distanceSegment(x, z, v) > v.largeur / 2 + marge + 1)
     && Math.hypot(x - porte.x, z - porte.z) > 4 + marge;
 }
 
@@ -96,7 +96,7 @@ function calculer() {
 
   // Panneaux publicitaires, face à la piste : le long du retour, et dans l'ovale.
   const panneaux = [
-    { a: -32, b: -55, cap: CAP_B, texte: "MONEY-G" },
+    { a: 2, b: -55, cap: CAP_B, texte: "MONEY-G" }, // après l'entonnoir secret
     { a: 40, b: -53.5, cap: CAP_B, texte: "🏁 GRAND PRIX" },
     { a: -30, b: 31, cap: CAP_PISTE + Math.PI, texte: "🪙 VILLAGE" },
     { a: 30, b: 31, cap: CAP_PISTE + Math.PI, texte: "🚀 TURBO" },
@@ -104,7 +104,8 @@ function calculer() {
   for (const p of panneaux) {
     const ax = Math.cos(p.cap);
     const az = -Math.sin(p.cap);
-    for (const s of [-1, 1]) obstacles.push({ x: p.x + ax * s * 1.6, z: p.z + az * s * 1.6, r: 0.25, h: 99 });
+    // Les poteaux (le panneau fait 3,5 m) : en l'air, on passe au-dessus.
+    for (const s of [-1, 1]) obstacles.push({ x: p.x + ax * s * 1.6, z: p.z + az * s * 1.6, r: 0.25, h: 3.5 });
     occupe.push({ x: p.x, z: p.z, r: 2.8 });
   }
 

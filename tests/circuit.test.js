@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   ILE_CIRCUIT, PISTE, PONT, contourCircuit, hauteurPont, jonction, longueurPiste, hauteurSol, piste, surLaPiste, surLePont, surface, chemins, EMPLACEMENTS,
-  capPiste, routeAcces, VERSION_PISTE, BERME, RELIEF, SECRET, ileSecrete, surIleSecrete, surIleCircuit, ouvertureBerme, profilBerme,
+  capPiste, routeAcces, VERSION_PISTE, BERME, RELIEF, SECRET, ileSecrete, surIleSecrete, surIleCircuit, ouvertureBerme, profilBerme, versIleSecrete, TREMPLIN_SECRET,
 } from "../src/core/geographie.js";
 import { nouveauParachute } from "../src/core/parachute.js";
 import { courbure, decorCircuit } from "../src/core/decorCircuit.js";
@@ -298,9 +298,9 @@ test("talus : une pente qui se redresse, une crête, un dos ; effacés à la rou
     const c = capPiste(i);
     return [-1, 1].some((k) => ouvertureBerme(pts[i].x + Math.cos(c) * k * BERME.sommet, pts[i].z - Math.sin(c) * k * BERME.sommet) < 0.5);
   });
-  // À la route d'accès, et à la brèche secrète (étroite, en biais).
-  assert.ok(ouverts.length >= 3 && ouverts.length <= 24, `${ouverts.length} points ouverts`);
-  for (const i of ouverts) assert.ok(Math.abs(i - j) <= 9 || (i - SECRET.indice >= -2 && i - SECRET.indice <= 10), `ouvert en ${i}`);
+  // À la route d'accès, et le long de l'entonnoir secret (côté large).
+  assert.ok(ouverts.length >= 3 && ouverts.length <= 40, `${ouverts.length} points ouverts`);
+  for (const i of ouverts) assert.ok(Math.abs(i - j) <= 9 || (i >= SECRET.ouverture - 3 && i - SECRET.indice <= 12), `ouvert en ${i}`);
   // Le talus est bien dans le sol (la voiture y monte) et ne mord jamais la piste.
   const i = 400;
   const c = capPiste(i);
@@ -534,14 +534,53 @@ test("île secrète : à l'écart, sans pont, visible du circuit ; la brèche ou
   assert.equal(surface((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2), "terre");
 });
 
-test("île secrète : le tremplin à fond avec le boost y envoie ; à fond sans boost, plouf et retour au garage", () => {
-  const sans = sauter(surLeChemin(VITESSES.terre), plancher);
-  assert.ok(sans.types.includes("secret") && sans.types.includes("plouf"), sans.types.join(","));
-  assert.ok(Math.hypot(sans.s.x - DEPART_GARAGE.x, sans.s.z - DEPART_GARAGE.z) < 0.01, "au garage");
+test("île secrète : à fond, le tremplin y envoie (loin avec le boost) ; trop lent, plouf et retour au garage", () => {
+  const lent = sauter(surLeChemin(16), { ...plancher, gaz: false });
+  assert.ok(lent.types.includes("secret") && lent.types.includes("plouf"), lent.types.join(","));
+  assert.ok(Math.hypot(lent.s.x - DEPART_GARAGE.x, lent.s.z - DEPART_GARAGE.z) < 0.01, "au garage");
+  const fond = sauter(surLeChemin(VITESSES.terre), plancher);
+  assert.ok(fond.types.includes("decouverte"), fond.types.join(","));
+  assert.ok(surIleSecrete(fond.s.x, fond.s.z));
   const avec = sauter(surLeChemin(VITESSES.terre), { ...plancher, boost: true });
-  assert.ok(avec.types.includes("decouverte"), avec.types.join(","));
-  assert.ok(surIleSecrete(avec.s.x, avec.s.z));
   assert.ok(avec.s.secret.decouverte);
+  assert.ok(versIleSecrete(avec.s.x, avec.s.z).u > versIleSecrete(fond.s.x, fond.s.z).u + 8, "plus loin avec le boost");
+});
+
+test("île secrète : le tremplin se monte (on décolle de la lèvre, à sa hauteur)", () => {
+  const S = ileSecrete();
+  let s = surLeChemin(VITESSES.terre);
+  let haut = 0;
+  let decolle = null;
+  for (let k = 0; k < 120 && !decolle; k++) {
+    const r = pasVoiture(s, plancher, DT, k * DT);
+    s = r.etat;
+    if (!s.enLair) haut = Math.max(haut, s.y);
+    if (r.evenements.some((e) => e.type === "secret")) decolle = s;
+  }
+  assert.ok(haut > TREMPLIN_SECRET.hauteur * 0.7, `monte la rampe (${haut.toFixed(2)} m)`);
+  assert.ok(decolle && decolle.y >= TREMPLIN_SECRET.hauteur - 0.1);
+  assert.ok(Math.hypot(decolle.x - S.levre.x, decolle.z - S.levre.z) < 1.5, "à la lèvre");
+});
+
+test("île secrète : depuis la ligne droite du fond, à fond, on glisse dans l'entonnoir et l'on atterrit sur l'île", () => {
+  const S = ileSecrete();
+  const pts = piste();
+  const { obstacles, tremplins } = decorCircuit();
+  const i0 = SECRET.ouverture - 8;
+  let s = { ...nouvelleVoiture({ x: pts[i0].x, z: pts[i0].z, cap: capPiste(i0) }), v: VITESSES.piste };
+  const types = [];
+  for (let k = 0; k < 400 && !types.some((t) => ["plouf", "atterrissage", "rate", "ejection"].includes(t)); k++) {
+    // On suit la piste, puis dès l'ouverture on vise le tremplin, en douceur.
+    const p = surLaPiste(s.x, s.z);
+    const vise = p.indice >= SECRET.ouverture ? Math.atan2(S.tremplin.x - s.x, S.tremplin.z - s.z) : capPiste(p.indice + 6);
+    const ecart = Math.atan2(Math.sin(vise - s.cap), Math.cos(vise - s.cap));
+    const r = pasVoiture(s, { ...plancher, gauche: ecart > 0.05, droite: ecart < -0.05 }, DT, k * DT, obstacles, tremplins);
+    s = r.etat;
+    types.push(...r.evenements.map((e) => e.type));
+  }
+  assert.ok(types.includes("secret"), types.join(","));
+  assert.ok(types.includes("decouverte"), types.join(","));
+  assert.ok(surIleSecrete(s.x, s.z));
 });
 
 test("île secrète : le tunnel de la cascade ressort près de la brèche, puis marche dans les deux sens", () => {

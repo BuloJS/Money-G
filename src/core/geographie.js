@@ -248,7 +248,7 @@ export function routeAcces() {
 // (on y glisse, et lancé on décolle de la crête), une crête, puis un dos plus
 // raide qui redescend. Ils s'effacent là où la route d'accès rejoint la piste.
 // Distances au milieu de la piste, en mètres.
-export const BERME = { debut: PISTE.largeur / 2 + 0.6, pente: 2.2, hauteur: 2, crete: 0.4, dos: 1.2 };
+export const BERME = { debut: PISTE.largeur / 2 + 0.6, pente: 2.6, hauteur: 3.4, crete: 0.4, dos: 1.2 };
 BERME.sommet = BERME.debut + BERME.pente + BERME.crete / 2; // le milieu de la crête
 BERME.fin = BERME.debut + BERME.pente + BERME.crete + BERME.dos;
 
@@ -265,9 +265,12 @@ export function profilBerme(d) {
 export function ouvertureBerme(x, z) {
   const r = routeAcces();
   const acces = (distanceSegment(x, z, r) - (r.largeur / 2 + 0.4)) / 2.5;
-  // La brèche secrète : étroite, aux bords francs.
-  const b = ileSecrete().breche;
-  const breche = (distanceSegment(x, z, b) - b.largeur / 2) / 0.8;
+  // L'entonnoir secret, aux bords francs.
+  const S = ileSecrete();
+  let breche = 1;
+  if (Math.hypot(x - S.breche.x0, z - S.breche.z0) < 32) {
+    for (const v of S.voies) breche = Math.min(breche, (distanceSegment(x, z, v) - v.largeur / 2) / 0.8);
+  }
   return Math.max(0, Math.min(1, acces, breche));
 }
 
@@ -373,6 +376,11 @@ export const SECRET = {
   biais: Math.PI / 4, // le chemin part en biais, vers le large
   largeurBreche: 3.4,
   largeurChemin: 3.2,
+  // L'entonnoir : le talus est ouvert le long de la piste depuis cet indice
+  // (juste après la colline) jusqu'à la brèche ; on quitte la piste en douceur,
+  // sans lâcher la vitesse, et tout converge vers le tremplin.
+  ouverture: 248,
+  largeurVoie: 4.5,
   saut: 29, // de la lèvre du tremplin à l'herbe de l'île (m)
   demiLong: 46, // l'île, ovale, allongée dans l'axe du saut
   demiLarge: 30,
@@ -383,7 +391,8 @@ export const SECRET = {
   tour: { u: 17, w: -22 },
   manche: { u: -30, w: -22 },
 };
-export const TREMPLIN_SECRET = { longueur: 5, largeur: 3, hauteur: 2.4 };
+// Large et haut : on y monte à fond, et l'on décolle de la lèvre, à 3,6 m.
+export const TREMPLIN_SECRET = { longueur: 6, largeur: 6, hauteur: 3.6 };
 
 let SECRETE = null;
 // Tout ce qui se calcule d'après la piste : la brèche, le chemin, le
@@ -410,24 +419,49 @@ export function ileSecrete() {
   const breche = { x0: A0.x, z0: A0.z, ...(() => { const b = le(12); return { x1: b.x, z1: b.z }; })(), largeur: SECRET.largeurBreche };
   const debutRampe = le(t - 0.3 - L);
   const chemin = { x0: A0.x, z0: A0.z, x1: debutRampe.x, z1: debutRampe.z, largeur: SECRET.largeurChemin };
+  // L'entonnoir : du bord de la piste (de l'indice `ouverture` à un peu après
+  // la brèche) jusqu'au pied du tremplin, et le tremplin lui-même.
+  const bordPiste = (k) => {
+    const ck = capPiste(k, pts);
+    let n = { x: Math.cos(ck), z: -Math.sin(ck) };
+    if (n.x * N.x + n.z * N.z < 0) n = { x: -n.x, z: -n.z };
+    return { x: pts[k].x + n.x * bord, z: pts[k].z + n.z * bord };
+  };
+  const voies = [];
+  for (let k = SECRET.ouverture; k <= i + 2; k += 2) {
+    const e = bordPiste(k);
+    voies.push({ x0: e.x, z0: e.z, x1: debutRampe.x, z1: debutRampe.z, largeur: SECRET.largeurVoie });
+  }
+  voies.push({ x0: debutRampe.x, z0: debutRampe.z, x1: levre.x, z1: levre.z, largeur: TREMPLIN_SECRET.largeur });
+  const debutOuverture = bordPiste(SECRET.ouverture - 3);
   const centre = { x: levre.x + H.x * (SECRET.saut + SECRET.demiLong), z: levre.z + H.z * (SECRET.saut + SECRET.demiLong) };
   const depuis = (u, w) => ({ x: centre.x + H.x * u + H.z * w, z: centre.z + H.z * u - H.x * w });
-  // La porte est à côté du chemin, du côté opposé à la course (loin du
-  // talus) ; elle regarde le chemin, et l'on en sort vers lui.
+  // La porte est à côté de l'entonnoir, côté aval (l'amont est ouvert) ;
+  // elle regarde l'entonnoir, et l'on en sort vers lui.
   let P = { x: H.z, z: -H.x };
-  if (P.x * T.x + P.z * T.z > 0) P = { x: -P.x, z: -P.z };
-  const porte = { x: A0.x + H.x * 6 + P.x * 3.8, z: A0.z + H.z * 6 + P.z * 3.8 };
+  if (P.x * T.x + P.z * T.z < 0) P = { x: -P.x, z: -P.z };
+  const porte = { x: A0.x + H.x * 14 + P.x * 6, z: A0.z + H.z * 14 + P.z * 6 };
   const capPorte = Math.atan2(-P.x, -P.z);
   const v = SECRET.volcan;
   const bouche = depuis(v.u - v.rayon + 0.5, v.w);
   const sortieIle = depuis(v.u - v.rayon - 3.5, v.w);
   SECRETE = {
-    centre, cap, H, depuis, tremplin, levre, breche, chemin, pneus: { x: A0.x - T.x * 2.8 + N.x * 1.1, z: A0.z - T.z * 2.8 + N.z * 1.1 },
-    // Sorti du tunnel, on est sur le chemin, tourné vers la brèche.
-    porte: { ...porte, cap: capPorte, sortie: { x: porte.x - P.x * 3.8, z: porte.z - P.z * 3.8, cap: cap + Math.PI } },
+    centre, cap, H, depuis, tremplin, levre, breche, chemin, voies,
+    // La pile de pneus rouges marque le début de l'ouverture.
+    pneus: { x: debutOuverture.x + N.x * 1.4, z: debutOuverture.z + N.z * 1.4 },
+    // Sorti du tunnel, on est dans l'entonnoir, tourné vers la piste.
+    // (un peu écarté du tremplin, qu'on longe en revenant vers la piste)
+    porte: { ...porte, cap: capPorte, sortie: { x: porte.x - P.x * 2.4, z: porte.z - P.z * 2.4, cap: Math.atan2(-H.x + 0.2 * P.x, -H.z + 0.2 * P.z) } },
     bouche: { ...bouche, sortie: { ...sortieIle, cap: cap + Math.PI } },
   };
   return SECRETE;
+}
+
+// Dans l'entonnoir de terre qui mène au tremplin secret (hors de la piste).
+export function dansEntonnoir(x, z) {
+  const S = ileSecrete();
+  if (Math.hypot(x - S.breche.x0, z - S.breche.z0) > 32) return false;
+  return S.voies.some((v) => distanceSegment(x, z, v) <= v.largeur / 2);
 }
 
 export function versIleSecrete(x, z) {
@@ -527,7 +561,7 @@ export function surface(x, z) {
   }
   if (circuit && surLaPiste(x, z).distance <= PISTE.largeur / 2) return "piste";
   if (r0 <= PLACE.rayon || routes().some((s) => distanceSegment(x, z, s) <= s.largeur / 2)) return "route";
-  if (circuit && distanceSegment(x, z, ileSecrete().chemin) <= SECRET.largeurChemin / 2) return "terre";
+  if (circuit && dansEntonnoir(x, z)) return "terre";
   if (village) return r0 <= RAYON_ILE * contourIle(a0) ? "herbe" : "sable";
   return r1 <= ILE_CIRCUIT.rayon * c ? "herbe" : "sable";
 }

@@ -33,8 +33,12 @@ const ACCELERATION = { normale: 10, turbo: 14, boost: 18 };
 // se remet doucement parallèle à la piste : on glisse le long du talus.
 // Braquer vers le haut, c'est vouloir sortir.
 const LONGER = 3; // par seconde, fois la pente
-// Décoller d'une crête : un saut, pas une catapulte.
-const ENVOL_MAX = 3.5;
+// Décoller d'une crête : un saut.
+const ENVOL_MAX = 6;
+// Le haut d'un talus fait quarter-pipe : monté vite (sans la vitesse
+// d'éjection), on s'envole tout droit au-dessus de la crête, puis on retombe
+// sur la face. `seuil` : vitesse vers le haut de la face, `max` : envol (m/s).
+const AIR_TALUS = { seuil: 3, max: 9, haut: 0.4 };
 // Décoller de la colline de la piste : un vrai petit saut.
 const ENVOL_COLLINE = 7;
 const ROUE_LIBRE = 3; // m/s², accélérateur lâché
@@ -55,9 +59,10 @@ const AIMANT = { portee: 22, force: 1.6 };
 // que la courbe soit plus large (en virage tenu, les deux tournent ensemble).
 const ADHERENCE = { piste: 5, route: 5, herbe: 4, terre: 4, sable: 3 }; // par seconde
 // Le tremplin secret : il envoie d'autant plus loin qu'on va vite. À fond
-// avec le boost (150 km/h et plus), on atteint l'île secrète ; sinon, plouf.
-export const ELAN_SECRET = 0.43; // vitesse verticale, fois la vitesse
-export const VITESSE_SECRET = 150 / 6;
+// (120 km/h et plus), on atteint l'île secrète, et loin dedans avec le boost ;
+// vers 110 km/h, la plage ; plus lent, plouf.
+export const ELAN_SECRET = 0.46; // vitesse verticale, fois la vitesse (au départ de la lèvre)
+export const VITESSE_SECRET = 120 / 6;
 const FREIN_GLISSE = 5; // m/s², fois le sinus de l'angle de glisse
 // Plus de tolérance à l'arrivée que le jet ski : les figures ratées sont rares.
 const TOLERANCE = 0.3;
@@ -203,7 +208,9 @@ function rouler(s, entrees, dt, t, obstacles, tremplins) {
 
   ejection(e, ax, az, evenements);
   crete(e, ax, az);
-  if (!e.enLair) tremplin(e, tremplins, evenements);
+  if (!e.enLair) quartDeTube(e, evenements);
+  e.rampe = 0;
+  if (!e.enLair) tremplin(e, tremplins, evenements, dt);
 
   // ⤴ : un petit saut ; en l'air, une vrille de plus à chaque appui.
   if (entrees.saut) {
@@ -215,7 +222,8 @@ function rouler(s, entrees, dt, t, obstacles, tremplins) {
   }
 
   const eau = surface(e.x, e.z) === null;
-  const ici = eau && e.enLair ? NIVEAU_MER : hauteurSol(e.x, e.z);
+  // Sur le tremplin secret, on roule sur sa pente (`rampe` : sa hauteur ici).
+  const ici = eau && e.enLair ? NIVEAU_MER : hauteurSol(e.x, e.z) + (e.enLair ? 0 : e.rampe);
   if (e.enLair) {
     e.tAir += dt;
     e.vy -= GRAVITE * dt;
@@ -289,16 +297,21 @@ function secrets(e, evenements) {
 
 // Sur un tremplin, assez dans l'axe : on décolle d'autant plus haut qu'on va
 // vite. Par le côté, il repousse comme un mur.
-function tremplin(e, tremplins, evenements) {
+function tremplin(e, tremplins, evenements, dt) {
   const sous = tremplinSous(e, tremplins);
   if (!sous) return;
   const { tremplin: b, dansLAxe, u, w, ax, az } = sous;
   if (b.secret) {
-    // Le tremplin secret : dans son sens, droit vers l'île.
+    // Le tremplin secret : dans son sens, on le monte droit vers l'île, et
+    // l'on décolle de la lèvre, de toute sa hauteur.
     const dansLeSens = Math.sin(e.dir) * ax + Math.cos(e.dir) * az;
     if (dansLeSens > 0.5 && e.v > 3) {
       e.cap = e.dir = b.rot;
-      decoller(e, ELAN_SECRET * e.v, evenements, "secret");
+      const k = Math.max(0, Math.min(1, (u + b.longueur / 2) / b.longueur));
+      if (u + e.v * dt >= b.longueur / 2) {
+        e.y = hauteurSol(e.x, e.z) + b.hauteur;
+        decoller(e, ELAN_SECRET * e.v, evenements, "secret");
+      } else e.rampe = b.hauteur * k;
       return;
     }
   } else if (b.sortie) {
@@ -434,6 +447,31 @@ function crete(e, ax, az) {
     } else e.v = 0;
   }
   if (e.enLair && e.vy > 0) e.vy = 0;
+}
+
+// Tout en haut de la face, en montant vite (mais pas assez pour l'éjection) :
+// on décolle à la verticale, la vitesse vers l'extérieur part en hauteur ; on
+// garde celle le long du talus.
+function quartDeTube(e, evenements) {
+  if (e.parachute || (e.vy ?? 0) < AIR_TALUS.seuil || !surIleCircuit(e.x, e.z, -12)) return;
+  const pts = piste();
+  const p = surLaPiste(e.x, e.z, pts);
+  if (p.distance < BORD_CRETE - AIR_TALUS.haut || p.distance > BORD_CRETE || ouvertureBerme(e.x, e.z) < 0.5) return;
+  const c = pts[p.indice];
+  const nx = (e.x - c.x) / (p.distance || 1);
+  const nz = (e.z - c.z) / (p.distance || 1);
+  let vx = Math.sin(e.dir) * e.v;
+  let vz = Math.cos(e.dir) * e.v;
+  const dehors = vx * nx + vz * nz;
+  if (dehors <= 0.5 || dehors >= VITESSE_EJECTION) return;
+  vx -= dehors * nx;
+  vz -= dehors * nz;
+  const v = Math.hypot(vx, vz);
+  if (v > 0.5) {
+    e.dir = Math.atan2(vx, vz);
+    e.v = v;
+  } else e.v = 0;
+  decoller(e, Math.min(AIR_TALUS.max, e.vy + dehors * 0.3), evenements, "envol");
 }
 
 // Sur la face d'un talus, côté piste, en montant vers la crête sans la

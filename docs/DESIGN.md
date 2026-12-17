@@ -498,14 +498,19 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      en montant ne lance rien. **Une figure réussie donne un turbo 🚀** (+6 m/s, 1,8 s par
      figure, 3,6 s au plus) ; retomber au milieu d'une figure (tolérance 0,3 tour) fait caler.
    - **Arène de talus** (`BERME` dans `core/geographie.js`) : des deux côtés, 0,6 m après
-     le bord, un talus de 2 m : une face de 2,2 m qui se redresse (béton clair, panneaux
+     le bord, un talus de 3,4 m : une face de 2,6 m qui se redresse (béton clair, panneaux
      bleus et blancs), une crête de 0,4 m rouge et blanche, un dos d'herbe de 1,2 m ; effacé
      à la jonction de la route d'accès. Le sol monte vraiment (`hauteurSol`) : la pesanteur
      tire vers le bas de la pente (vitesse et direction, pas le nez), grimper coûte de la
      vitesse. Volant lâché ou tourné vers la piste, le nez se remet le long du talus : on
      **glisse** dessus et la pente ramène sur la piste ; étincelles quand on frotte haut et
      vite. La **crête retient comme un mur** : on perd la vitesse vers l'extérieur, on garde
-     celle le long du talus. **Du milieu de l'ovale**, on remonte le dos et l'on redescend
+     celle le long du talus. **Quarter-pipe** : monté vite (un coup de volant vers le talus,
+     puis lâcher), tout en haut de la face on **s'envole à la verticale** au-dessus de la
+     crête (jusqu'à 9 m/s vers le haut, environ 6 m au-dessus de la piste) : la vitesse
+     vers l'extérieur part en hauteur, on garde celle le long du talus, on peut placer une
+     figure et l'on retombe sur la face. Foncer droit dessus reste l'éjection.
+     **Du milieu de l'ovale**, on remonte le dos et l'on redescend
      sur la piste (pas d'envol en plongeant vers la piste).
    - **Relief** (`RELIEF` dans `core/geographie.js`) : les **deux grandes courbes sont
      relevées** (bord extérieur à 1,7 m, un peu en cuvette, entrée progressive sur 16
@@ -520,7 +525,7 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      (longer le talus à fond n'éjecte pas), au sol comme en l'air ; ailleurs la crête retient. Le **tremplin rouge
      de sortie**, au bord de la piste au bout de la ligne droite du fond (le milieu reste
      libre) : pris dans le sens de la course, il dévie de 0,35 rad vers la mer et envoie toujours par-dessus la crête, très haut. Le pilote monte à environ
-     35 m (on voit les deux îles), la voile s'ouvre au sommet, puis on descend à 2,8 m/s en
+     45 m (on voit les trois îles), la voile s'ouvre au sommet, puis on descend à 2,8 m/s en
      avançant à 7 m/s : gauche/droite pour tourner, les deux (ou ↓) pour planer (1,4 m/s),
      ⤴ replie la voile 1,5 s pour piquer. La voiture vide continue sa course en tonneaux.
      **Posé sur une île**, la voiture réapparaît à côté ; **dans l'eau**, plouf et retour en
@@ -536,12 +541,16 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
    - **Île secrète** (`SECRET` et `ileSecrete()` dans `core/geographie.js`, rendu
      `rendu/ileSecrete.js`) : une petite île ovale (92 × 60 m) derrière l'île du circuit,
      côté large, **visible mais sans pont** ; le jet ski n'y va pas.
-     - **L'aller** : une **brèche** étroite (3,4 m) dans le talus extérieur de la ligne
-       droite du fond, juste après la colline, en biais (45°), cachée derrière une pile de
-       pneus. Un **chemin de terre** (sol `terre`, aussi rapide que l'herbe) mène au
-       **tremplin secret** en planches, au bord de l'eau. Il envoie d'autant plus loin qu'on
-       va vite (vitesse verticale 0,43 × la vitesse) : il faut **au moins 150 km/h**, donc
-       le **boost** (ou un turbo) ; à 130 km/h, plouf. En l'air on survole la mer ;
+     - **L'aller**, depuis le circuit, à pleine vitesse : juste après la colline, le talus
+       extérieur de la ligne droite du fond s'ouvre en **entonnoir** (de l'indice 248 à la
+       brèche, 262 ; une pile de pneus rouges en marque le début). On quitte la piste en
+       douceur sans lâcher l'accélérateur ; la terre (sol `terre`, aussi rapide que
+       l'herbe) converge vers le **tremplin secret** en planches, au bord de l'eau :
+       **6 m de large, 3,6 m de haut**. On le **monte** (la voiture suit sa pente, il
+       accepte une arrivée jusqu'à 60° de biais et remet dans l'axe) et l'on **décolle de
+       la lèvre**, de toute sa hauteur, d'autant plus loin qu'on va vite (vitesse verticale
+       0,46 × la vitesse). **À fond (120 km/h), on atteint l'île** ; avec le boost, loin
+       dedans ; vers 110 km/h, la plage ; plus lent, plouf. En l'air on survole la mer ;
        **retomber dans l'eau** : plouf, retour au garage (records, jauge, meilleur tour et
        secrets gardés).
      - **Sur l'île** : on roule librement. Un **aérodrome** (piste goudronnée de 66 m,
@@ -549,8 +558,9 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
        cratère ; ses pentes freinent et font redescendre) et, à son pied, une **falaise et
        sa cascade** (eau qui défile, bassin) ; des palmiers.
      - **Le retour** : derrière la cascade, un **tunnel sous la mer**. On y entre en roulant
-       dedans ; instantané (fondu au noir), on ressort lancé (≥ 9 m/s) sur le chemin, tourné
-       vers la brèche. Il ressort par une **porte dans un rocher** à côté du chemin, fermée
+       dedans ; instantané (fondu au noir), on ressort lancé (≥ 9 m/s) dans l'entonnoir,
+       tourné vers la piste. Il ressort par une **porte dans un rocher** côté aval du
+       tremplin, près de la plage, fermée
        (planches et ferrures) tant qu'on n'a pas pris le tunnel depuis la cascade ; ensuite
        elle est ouverte et marche dans les deux sens.
      - **Découverte** : poser les roues sur l'herbe de l'île (par le saut, le tunnel, ou en

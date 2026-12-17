@@ -594,7 +594,7 @@ export function panneauCircuit(ctx) {
       <li><b>Sauter</b> : bouton ⤴ (Espace), ou les tremplins de la piste. Volant lâché face à un tremplin, tu y vas tout droit.</li>
       <li><b>Figures</b> en l'air : ⤴ vrille, un côté tonneau, les deux salto. Retombe bien et c'est un turbo 🚀 ; pas finie, tu cales.</li>
       <li><b>Boost</b> : tiens 🚀 (Maj) pour filer à 180 km/h ; la jauge tient 2,5 s, se recharge toute seule, et une figure réussie la remplit.</li>
-      <li><b>Talus</b> : monte dessus en biais, tu glisses le long et la pente te ramène sur la piste. La crête retient comme un mur… sauf si tu fonces droit dessus à plus de 70 km/h (ou en l'air, avec le tremplin rouge qui t'envoie vers la mer) : éjection en parachute 🪂. Tourne pour viser une île, les deux côtés pour planer, ⤴ pour piquer. Posé sur une île, la voiture te rejoint ; dans l'eau, retour à la maison.</li>
+      <li><b>Talus</b> (3,4 m) : monte dessus en biais, tu glisses le long et la pente te ramène sur la piste. Un coup de volant vers le talus, puis lâche : tout en haut, tu t'envoles au-dessus de la crête (place une figure !). La crête retient comme un mur… sauf si tu fonces droit dessus à plus de 70 km/h (ou en l'air, avec le tremplin rouge qui t'envoie vers la mer) : éjection en parachute 🪂. Tourne pour viser une île, les deux côtés pour planer, ⤴ pour piquer. Posé sur une île, la voiture te rejoint ; dans l'eau, retour à la maison.</li>
       <li><b>Relief</b> : les deux grandes courbes sont relevées, tiens-les à fond ; la colline du fond fait décoller : place une figure.</li>
       <li><b>Au milieu de l'ovale</b> ? Fonce vers la piste : tu remontes le talus et tu redescends dessus.</li>
       <li>L'herbe ne ralentit pas ; seul le sable freine un peu.</li>
@@ -642,7 +642,7 @@ export function panneauAvion(ctx) {
 
 // L'île secrète : un indice tant qu'on ne l'a pas trouvée, puis ce qu'on sait.
 function ligneSecret(secret = {}) {
-  if (!secret.decouverte) return `<p class="discret">🤫 On raconte qu'une île se cache derrière le circuit… et qu'un passage y mène, pour qui va assez vite.</p>`;
+  if (!secret.decouverte) return `<p class="discret">🤫 On raconte qu'une île se cache derrière le circuit… Après la colline du fond, guette les pneus rouges : le talus s'ouvre. Reste à fond !</p>`;
   return `<p>🗺️ <b>Île secrète découverte</b> · ${secret.tunnel ? "🕳️ tunnel ouvert : la porte près de la brèche y mène" : "la cascade cache peut-être quelque chose…"} · ✈️ un aérodrome t'y attend</p>`;
 }
 

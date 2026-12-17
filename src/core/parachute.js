@@ -5,7 +5,7 @@
 import { NIVEAU_MER, hauteurSol, surIleCircuit, surIleSecrete, surface } from "./geographie.js";
 
 export const PARACHUTE = {
-  ejection: 26, // m/s vers le haut : environ 35 m au sommet (avec le saut)
+  ejection: 30, // m/s vers le haut : environ 45 m au sommet (avec le saut)
   gravite: 14,
   chute: 2.8, // m/s, voile ouverte
   chuteFrein: 1.4, // en freinant : on plane
