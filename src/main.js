@@ -25,7 +25,7 @@ import { accesInterieur, contenuBar, contenuBourse, contenuCinema, contenuMairie
 import { messageSaut, noterBalade, validerJeux } from "./core/jetski.js";
 import { bullePoints } from "./core/figures.js";
 import { titreDe, panneauAvion, panneauBatiment, panneauCartes, panneauCircuit, panneauDeco, panneauJetski, panneauParcelle } from "./ui/panneaux.js";
-import { chrono, noterCircuit, noterSecret } from "./core/voiture.js";
+import { ENGINS, chrono, noterCircuit, noterSecret } from "./core/voiture.js";
 import { solSous } from "./core/parachute.js";
 import { noterVol } from "./core/avion.js";
 import { activerSon, ambianceVehicule, clic, envol, jingle, moteurAvion, moteurJetski, notesCombo, plouf, preparerSon, reception, regimeAvion, regimeJetski, regimeVoiture, sonActif } from "./ui/son.js";
@@ -61,6 +61,7 @@ const monde = creerMonde($("#scene"), { surChoix: choisir, bulle: $("#bulle"), f
 if (DEMO) {
   window.moneyG = {
     pilote: () => monde.etatPilote(),
+    ouvrir: (id) => ouvrir(id),
     essai: async (type, options = {}) => {
       const surEvenement = { voiture: surEvenementVoiture, avion: surEvenementAvion, jetski: surEvenementBalade }[type];
       if (!(await monde.piloter(type, { modele: "sportive", secret: { decouverte: true, tunnel: true }, ...options, commandes: lireCommandes, surEvenement }))) return;
@@ -508,7 +509,7 @@ $("#panneau-corps").addEventListener("click", async (e) => {
   } else if (action === "piloter") {
     piloter();
   } else if (action === "conduire") {
-    conduire();
+    conduire(bouton.dataset.engin);
   } else if (action === "voler") {
     voler();
   } else if (action === "monter") {
@@ -745,7 +746,7 @@ function majHud() {
     const turbo = s.turbo > 0 ? " · 🚀" : "";
     $("#pilotage-hud").textContent = `${Math.round(Math.abs(s.v) * 6)} km/h${enCours}${meilleur}${turbo}`;
     majJauge(s);
-    regimeVoiture(s.v, s.enLair, s.booste || s.turbo > 0);
+    regimeVoiture(s.v, s.enLair, s.booste || s.turbo > 0, s.engin);
     const derape = !s.enLair && (s.sol === "piste" || s.sol === "route") && Math.abs(s.glisse ?? 0) > 0.14 && s.v > 6;
     ambianceVehicule({
       vent: s.enLair ? Math.min(1, 0.35 + s.tAir * 0.6) : Math.max(0, (Math.abs(s.v) - 20) / 10) * 0.4,
@@ -933,17 +934,22 @@ async function piloter() {
 }
 
 // Conduire sa voiture, du garage jusqu'au circuit.
-async function conduire() {
+// `type` : voiture (déclarée au garage), moto, scooter ou kart (gratuits).
+async function conduire(type = "voiture") {
   const v = voitureDe(etat);
-  if (!v || monde.dedans() || monde.pilote()) return;
+  if (!ENGINS[type] || (type === "voiture" && !v) || monde.dedans() || monde.pilote()) return;
   ouvrir(null);
   fermerFiche();
   recordCircuit = validerJeux(etat.jeux).circuit.tour;
-  const modele = modeleVoiture(v.valeur).id;
+  const modele = v ? modeleVoiture(v.valeur).id : "citadine";
   const secret = validerJeux(etat.jeux).secret;
-  if (!(await monde.piloter("voiture", { modele, secret, commandes: lireCommandes, surEvenement: surEvenementVoiture }))) return;
+  if (!(await monde.piloter("voiture", { modele, engin: type, secret, commandes: lireCommandes, surEvenement: surEvenementVoiture }))) return;
   moteurJetski(true); // le même petit moteur, réglé pour la voiture
   montrerPilotage("voiture");
+  if (ENGINS[type].deuxRoues) {
+    const aide = $("#pilotage-aide").firstChild;
+    aide.textContent = aide.textContent.replace("🚀 boost", "🚀 boost sur la roue arrière");
+  }
 }
 
 // Monter une créature de l'enclos (une des cartes qui ont la leur).

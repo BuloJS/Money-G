@@ -109,6 +109,18 @@ function sectionMaison(ctx) {
     ${lien(ctx, "/Finance/", "Ouvrir Finance")}`;
 }
 
+// Rouler jusqu'au circuit : la voiture (si elle est déclarée), et la moto,
+// le scooter, le kart, gratuits, toujours là.
+function boutonsRouler(voiture) {
+  const b = (engin, texte, principal = false) =>
+    `<button class="bouton${principal ? " principal" : ""}" data-action="conduire" data-engin="${engin}">${texte}</button>`;
+  return `<p class="discret">Rouler jusqu'au circuit :</p>
+    <div class="rouler">
+      ${voiture ? b("voiture", "🏎️ Ma voiture", true) : ""}
+      ${b("moto", "🏍️ Moto")}${b("scooter", "🛵 Scooter")}${b("kart", "🏁 Kart")}
+    </div>`;
+}
+
 // Le garage : la voiture se déclare ici (oui / non, valeur estimée).
 function sectionGarage(ctx) {
   const v = ctx.voiture;
@@ -120,7 +132,7 @@ function sectionGarage(ctx) {
   const total = p && v
     ? `<div class="ligne total"><span>Patrimoine total<small>détail à la Mairie</small></span><strong>${euros(p.total)}</strong></div>`
     : "";
-  const conduire = v ? `<p><button class="bouton principal large" data-action="conduire">🏎️ Conduire jusqu'au circuit</button></p>` : "";
+  const conduire = boutonsRouler(v);
   return `
     <section>
       <h3>Garage</h3>
@@ -578,9 +590,8 @@ export function panneauJetski(ctx) {
 // ctx : { voiture (déclarée ou null), tour (meilleur, secondes, 0 = aucun), tours, chrono (fn) }
 
 export function panneauCircuit(ctx) {
-  const action = ctx.voiture
-    ? `<p><button class="bouton principal large" data-action="conduire">🏎️ Conduire jusqu'au circuit</button></p>`
-    : `<p class="discret">Déclare ta voiture dans le garage (panneau de la Maison 🏠) pour venir rouler ici.</p>`;
+  const action = `${boutonsRouler(ctx.voiture)}
+    <p class="discret">La moto, le scooter et le kart attendent au garage, gratuits.${ctx.voiture ? "" : " Ta voiture viendra s'y garer si tu la déclares (panneau de la Maison 🏠)."}</p>`;
   return `
     <p>Un grand circuit de 510 m sur la longue île d'à côté, par le pont : une arène
       bordée de talus en pente, avec deux longues lignes droites, de larges courbes et des

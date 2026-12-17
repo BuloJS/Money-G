@@ -6,7 +6,7 @@
 // Rien de lourd : des formes simples, peu de matériaux partagés.
 
 import * as THREE from "three";
-import { refleter } from "./reflets.js";
+import { peintureVernie, refleter } from "./reflets.js";
 
 // Les trois modèles du garage : longueur, largeur, hauteur de caisse,
 // habitacle (début, fin, hauteur), couleur, aileron.
@@ -193,7 +193,8 @@ function pneuRond() {
 export function construireBolide(modele) {
   const b = BOLIDES[modele] ?? BOLIDES.citadine;
   const g = new THREE.Group();
-  const peinture = refleter(new THREE.MeshStandardMaterial({ color: b.couleur, roughness: 0.24, metalness: 0.18 }), 1);
+  // Peinture vernie : la teinte, et un vernis net qui reflète le ciel.
+  const peinture = peintureVernie(b.couleur, { rugosite: 0.3, metal: 0.2 });
   const noir = new THREE.MeshStandardMaterial({ color: 0x1b1e23, roughness: 0.7 });
   const noirMat = new THREE.MeshStandardMaterial({ color: 0x111316, roughness: 0.9 });
   const pneu = new THREE.MeshStandardMaterial({ color: 0x23252a, roughness: 0.92 });
@@ -282,7 +283,7 @@ export function construireBolide(modele) {
   // Ailes évasées : une lèvre ronde au-dessus de chaque roue, passage sombre dessous.
   const geoLevre = new THREE.TorusGeometry(ROUE + 0.07, 0.045, 8, 20, Math.PI).rotateY(Math.PI / 2);
   const geoAile = new THREE.CylinderGeometry(ROUE + 0.08, ROUE + 0.08, 0.2, 18, 1, true, 0, Math.PI).rotateZ(Math.PI / 2);
-  const peintureAile = refleter(peinture.clone(), 1);
+  const peintureAile = peintureVernie(b.couleur, { rugosite: 0.3, metal: 0.2 });
   peintureAile.side = THREE.DoubleSide;
   const geoPassage = new THREE.CircleGeometry(ROUE + 0.06, 18, 0, Math.PI).rotateY(Math.PI / 2);
   for (const sz of [1, -1]) {
@@ -416,6 +417,8 @@ export function construireBolide(modele) {
   const geoFondJante = new THREE.CircleGeometry(ROUE * 0.62, 18).rotateY(Math.PI / 2);
   const geoEcrou = new THREE.CylinderGeometry(ROUE * 0.12, ROUE * 0.14, 0.06, 6).rotateZ(Math.PI / 2);
   const geoEtrier = new THREE.BoxGeometry(0.04, 0.1, 0.07);
+  const geoDisque = new THREE.CylinderGeometry(ROUE * 0.5, ROUE * 0.5, 0.012, 24).rotateZ(Math.PI / 2);
+  const acier = refleter(new THREE.MeshStandardMaterial({ color: 0xa9aeb5, roughness: 0.35, metalness: 0.85 }), 1);
   const roues = [];
   const pivots = [];
   const essieux = [];
@@ -432,6 +435,10 @@ export function construireBolide(modele) {
       const ecrou = new THREE.Mesh(geoEcrou, chrome);
       ecrou.position.x = sx * 0.075;
       roue.add(new THREE.Mesh(pneuRond(), pneu), fond, jante, ecrou);
+      // Disque de frein, visible entre les branches.
+      const disque = new THREE.Mesh(geoDisque, acier);
+      disque.position.x = sx * 0.025;
+      pivot.add(disque);
       const etrier = new THREE.Mesh(geoEtrier, rouge);
       etrier.position.set(sx * 0.02, ROUE * 0.3, -sz * ROUE * 0.25);
       pivot.add(etrier, roue);

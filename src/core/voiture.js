@@ -77,15 +77,50 @@ const TOLERANCE = 0.3;
 export const RECEPTION = { duree: 0.7, jauge: 0.15 };
 export const RAYON_VOITURE = 0.55;
 
+// Les engins du garage, tous gratuits : la voiture, et trois autres qui se
+// conduisent pareil, avec leur caractère. Des multiplicateurs de la voiture :
+// `pointe` (vitesse de pointe), `accel`, `virage`, `accroche` (plus bas, ça
+// drifte plus tôt), `glisse` (ce que le drift coûte en vitesse), `saut`
+// (hauteur des sauts et des tremplins ; pas le tremplin secret ni la sortie,
+// qui doivent passer), `rayon` (la place qu'il prend contre les murs).
+// Les deux-roues se penchent dans les virages et lèvent la roue avant au boost.
+export const ENGINS = {
+  voiture: { pointe: 1, accel: 1, virage: 1, accroche: 1, glisse: 1, saut: 1, rayon: RAYON_VOITURE, deuxRoues: false },
+  // La moto : la plus rapide, nerveuse, accrochée au sol.
+  moto: { pointe: 1.12, accel: 1.25, virage: 1.05, accroche: 1.2, glisse: 1, saut: 1.05, rayon: 0.4, deuxRoues: true },
+  // Le scooter : moins vite, mais il tourne court et se faufile.
+  scooter: { pointe: 0.8, accel: 1.15, virage: 1.3, accroche: 1.35, glisse: 1, saut: 0.9, rayon: 0.36, deuxRoues: true },
+  // Le kart : ras du sol, très vif, il drifte facilement sans perdre son
+  // élan ; ses sauts sont plus courts.
+  kart: { pointe: 0.95, accel: 1.35, virage: 1.4, accroche: 0.6, glisse: 0.45, saut: 0.72, rayon: 0.48, deuxRoues: false },
+};
+export const engin = (e) => ENGINS[e?.engin] ?? ENGINS.voiture;
+// La roue arrière : au boost, un deux-roues se cabre (0 → 1), puis retombe.
+export const CABRE = { monte: 3.5, descend: 5 };
+// L'angle (rad, à fond) dont un deux-roues se penche dans un virage.
+const PENCHE_MAX = 0.6;
+// Penché (rad, positif à droite) : un deux-roues se couche dans le virage,
+// d'autant plus qu'il va vite ; à l'arrêt, il reste droit.
+export function penche(e) {
+  if (!engin(e).deuxRoues || e.enLair) return 0;
+  return (e.volant ?? 0) * PENCHE_MAX * Math.min(1, Math.max(0, e.v) / 12);
+}
+
 // La hauteur où roulent les roues : le sol, plus les tremplins du circuit.
 export const hauteurRoulage = (x, z) => hauteurSol(x, z) + hauteurTremplins(x, z, decorCircuit().tremplins);
 
 // Devant le garage, sur la route goudronnée, tournée vers le pont.
 export const DEPART_GARAGE = { x: -5.4, z: -5.2, cap: Math.PI };
+// La moto, le scooter et le kart partent un peu plus loin sur la route :
+// la voiture, si on en a une, reste garée devant le garage.
+export const DEPART_ENGIN = { x: -5.4, z: -7.8, cap: Math.PI };
+const maison = (e) => ((e.engin ?? "voiture") === "voiture" ? DEPART_GARAGE : DEPART_ENGIN);
 
 // `secret` : ce qu'on sait déjà de l'île secrète ({ decouverte, tunnel }).
-export function nouvelleVoiture(depart = DEPART_GARAGE, secret = {}) {
+// `type` : voiture, moto, scooter ou kart (voir ENGINS).
+export function nouvelleVoiture(depart = DEPART_GARAGE, secret = {}, type = "voiture") {
   return {
+    engin: ENGINS[type] ? type : "voiture", cabre: 0,
     secret: { decouverte: !!secret.decouverte, tunnel: !!secret.tunnel },
     x: depart.x, z: depart.z, cap: depart.cap, dir: depart.cap, glisse: 0, v: 0, volant: 0, y: hauteurSol(depart.x, depart.z), vy: 0,
     enLair: false, tAir: 0, figures: sansFigure(), sauts: 0, record: 0, recordFigures: 0,
@@ -114,7 +149,7 @@ export function pasVoiture(s, entrees, dt, t, obstacles = [], tremplins = decorC
   // Posé sur une île : la voiture revient à côté de nous. Dans l'eau : on
   // repart du garage. Le tour en cours est perdu, le meilleur reste.
   const p = vol.etat;
-  const depart = atterri.ile ? { x: p.x, z: p.z, cap: p.cap } : DEPART_GARAGE;
+  const depart = atterri.ile ? { x: p.x, z: p.z, cap: p.cap } : maison(s);
   return { etat: repartir(s, depart), evenements };
 }
 
@@ -130,7 +165,7 @@ function ejecter(s) {
 // Une voiture neuve à `depart`, qui garde les records, la jauge, le meilleur
 // tour et ce qu'on sait de l'île secrète. Le tour en cours est perdu.
 function repartir(s, depart) {
-  const neuve = nouvelleVoiture(depart, s.secret);
+  const neuve = nouvelleVoiture(depart, s.secret, s.engin);
   const { meilleur, dernier, tours } = s.tour;
   return { ...neuve, sauts: s.sauts, record: s.record, recordFigures: s.recordFigures, recordPoints: s.recordPoints, reserve: s.reserve, tour: { ...nouveauTour(), meilleur, dernier, tours } };
 }
@@ -146,15 +181,23 @@ function rouler(s, entrees, dt, t, obstacles, tremplins) {
   e.volant = suivreDoigt(e.volant, e.enLair ? 0 : sens, dt, VOLANT);
   // En l'air, la jauge est gardée pour l'arrivée.
   const booste = gererBoost(e, entrees.boost && !freine && !e.enLair, dt, evenements, BOOST_VOITURE);
+  const m = engin(e);
+  // Au boost, roue arrière : la roue avant se lève, et retombe en le lâchant
+  // (ou en l'air, on garde l'assiette des figures).
+  if (m.deuxRoues) {
+    const vise = booste && !e.enLair && e.v > 4 ? 1 : 0;
+    const rythme = vise > (e.cabre ?? 0) ? CABRE.monte : CABRE.descend;
+    e.cabre = (e.cabre ?? 0) + (vise - (e.cabre ?? 0)) * Math.min(1, dt * rythme);
+  } else e.cabre = 0;
 
   if (!e.enLair) {
     // L'accélérateur tenu, elle monte en douceur à la vitesse du sol (plus
     // le turbo et le boost) ; freiner (ou les deux côtés) freine, puis recule.
-    const pointe = VITESSES[e.sol] + (e.turbo > 0 ? TURBO.bonus : 0) + (booste ? BONUS_BOOST : 0);
+    const pointe = VITESSES[e.sol] * m.pointe + (e.turbo > 0 ? TURBO.bonus : 0) + (booste ? BONUS_BOOST : 0);
     if (freine) {
       e.v = e.v > 0.3 ? Math.max(0, e.v - FREINAGE * dt) : Math.max(MARCHE_ARRIERE, e.v - 4 * dt);
     } else if ((entrees.gaz || booste) && e.v < pointe) {
-      const a = booste ? ACCELERATION.boost : e.turbo > 0 ? ACCELERATION.turbo : ACCELERATION.normale;
+      const a = (booste ? ACCELERATION.boost : e.turbo > 0 ? ACCELERATION.turbo : ACCELERATION.normale) * m.accel;
       const k = Math.max(0, e.v) / pointe;
       e.v = Math.min(pointe, e.v + a * (1 - k * k) * dt + (e.v < 0 ? 4 * dt : 0));
     } else if (e.v > pointe) {
@@ -172,16 +215,16 @@ function rouler(s, entrees, dt, t, obstacles, tremplins) {
     // Presque arrêtée, accélérateur tenu (calée face à un talus) : elle
     // pivote un peu sur place, pour ne jamais rester bloquée.
     const prise = Math.max(Math.min(1, v / 1.5) * (0.35 + 0.65 * Math.min(1, v / 6)), entrees.gaz && !freine ? 0.3 : 0);
-    e.cap = angle(e.cap - e.volant * VIRAGE * prise * (e.v < -0.05 ? -1 : 1) * dt);
+    e.cap = angle(e.cap - e.volant * VIRAGE * m.virage * prise * (e.v < -0.05 ? -1 : 1) * dt);
     if (sens === 0 && !freine && e.v > 4) viserTremplin(e, dt, tremplins, AIMANT);
     const dir0 = e.dir ?? e.cap;
     if (e.v <= 0) e.dir = e.cap;
     else {
-      const accroche = ADHERENCE[e.sol] + Math.max(0, 14 - v) * 2;
+      const accroche = (ADHERENCE[e.sol] + Math.max(0, 14 - v) * 2) * m.accroche;
       e.dir = angle(dir0 + angle(e.cap - dir0) * Math.min(1, accroche * dt));
     }
     e.glisse = angle(e.cap - e.dir);
-    if (Math.abs(e.glisse) > 0.1) e.v = Math.max(0, e.v - Math.abs(Math.sin(e.glisse)) * FREIN_GLISSE * dt);
+    if (Math.abs(e.glisse) > 0.1) e.v = Math.max(0, e.v - Math.abs(Math.sin(e.glisse)) * FREIN_GLISSE * m.glisse * dt);
     pesanteur(e, dt, sens);
   } else {
     e.glisse = 0;
@@ -226,7 +269,7 @@ function rouler(s, entrees, dt, t, obstacles, tremplins) {
   const sol = hauteurSol(e.x, e.z);
   for (const o of obstacles) {
     if (e.enLair && e.y - sol > (o.h ?? 99)) continue; // assez haut : on survole
-    const touche = dedansObstacle(o, e.x, e.z, RAYON_VOITURE);
+    const touche = dedansObstacle(o, e.x, e.z, m.rayon);
     if (!touche) continue;
     e.x += touche.nx * (touche.sortie + 0.001);
     e.z += touche.nz * (touche.sortie + 0.001);
@@ -252,7 +295,7 @@ function rouler(s, entrees, dt, t, obstacles, tremplins) {
 
   // ⤴ : un petit saut ; en l'air, une vrille de plus à chaque appui.
   if (entrees.saut) {
-    if (!e.enLair) decoller(e, SAUT, evenements, "saut");
+    if (!e.enLair) decoller(e, SAUT * m.saut, evenements, "saut");
     else {
       e.figures.cibleVrille += 1;
       evenements.push({ type: "figure", figure: "vrille" });
@@ -279,7 +322,7 @@ function rouler(s, entrees, dt, t, obstacles, tremplins) {
     if (e.y < ici && e.vy >= 0 && !eau) e.y = ici;
     if (e.y <= ici && e.vy < 0) {
       // Dans l'eau : plouf, et l'on repart du garage.
-      if (eau) return { etat: repartir(e, DEPART_GARAGE), evenements: [...evenements, { type: "plouf" }] };
+      if (eau) return { etat: repartir(e, maison(e)), evenements: [...evenements, { type: "plouf" }] };
       atterrir(e, ici, evenements, gainPente(e, e.vy, (x, z) => hauteurSol(x, z) + hauteurTremplins(x, z, tremplins)));
       e.rampe = ici - hauteurSol(e.x, e.z); // posée sur un tremplin : on est dessus
     }
@@ -384,7 +427,7 @@ function tremplin(e, tremplins, evenements, dt) {
     const r = surTremplin(e, sous, e.y - sol, dt, 3);
     if (r?.decolle) {
       e.y = sol + b.hauteur;
-      decoller(e, b.mega ? 5 + e.v * 0.42 : 3 + e.v * 0.3, evenements, b.mega ? "mega" : "bosse");
+      decoller(e, (b.mega ? 5 + e.v * 0.42 : 3 + e.v * 0.3) * engin(e).saut, evenements, b.mega ? "mega" : "bosse");
       return;
     }
     if (r) {
@@ -402,13 +445,13 @@ function repousser(e, { tremplin: b, u, w, ax, az }, evenements) {
   const parLeDos = b.secret && b.longueur / 2 - u < b.largeur / 2 - Math.abs(w);
   let nx = Math.sign(w || 1) * az, nz = -Math.sign(w || 1) * ax;
   if (parLeDos) {
-    const fin = b.longueur / 2 + RAYON_VOITURE;
+    const fin = b.longueur / 2 + engin(e).rayon;
     e.x = b.x + fin * ax + w * az;
     e.z = b.z + fin * az - w * ax;
     nx = ax;
     nz = az;
   } else {
-    const sortie = Math.sign(w || 1) * (b.largeur / 2 + RAYON_VOITURE);
+    const sortie = Math.sign(w || 1) * (b.largeur / 2 + engin(e).rayon);
     e.x = b.x + u * ax + sortie * az;
     e.z = b.z + u * az - sortie * ax;
   }

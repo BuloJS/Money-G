@@ -557,6 +557,10 @@ body.pilote .hud, body.pilote .rotation, body.pilote .demo, body.pilote #bulle {
 .records dt { font-size: 12px; color: var(--encre-2); }
 .records dd { margin: 0; font-size: 20px; font-weight: 800; }
 .bouton.large { width: 100%; padding: 12px; font-size: 17px; }
+/* Rouler : la voiture et les engins du garage, deux par ligne. */
+.rouler { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+.rouler .bouton { padding: 11px 8px; font-size: 16px; }
+.rouler .bouton.principal { grid-column: 1 / -1; }
 .pilotage-saut.vide { background: #9aa3ab; }
 /* Le boost : un bouton à tenir, qui sert aussi de jauge (le remplissage monte). */
 .pilotage-boost {

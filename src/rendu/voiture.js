@@ -7,13 +7,14 @@
 import * as THREE from "three";
 import { hauteurSol } from "../core/geographie.js";
 import { reculCamera } from "../core/monture.js";
-import { hauteurRoulage, nouvelleVoiture, pasVoiture } from "../core/voiture.js";
+import { hauteurRoulage, nouvelleVoiture, pasVoiture, penche as penchement } from "../core/voiture.js";
 import { enSousPas } from "../core/figures.js";
 import { solSous } from "../core/parachute.js";
 import { creerParticules } from "./jetski.js";
 import { construireParachutiste } from "./parachute.js";
 import { refleter } from "./reflets.js";
 import { BOLIDES, ROUE, construireBolide } from "./bolide.js";
+import { construireEngin } from "./engins.js";
 import { creerLignesVitesse, creerTraces } from "./vitesse.js";
 
 const nuageK = (k) => (0.4 + k) * (1 - k);
@@ -79,7 +80,9 @@ export function creerConduite(scene) {
   const phares = new THREE.SpotLight(0xfff0c8, 0, 28, 0.6, 0.5, 1.2);
   // La caisse tourne autour de son centre (pour les figures) : la voiture y
   // est posée CENTRE plus bas.
+  // Les deux-roues tournent plus haut, le kart plus bas (voir engins.js).
   const CENTRE = 0.35;
+  let centre = CENTRE;
   phares.position.set(0, 0.5 - CENTRE, 1.1);
   phares.target.position.set(0, -0.3 - CENTRE, 9);
   caisse.add(phares.target);
@@ -87,7 +90,8 @@ export function creerConduite(scene) {
   const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 500);
   const vise = new THREE.Vector3();
   const but = new THREE.Vector3();
-  const DISTANCE = 5;
+  let DISTANCE = 5;
+  let HAUTEUR = 1.9;
   let capCamera = 0;
   let recul = DISTANCE;
   let hauteurCam = 0;
@@ -104,6 +108,7 @@ export function creerConduite(scene) {
   let assiette = 0;
   let vAvant = 0;
   let minuterie = 0;
+  let inclinaison = 0; // un deux-roues couché dans le virage
 
   // En parachute : derrière et au-dessus du pilote, le regard plongeant
   // devant lui, pour voir les îles et viser.
@@ -138,7 +143,7 @@ export function creerConduite(scene) {
     const fz = Math.cos(capCamera);
     // En l'air, la caméra monte moins vite que la voiture : on la voit s'envoler.
     hauteurCam = dt === null ? s.y : hauteurCam + (s.y - hauteurCam) * Math.min(1, dt * (s.enLair ? 2.5 : 8));
-    but.set(s.x - fx * recul, hauteurCam + 1.9 + (DISTANCE - recul) * 0.4, s.z - fz * recul);
+    but.set(s.x - fx * recul, hauteurCam + HAUTEUR + (DISTANCE - recul) * 0.4, s.z - fz * recul);
     if (dt === null) camera.position.copy(but);
     else camera.position.lerp(but, Math.min(1, dt * 6));
     // On regarde un peu plus loin quand on va vite.
@@ -156,25 +161,37 @@ export function creerConduite(scene) {
     camera.updateProjectionMatrix();
   }
 
-  // `modeleVoiture` : citadine, berline ou sportive.
-  function demarrer(modeleVoiture, depart, obstacles = [], secret = {}) {
-    if (modele !== modeleVoiture) {
+  // `modeleVoiture` : citadine, berline ou sportive ; `type` : voiture,
+  // moto, scooter ou kart (le modèle ne compte que pour la voiture).
+  function demarrer(modeleVoiture, depart, obstacles = [], secret = {}, type = "voiture") {
+    const cle = type === "voiture" ? modeleVoiture : type;
+    if (modele !== cle) {
       if (auto) caisse.remove(auto);
-      auto = construireBolide(modeleVoiture);
-      auto.position.y = -CENTRE;
+      auto = type === "voiture" ? construireBolide(modeleVoiture) : construireEngin(type);
+      const u = auto.userData;
+      centre = u.centre ?? CENTRE;
+      DISTANCE = u.camera?.distance ?? 5;
+      HAUTEUR = u.camera?.hauteur ?? 1.9;
+      const [ol, oL] = u.ombre ?? [1.3, 2.5];
+      ombre.scale.set(ol / 1.3, oL / 2.5, 1);
+      ombre.userData.base = ombre.scale.clone();
+      phares.position.set(0, 0.5 - centre + (type === "voiture" ? 0 : 0.3), 1.1);
+      phares.target.position.set(0, -0.3 - centre, 9);
+      auto.position.y = -centre;
       caisse.add(auto);
       if (parachutiste) groupe.remove(parachutiste);
-      parachutiste = construireParachutiste((BOLIDES[modeleVoiture] ?? BOLIDES.citadine).couleur);
+      parachutiste = construireParachutiste(u.couleur ?? (BOLIDES[modeleVoiture] ?? BOLIDES.citadine).couleur);
       parachutiste.visible = false;
       groupe.add(parachutiste);
-      modele = modeleVoiture;
+      modele = cle;
     }
     enVol = false;
     epave = 0;
     parachutiste.visible = false;
     ombrePara.visible = false;
-    s = nouvelleVoiture(depart, secret);
+    s = nouvelleVoiture(depart, secret, type);
     capCamera = s.cap;
+    inclinaison = 0;
     roulis = 0;
     tangage = 0;
     devers = 0;
@@ -287,7 +304,7 @@ export function creerConduite(scene) {
     vyAvant = s.enLair ? 0 : s.vy ?? 0;
     ressortV += (-90 * ressort - 11 * ressortV) * Math.min(dt, 0.05);
     ressort = Math.max(-0.16, Math.min(0.12, ressort + ressortV * Math.min(dt, 0.05)));
-    caisse.position.set(s.x, s.y + CENTRE, s.z);
+    caisse.position.set(s.x, s.y + centre, s.z);
     // Le nez suit la pente (le pont) ou la trajectoire en l'air, plonge au
     // freinage, se cabre au turbo ; la caisse penche dans les virages. Les
     // figures ajoutent leurs tours (vrille, tonneau, salto), comme le jet ski.
@@ -304,7 +321,15 @@ export function creerConduite(scene) {
     devers += (penche - devers) * Math.min(1, dt * (s.enLair ? 4 : 12));
     tangage += (Math.max(-0.05, Math.min(0.05, -acceleration * 0.006)) - tangage) * Math.min(1, dt * 6);
     assiette += (pente - assiette) * Math.min(1, dt * (s.enLair ? 5 : 14));
-    roulis += ((s.enLair ? 0 : s.volant * 0.07 * Math.min(1, Math.abs(s.v) / 10)) - roulis) * Math.min(1, dt * 6);
+    const u = auto.userData;
+    // Une voiture roule un peu sur ses ressorts ; un deux-roues se couche
+    // dans le virage, pivotant sur ses pneus (le modèle a son origine au sol).
+    const deuxRoues = !!u.cabre;
+    roulis += ((s.enLair || deuxRoues ? 0 : s.volant * 0.07 * Math.min(1, Math.abs(s.v) / 10)) - roulis) * Math.min(1, dt * 6);
+    inclinaison += (penchement(s) - inclinaison) * Math.min(1, dt * 7);
+    auto.rotation.z = inclinaison;
+    // Roue arrière au boost : l'avant se lève, avec un petit tremblé.
+    if (u.cabre) u.cabre.rotation.x = -(s.cabre ?? 0) * (0.42 + Math.sin(t * 9) * 0.025);
     const f = s.figures;
     caisse.rotation.y = s.cap + f.vrille * Math.PI * 2;
     caisse.rotation.x = assiette + tangage - f.salto * Math.PI * 2;
@@ -319,17 +344,19 @@ export function creerConduite(scene) {
     const hauteur = Math.max(0, s.y - sol);
     ombre.position.set(s.x, sol + 0.03, s.z);
     ombre.rotation.z = s.cap;
-    ombre.scale.setScalar(1 / (1 + hauteur * 0.3));
+    const base = ombre.userData.base;
+    const reduit = 1 / (1 + hauteur * 0.3);
+    ombre.scale.set((base?.x ?? 1) * reduit, (base?.y ?? 1) * reduit, 1);
     ombre.material.opacity = 0.32 / (1 + hauteur * 0.5);
 
     // Les roues tournent avec la vitesse ; les avant braquent avec le volant.
-    const u = auto.userData;
-    for (const roue of u.roues) roue.rotation.x += (s.v * dt) / ROUE;
-    for (const p of u.pivots) p.rotation.y = -s.volant * 0.42;
+    for (const roue of u.roues) roue.rotation.x += (s.v * dt) / (roue.userData.r ?? ROUE);
+    for (const p of u.pivots) p.rotation.y = -s.volant * (u.braquage ?? 0.42);
+    if (u.volantKart) u.volantKart.rotation.z = -s.volant * 1.4;
     // La caisse monte et descend sur ses ressorts, les roues restent au sol ;
     // en l'air, elles pendent un peu sous la caisse, comme un jouet.
     const pendre = s.enLair ? -0.07 : 0;
-    auto.position.y = -CENTRE + ressort;
+    auto.position.y = -centre + ressort;
     for (const p of u.essieux) p.position.y = p.userData.y0 - ressort + pendre;
     auto.scale.y = 1 + Math.max(-0.08, ressort * 0.5);
     const freine = entrees.frein || (entrees.gauche && entrees.droite) || acceleration < -6;
@@ -340,10 +367,11 @@ export function creerConduite(scene) {
     minuterie -= dt;
     if (minuterie <= 0 && Math.abs(s.v) > 3) {
       minuterie = 0.05;
+      const cote = Math.max(0.05, u.largeur / 2 - 0.05);
       if (!s.enLair && (s.sol === "herbe" || s.sol === "sable")) {
         for (const c of [-1, 1]) {
           poussiere.lancer({
-            x: s.x - fx * 0.9 + fz * c * 0.45, y: s.y + 0.08, z: s.z - fz * 0.9 - fx * c * 0.45,
+            x: s.x - fx * 0.9 + fz * c * cote, y: s.y + 0.08, z: s.z - fz * 0.9 - fx * c * cote,
             vx: -fx * 0.8, vz: -fz * 0.8, vy: 0.6, vie: 0.8, taille: 0.8 + Math.random(), echelle: nuageK,
           });
         }
@@ -351,7 +379,7 @@ export function creerConduite(scene) {
       if (!s.enLair && Math.abs(s.glisse ?? 0) > 0.16 && (s.sol === "piste" || s.sol === "route")) {
         for (const c of [-1, 1]) {
           fumee.lancer({
-            x: s.x - fx * 0.8 + fz * c * 0.45, y: s.y + 0.1, z: s.z - fz * 0.8 - fx * c * 0.45,
+            x: s.x - fx * 0.8 + fz * c * cote, y: s.y + 0.1, z: s.z - fz * 0.8 - fx * c * cote,
             vx: (Math.random() - 0.5) * 0.6, vz: (Math.random() - 0.5) * 0.6, vy: 0.5, vie: 0.9, taille: 0.8 + Math.random() * 0.6, echelle: nuageK,
           });
         }
@@ -360,7 +388,7 @@ export function creerConduite(scene) {
         for (let k = 0; k < 4; k++) {
           const c = Math.random() < 0.5 ? -1 : 1;
           etincelles.lancer({
-            x: s.x + fz * c * 0.55, y: s.y + 0.25, z: s.z - fx * c * 0.55,
+            x: s.x + fz * c * (cote + 0.1), y: s.y + 0.25, z: s.z - fx * c * (cote + 0.1),
             vx: -fx * 4 + (Math.random() - 0.5) * 3, vz: -fz * 4 + (Math.random() - 0.5) * 3, vy: 1.5 + Math.random() * 2,
             vie: 0.35, taille: 1, echelle: (k) => 1 - k,
           });
@@ -369,9 +397,12 @@ export function creerConduite(scene) {
       // Flammes bleues au boost, orange au turbo.
       flammes.mesh.material.color.setHex(s.booste ? 0x5ec8ff : 0xffa21f);
       if (s.turbo > 0 || s.booste) {
-        for (const c of [-1, 1]) {
+        // Des pots d'échappement du modèle (deux, derrière, par défaut).
+        const pots = u.flammes ?? [{ x: -0.2, y: 0.22, z: -(u.longueur / 2 + 0.1) }, { x: 0.2, y: 0.22, z: -(u.longueur / 2 + 0.1) }];
+        const leve = (s.cabre ?? 0) * 0.3;
+        for (const q of pots) {
           flammes.lancer({
-            x: s.x - fx * (u.longueur / 2 + 0.1) + fz * c * 0.2, y: s.y + 0.22, z: s.z - fz * (u.longueur / 2 + 0.1) - fx * c * 0.2,
+            x: s.x + fz * q.x + fx * q.z, y: s.y + q.y + leve, z: s.z - fx * q.x + fz * q.z,
             vx: -fx * 3, vz: -fz * 3, vy: 0.2, vie: 0.3, taille: 1.1, echelle: (k) => 1 - k,
           });
         }
@@ -406,9 +437,9 @@ export function creerConduite(scene) {
     const marque = !s.enLair && !vole && (s.sol === "piste" || s.sol === "route")
       && ((Math.abs(s.glisse ?? 0) > 0.14 && s.v > 6) || (freine && s.v > 7));
     if (marque) {
-      [-1, 1].forEach((c, i) => {
-        const x = s.x - fx * u.essieu + fz * c * (u.largeur / 2 - 0.05);
-        const z = s.z - fz * u.essieu - fx * c * (u.largeur / 2 - 0.05);
+      (u.traces ?? [-(u.largeur / 2 - 0.05), u.largeur / 2 - 0.05]).forEach((ecart, i) => {
+        const x = s.x - fx * u.essieu + fz * ecart;
+        const z = s.z - fz * u.essieu - fx * ecart;
         traces.marquer(i, x, hauteurRoulage(x, z), z);
       });
     } else traces.couper();

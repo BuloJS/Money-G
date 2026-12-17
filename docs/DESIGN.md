@@ -204,6 +204,7 @@ src/core/               cœur de règles PUR : ni Three.js, ni DOM, ni réseau
   economie.js           gains, soldes 🪙 / 🎟️, instantané de départ
   achats.js             matériaux disponibles, achat, journal
   possessions.js        voiture du garage, bilan du patrimoine
+  voiture.js            conduite (voiture, moto, scooter, kart), circuit, chrono
   cartes.js             collection de cartes Pokémon (ajout, modification, valeur)
   quetes.js             paliers, quêtes libres (échéance, rythme), réussites et primes
   saisons.js            saison et Noël selon la date
@@ -457,9 +458,43 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      la caméra, pur et testé), `rendu/monture.js`, `construireHorizon` partagé avec le jet ski.
 
 9. **Circuit et voiture** — conduire sa voiture du garage jusqu'à une seconde île.
-   - **Accès** : seulement si une voiture est déclarée au garage (`possessions.voiture`),
-     bouton « 🏎️ Conduire jusqu'au circuit » de la Maison. Le panneau 🏁 au bout du pont
-     dit les records.
+   - **Accès** : depuis le garage (panneau de la Maison) ou le panneau 🏁 au bout du pont,
+     « Rouler jusqu'au circuit » : **ma voiture** si elle est déclarée
+     (`possessions.voiture`), et toujours la **moto**, le **scooter** et le **kart**,
+     gratuits (rien à acheter, aucun 🪙). La voiture déclarée reste alors garée devant le
+     garage (elle fait obstacle) et l'engin part 2,6 m plus loin sur la route. Le panneau
+     🏁 dit les records (communs à tous les engins).
+   - **Engins** (`ENGINS` dans `core/voiture.js`, testé dans `tests/engins.test.js`) : même
+     conduite et mêmes commandes que la voiture, chacun avec son caractère, en
+     multiplicateurs de la voiture :
+
+     | Engin | Pointe | Virage | Accroche | Coût du drift | Sauts |
+     |---|---|---|---|---|---|
+     | Voiture | 132 km/h | ×1 | ×1 | ×1 | ×1 |
+     | Moto | 148 km/h | ×1,05 | ×1,2 | ×1 | ×1,05 |
+     | Scooter | 106 km/h | ×1,3 | ×1,35 | ×1 | ×0,9 |
+     | Kart | 125 km/h | ×1,4 | ×0,6 (drifte tôt) | ×0,45 | ×0,72 |
+
+     Les **deux-roues** se **penchent** dans les virages (jusqu'à 0,6 rad à fond, d'autant
+     plus qu'on va vite, droits à l'arrêt et en l'air) et, au **boost** (Maj ou 🚀), lèvent
+     la **roue avant** (`cabre`, de 0 à 1) ; ils sautent et font les figures comme la
+     voiture. Le tremplin secret et la sortie rouge lancent tout le monde pareil (il faut
+     pouvoir passer). Plouf ou parachute dans l'eau : on repart du garage avec le même
+     engin. Chaque moteur a sa voix (`regimeVoiture`) : la moto aiguë, le scooter qui
+     bourdonne, le kart sec.
+   - **Modèles** (`rendu/engins.js`, même interface que la voiture) : une **moto sportive**
+     orange n° 27, carénée (nez, bulle fumée, réservoir à bandeau blanc, selle biplace,
+     coque arrière effilée), fourche inversée dorée qui braque, disques de frein, bras
+     oscillant, amortisseur jaune, échappement relevé en titane, pilote couché sur le
+     réservoir ; un **scooter rétro** vert d'eau et crème (tablier, plancher strié, coque
+     arrière ronde, phare rond sur le guidon, rétroviseurs ronds, selle matelassée,
+     porte-bagages chromé, écusson « MG »), pilote assise droite ; un **kart** jaune n° 8
+     (châssis tubulaire rouge, nez, pontons, pare-chocs bleu, siège baquet, moteur à
+     ailettes et échappement, gros pneus arrière, volant qui tourne avec les mains),
+     pilote assis bas. Les pilotes sont posés par leurs articulations (combinaison, gants,
+     bottes, casque verni avec visière et bande de couleur). Pas de marque réelle.
+     Peinture **vernie** (`peintureVernie` : un vernis net qui reflète le ciel) sur tous
+     les engins du garage, voiture comprise, qui gagne aussi des disques de frein.
    - **Géographie** (`core/geographie.js`, pure et testée) : les chemins du village sont
      **élargis** ; une **route goudronnée** part du garage vers un **pont en arc** de 26 m
      (trois paires de piles dans l'eau, garde-corps, lampadaires). Son arc est une cloche
@@ -688,7 +723,7 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
    - **Code** : `core/geographie.js`, `core/decorCircuit.js` (décor et tremplins),
      `core/figures.js` (sauts, figures, aimant, communs au jet ski), `core/voiture.js`
      (conduite, drift, talus, boost, sauts, obstacles, chrono), `core/parachute.js` (vol), `rendu/circuit.js` (île, piste, décor, pont),
-     `rendu/voiture.js` (voiture, caméra, effets), `rendu/parachute.js` (parachutiste).
+     `rendu/voiture.js` (conduite de tous les engins, caméra, effets), `rendu/bolide.js` (la voiture), `rendu/engins.js` (moto, scooter, kart), `rendu/parachute.js` (parachutiste).
 
 10. **Avion** — voler au-dessus des îles depuis l'aérodrome de l'île secrète.
    - **Achat** : à la boutique de déco (Port et nature), **3 000 🪙**, une fois. Il

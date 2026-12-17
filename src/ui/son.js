@@ -141,9 +141,13 @@ export function regimeJetski(vitesse, enLair) {
 
 // La voiture : le même moteur, plus grave, qui monte dans les tours avec la
 // vitesse, s'emballe en l'air (les roues ne touchent plus) et au boost.
-export function regimeVoiture(vitesse, enLair, booste) {
+// Chaque engin a sa voix : la moto hurle plus aigu, le scooter bourdonne,
+// le kart rugit sec.
+const VOIX = { voiture: [38, 5], moto: [50, 7], scooter: [72, 6.5], kart: [58, 7.5] };
+export function regimeVoiture(vitesse, enLair, booste, engin = "voiture") {
   if (!moteur) return;
-  const f = 38 + Math.abs(vitesse) * 5 + (enLair ? 35 : 0) + (booste ? 18 : 0);
+  const [base, k] = VOIX[engin] ?? VOIX.voiture;
+  const f = base + Math.abs(vitesse) * k + (enLair ? 35 : 0) + (booste ? 18 : 0);
   moteur.osc.frequency.setTargetAtTime(f, ctx.currentTime, enLair ? 0.25 : 0.1);
 }
 

@@ -14,6 +14,7 @@ import * as THREE from "three";
 import { construireBolide } from "../src/rendu/bolide.js";
 import { construireJetski } from "../src/rendu/jetski.js";
 import { construireAvion } from "../src/rendu/avion.js";
+import { construireEngin } from "../src/rendu/engins.js";
 import { preparerReflets } from "../src/rendu/reflets.js";
 
 const params = new URLSearchParams(location.search);
@@ -33,23 +34,25 @@ const dalle = new THREE.Mesh(new THREE.PlaneGeometry(30, 12), new THREE.MeshStan
 dalle.rotation.x = -Math.PI / 2;
 dalle.receiveShadow = true;
 scene.add(dalle);
-// ?seul=sportive (ou citadine, berline, jetski, avion) : un seul engin, de près.
+// ?seul=sportive (ou citadine, berline, jetski, avion, moto, scooter, kart) : un seul engin, de près.
 const fabriques = {
   citadine: () => construireBolide("citadine"), berline: () => construireBolide("berline"), sportive: () => construireBolide("sportive"),
   jetski: () => construireJetski({ pilote: true }), avion: () => construireAvion(),
+  moto: () => construireEngin("moto"), scooter: () => construireEngin("scooter"), kart: () => construireEngin("kart"),
 };
 const seul = params.get("seul");
 const noms = seul ? [seul] : Object.keys(fabriques);
 noms.forEach((nom, i) => {
   const e = fabriques[nom]();
-  e.position.x = seul ? 0 : [-7, -4.3, -1.5, 1.6, 6][i];
+  e.position.x = seul ? 0 : [-7, -4.3, -1.5, 1.6, 6, -6, -3.5, -1][i];
+  if (!seul && i >= 5) e.position.z = 4;
   e.rotation.y = 0.6;
   if (nom === "avion") e.position.y = 1.05;
   scene.add(e);
 });
 const camera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.1, 100);
 const a = Number(params.get("angle") ?? 0.35);
-const d = seul ? (seul === "avion" ? 13 : 5.2) : 16;
+const d = seul ? (seul === "avion" ? 13 : Number(params.get("d") ?? 5.2)) : 18;
 camera.position.set(Math.sin(a) * d, d * 0.34, Math.cos(a) * d);
 camera.lookAt(seul ? 0 : -0.5, seul === "avion" ? 1 : 0.4, 0);
 moteur.render(scene, camera);

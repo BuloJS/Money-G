@@ -57,3 +57,11 @@ export function refleter(materiau, force = 1) {
 export function reglerReflets(nuit) {
   for (const m of inscrits) m.envMapIntensity = m.userData.reflet * (1 - nuit * 0.85);
 }
+
+// Une peinture vernie : la couleur, et par-dessus un vernis net qui reflète
+// le ciel (le reflet reste lisible même sur une teinte sombre).
+export function peintureVernie(couleur, { rugosite = 0.32, metal = 0.12, force = 1 } = {}) {
+  return refleter(new THREE.MeshPhysicalMaterial({
+    color: couleur, roughness: rugosite, metalness: metal, clearcoat: 1, clearcoatRoughness: 0.06,
+  }), force);
+}

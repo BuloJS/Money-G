@@ -17,7 +17,7 @@ import { creerChevauchee } from "./monture.js";
 import { creerConduite } from "./voiture.js";
 import { creerVol } from "./avion.js";
 import { construireArchipel } from "./circuit.js";
-import { DEPART_GARAGE } from "../core/voiture.js";
+import { DEPART_ENGIN, DEPART_GARAGE } from "../core/voiture.js";
 import { departAvion } from "../core/geographie.js";
 import { departEnclos, obstaclesVillage } from "../core/monture.js";
 import { creerSaisons } from "./saisons.js";
@@ -128,7 +128,7 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
       if (g.userData.cle === cle) continue;
       const animer = g.userData.cle !== null && !g.userData.cle.startsWith(`${base}|`);
       remplir(id, CONSTRUCTEURS[id](b.niveau, b.materiau, b.details ?? {}), cle, animer);
-      if (id === "maison" && engin === "voiture") garee(false);
+      if (id === "maison" && voitureSortie) garee(false);
     }
   }
 
@@ -362,7 +362,19 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
     return [...obstaclesVillage(batiments, [...s.feuillus, ...s.sapins]), ...decos.obstacles()];
   }
 
-  // La voiture garée devant le garage disparaît pendant qu'on la conduit.
+  // La voiture garée devant le garage disparaît pendant qu'on la conduit
+  // (pas quand on prend la moto, le scooter ou le kart).
+  let voitureSortie = false;
+  // Restée garée (on a pris un autre engin), la voiture fait obstacle.
+  function obstacleGaree() {
+    const b = new THREE.Box3();
+    emplacements.maison.updateMatrixWorld(true);
+    emplacements.maison.traverse((o) => {
+      if (o.userData.garee) b.expandByObject(o);
+    });
+    if (b.isEmpty()) return [];
+    return [{ x: (b.min.x + b.max.x) / 2, z: (b.min.z + b.max.z) / 2, rot: 0, hx: (b.max.x - b.min.x) / 2, hz: (b.max.z - b.min.z) / 2, h: b.max.y - b.min.y }];
+  }
   function garee(visible) {
     emplacements.maison.traverse((o) => {
       if (o.userData.garee) o.visible = visible;
@@ -389,9 +401,11 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
     } else if (type === "voiture") {
       // Les bâtiments ne bougent pas : leur garage non plus ; on ne compte pas
       // la voiture garée, qui part avec nous.
-      garee(false);
-      obstacles = [...obstaclesTerre(), ...archipel.userData.obstacles];
-      engins.voiture.demarrer(options.modele, DEPART_GARAGE, obstacles, options.secret);
+      voitureSortie = (options.engin ?? "voiture") === "voiture";
+      if (voitureSortie) garee(false);
+      obstacles = [...obstaclesTerre(), ...archipel.userData.obstacles, ...(voitureSortie ? [] : obstacleGaree())];
+      const depart = voitureSortie ? DEPART_GARAGE : DEPART_ENGIN;
+      engins.voiture.demarrer(options.modele, depart, obstacles, options.secret, options.engin ?? "voiture");
     } else if (type === "avion") {
       // Il part du seuil de la piste ; le hangar est vide pendant le vol.
       archipel.userData.garerAvion(false);
@@ -419,6 +433,7 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
     decos.amarrer(true);
     creatures.cacher(null);
     garee(true);
+    voitureSortie = false;
     archipel.userData.garerAvion(avionAchete);
     carteMontee = null;
     engin = null;
