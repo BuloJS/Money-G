@@ -803,8 +803,8 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
    - **Seul** : contre le **fantôme** de son meilleur temps (une pose tous les 1/10 s),
      gardé dans le navigateur (`localStorage`, `money-g:souterrain`). Rien dans l'état du
      village, jamais de 🪙 ni de 🎟️.
-   - **Entre amis** (démo seulement) : « 🏁 Course entre amis », en tête du panneau du
-     circuit, descend directement en bas. En salle d'attente, **🔗 Partager** donne le lien
+   - **Entre amis** (démo seulement) : le drapeau 🏁 de la barre du haut (à côté des
+     soldes) ou « 🏁 Course entre amis », en tête du panneau du circuit, descend directement en bas. En salle d'attente, **🔗 Partager** donne le lien
      `?demo&salle=CODE` : il mène droit à la course, code rempli (le maire accueille au
      retour si c'est la première visite). Pseudo (12 signes), engin, puis **créer** (un code de
      **4 lettres**) ou **rejoindre**. **4 joueurs** au plus ; le premier arrivé est l'hôte

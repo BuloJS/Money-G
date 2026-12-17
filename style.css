@@ -75,6 +75,8 @@ html, body {
   white-space: nowrap;
 }
 .solde b { font-variant-numeric: tabular-nums; }
+.solde.amis { border: 0; font: inherit; cursor: pointer; }
+.solde.amis:active { transform: scale(0.94); }
 
 .rotation {
   position: fixed;
@@ -477,7 +479,7 @@ body[data-mode="reel"] .panneau { bottom: max(10px, env(safe-area-inset-bottom))
   background: var(--papier); border: none; box-shadow: var(--ombre);
 }
 body[data-mode="reel"] .barre-interieur { bottom: max(10px, env(safe-area-inset-bottom)); }
-body.dedans #bouton-deco { display: none; }
+body.dedans #bouton-deco, body.dedans #bouton-amis { display: none; }
 
 /* Fiche d'un objet touché dans une pièce. */
 .fiche {

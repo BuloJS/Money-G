@@ -1771,6 +1771,10 @@ async function demarrerDemo() {
 
   majCurseur();
   rafraichir();
+  // Le drapeau en haut : la course entre amis en un geste.
+  const drapeau = $("#bouton-amis");
+  drapeau.hidden = false;
+  drapeau.addEventListener("click", () => courseAmis());
   // Invité par un lien de course : droit sous terre, le village attendra.
   const invite = lireCode(PARAMS_COURSE.get("salle") ?? "");
   if (codeValide(invite)) {
