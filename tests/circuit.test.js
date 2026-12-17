@@ -443,6 +443,48 @@ test("voiture : sans accélérateur, elle ne part pas, et lâchée elle ralentit
   assert.ok(s.v < VITESSES.piste - 2 && s.v > 0, `roue libre : ${s.v.toFixed(1)}`);
 });
 
+test("tremplins : on monte la pente et l'on décolle de la crête, à sa hauteur", () => {
+  const t = decorCircuit().tremplins.find((b) => b.mega);
+  const ax = Math.sin(t.rot);
+  const az = Math.cos(t.rot);
+  let s = { ...nouvelleVoiture({ x: t.x - ax * 10, z: t.z - az * 10, cap: t.rot }), v: VITESSES.piste, sol: "piste" };
+  let monte = 0;
+  for (let i = 0; i < 60; i++) {
+    const r = pasVoiture(s, plancher, DT, i * DT);
+    const envol = r.evenements.find((e) => e.type === "mega");
+    s = r.etat;
+    const u = (s.x - t.x) * ax + (s.z - t.z) * az;
+    if (!envol && s.y - hauteurSol(s.x, s.z) > 0.3) monte += 1; // sur la pente, avant la crête
+    if (envol) {
+      assert.ok(Math.abs(u) < 1.6, `décolle près de la crête (u = ${u.toFixed(2)})`);
+      assert.ok(s.y - hauteurSol(s.x, s.z) > t.hauteur - 0.2, "de toute la hauteur du tremplin");
+      assert.ok(monte >= 3, `elle a roulé sur la pente (${monte} images)`);
+      return;
+    }
+  }
+  assert.fail("pas de décollage");
+});
+
+test("tremplins : au pas, on passe la bosse sans décoller ; par le côté, c'est un mur", () => {
+  const t = decorCircuit().tremplins.find((b) => !b.mega && !b.sortie && !b.secret);
+  const ax = Math.sin(t.rot);
+  const az = Math.cos(t.rot);
+  const lent = { ...nouvelleVoiture({ x: t.x - ax * 4, z: t.z - az * 4, cap: t.rot }), v: 2.5, sol: "piste" };
+  let haut = 0;
+  const { s, evenements } = conduire(lent, (i, e) => {
+    haut = Math.max(haut, e.y - hauteurSol(e.x, e.z));
+    return { ...rien, gaz: e.v < 2.5 };
+  }, 4);
+  assert.ok(!evenements.some((e) => e.type === "bosse"), "pas d'envol au pas");
+  assert.ok(haut > t.hauteur - 0.1, `elle est montée dessus (${haut.toFixed(2)} m)`);
+  assert.ok((s.x - t.x) * ax + (s.z - t.z) * az > t.longueur / 2, "et redescendue de l'autre côté");
+  // Par le côté : on ne monte pas, on longe.
+  const cote = { ...nouvelleVoiture({ x: t.x + az * 5, z: t.z - ax * 5, cap: t.rot - Math.PI / 2 }), v: 12, sol: "piste" };
+  const apres = conduire(cote, plancher, 0.8);
+  assert.ok(!apres.evenements.some((e) => e.type === "bosse"));
+  assert.ok(apres.s.y - hauteurSol(apres.s.x, apres.s.z) < 0.3, "pas à travers ni dessus");
+});
+
 test("tremplins : braquer en montant sur un tremplin ne lance pas de tonneau", () => {
   const t = decorCircuit().tremplins[0];
   const cap = t.rot;

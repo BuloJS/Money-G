@@ -27,7 +27,7 @@ import { titreDe, panneauAvion, panneauBatiment, panneauCartes, panneauCircuit, 
 import { chrono, noterCircuit, noterSecret } from "./core/voiture.js";
 import { solSous } from "./core/parachute.js";
 import { noterVol } from "./core/avion.js";
-import { activerSon, clic, jingle, moteurAvion, moteurJetski, plouf, preparerSon, regimeAvion, regimeJetski, sonActif } from "./ui/son.js";
+import { activerSon, clic, envol, jingle, moteurAvion, moteurJetski, notesCombo, plouf, preparerSon, reception, regimeAvion, regimeJetski, regimeVoiture, sonActif } from "./ui/son.js";
 import { afficherCarte, fermerCarte } from "./ui/carte.js";
 import { euros, eurosPrecis, mesure, nombre, mois as libelleMois } from "./ui/format.js";
 import { avecPieces, poserTexte } from "./ui/icones.js";
@@ -723,6 +723,7 @@ function majHud() {
     const turbo = s.turbo > 0 ? " · 🚀" : "";
     $("#pilotage-hud").textContent = `${Math.round(Math.abs(s.v) * 6)} km/h${enCours}${meilleur}${turbo}`;
     majJauge(s);
+    regimeVoiture(s.v, s.enLair, s.booste || s.turbo > 0);
     return;
   }
   majJauge(s);
@@ -751,6 +752,9 @@ function surEvenementBalade(e) {
     const texte = messageSaut({ ...e, record });
     if (texte) annoncer(texte);
     plouf(e.type === "plouf" ? 1.4 : 0.5 + Math.min(1, e.duree));
+    if (e.combo >= 2) notesCombo(e.combo);
+  } else if (e.type === "bosse" || e.type === "mega") {
+    envol(e.type === "mega" ? 1 : 0.5);
   } else if (e.type === "choc") {
     plouf(0.4);
   }
@@ -763,7 +767,11 @@ function surEvenementVoiture(e) {
     const texte = messageSaut(e, "😅 Figure pas finie, pas de turbo");
     const turbo = e.total > 0 ? " · 🚀 Turbo !" : "";
     if (texte || turbo) annoncer(`${texte ?? "Bien retombé"}${turbo}`);
-    plouf(e.type === "rate" ? 0.6 : 0.25);
+    reception(Math.min(1, (e.duree ?? 0) / 1.5));
+    if (e.combo >= 2) notesCombo(e.combo);
+  } else if (["bosse", "mega", "envol", "secret", "sortie"].includes(e.type) && e.vy > 5) {
+    envol(e.type === "mega" || e.type === "secret" || e.type === "sortie" ? 1 : 0.5);
+    if (e.type === "secret") annoncer("🤫 Le tremplin secret ! Tiens bon…");
   } else if (e.type === "ejection") {
     annoncer(e.volontaire ? "🪂 Siège éjectable ! Tourne pour viser où te poser" : "🪂 Éjecté ! Tourne à gauche ou à droite, vise une île");
     plouf(0.5);
@@ -904,6 +912,7 @@ async function conduire() {
   const modele = modeleVoiture(v.valeur).id;
   const secret = validerJeux(etat.jeux).secret;
   if (!(await monde.piloter("voiture", { modele, secret, commandes: lireCommandes, surEvenement: surEvenementVoiture }))) return;
+  moteurJetski(true); // le même petit moteur, réglé pour la voiture
   montrerPilotage("voiture");
 }
 

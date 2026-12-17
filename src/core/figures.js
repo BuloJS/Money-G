@@ -37,6 +37,23 @@ export function suivreDoigt(actuel, sens, dt, reglage) {
   return actuel + Math.max(-vitesse * dt, Math.min(vitesse * dt, sens - actuel));
 }
 
+// Les combos : des figures réussies enchaînées sans rester plus de
+// `fenetre` secondes au sol. Une figure ratée remet le compte à zéro ; un saut
+// sans figure ne le casse pas.
+export const COMBO = { fenetre: 3.5, max: 9 };
+export function compterCombo(e, total, rate) {
+  e.tCombo = 0;
+  if (rate) e.combo = 0;
+  else if (total > 0) e.combo = Math.min(COMBO.max, (e.combo ?? 0) + 1);
+  return e.combo ?? 0;
+}
+// Au sol, le temps file : passé la fenêtre, le combo retombe.
+export function tempsCombo(e, dt) {
+  if (e.enLair || !e.combo) return;
+  e.tCombo = (e.tCombo ?? 0) + dt;
+  if (e.tCombo > COMBO.fenetre) e.combo = 0;
+}
+
 export function decoller(e, vy, evenements, type) {
   e.enLair = true;
   e.vy = vy;
@@ -112,6 +129,50 @@ export function viserTremplin(e, dt, tremplins, { portee, force }) {
   }
 }
 
+// Le profil d'un tremplin : sa hauteur à `u` de son milieu, le long de son
+// axe. Deux pentes dos à dos et un plateau (le méga a un plateau plus long) ;
+// le tremplin secret n'a qu'une pente, sa lèvre au bout (u = +longueur/2).
+export const plateauTremplin = (b) => (b.mega ? 0.9 : 0.35);
+export function profilTremplin(b, u) {
+  const L = b.longueur / 2;
+  if (b.secret) return b.hauteur * Math.max(0, Math.min(1, (u + L) / (2 * L)));
+  const a = Math.abs(u);
+  if (a >= L) return 0;
+  const p = plateauTremplin(b);
+  return a <= p ? b.hauteur : (b.hauteur * (L - a)) / (L - p);
+}
+
+// La hauteur des tremplins en (x, z) : 0 hors des tremplins.
+export function hauteurTremplins(x, z, tremplins) {
+  for (const b of tremplins) {
+    const r = repere({ x, z }, b);
+    if (Math.abs(r.u) <= b.longueur / 2 && Math.abs(r.w) <= b.largeur / 2) return profilTremplin(b, r.u);
+  }
+  return 0;
+}
+
+// Monter un tremplin (deux pentes) : dans l'axe et lancé, on roule sur la
+// pente et l'on décolle de la crête, de toute sa hauteur. Déjà dessus (on
+// redescend, ou on l'a pris doucement), on suit sa pente. Sinon (par le côté,
+// au pied), c'est un mur. `hauteur` : la hauteur de l'engin au-dessus de son
+// sol (eau ou terre) ; `vMin` : la vitesse pour décoller. Renvoie
+// { decolle } (à placer à la crête), { rampe } (la hauteur du tremplin ici) ou null.
+export function surTremplin(e, sous, hauteur, dt, vMin) {
+  const { tremplin: b, dansLAxe, u, ax, az } = sous;
+  const h = profilTremplin(b, u);
+  const fx = Math.sin(e.dir ?? e.cap);
+  const fz = Math.cos(e.dir ?? e.cap);
+  const avance = fx * ax + fz * az; // le long de l'axe
+  const monte = -Math.sign(u || 1) * avance; // vers le sommet
+  if (dansLAxe > 0.35 && e.v > vMin && monte > 0.3 && Math.abs(u) > plateauTremplin(b) - 0.05) {
+    const suivant = u + avance * e.v * dt;
+    if (Math.abs(suivant) <= plateauTremplin(b) || Math.sign(suivant) !== Math.sign(u)) return { decolle: true, rampe: b.hauteur };
+    return { rampe: h };
+  }
+  if (hauteur >= h - 0.25) return { rampe: h };
+  return null;
+}
+
 // Le tremplin sous l'engin, s'il y en a un : { tremplin, dansLAxe, w, ax, az, u }.
 // Arriver par une pente (assez dans l'axe) fait décoller ; par le côté, c'est un obstacle.
 export function tremplinSous(e, tremplins) {
@@ -134,7 +195,8 @@ export function messageSaut(ev, rate = "💦 Plouf ! Figure pas finie") {
     .map(([k, f]) => `${f.icone} ${f.nom}${ev.tours[k] > 1 ? ` ×${ev.tours[k]}` : ""}`);
   if (faites.length) {
     const fin = ev.recordFigures ? " · 🏆 record" : ev.record ? ` · 🏆 ${s}` : ` · ${s}`;
-    return `${faites.join(" + ")}${fin}`;
+    const combo = ev.combo >= 2 ? ` · 🔥 Combo ×${ev.combo}` : "";
+    return `${faites.join(" + ")}${fin}${combo}`;
   }
   if (ev.record && ev.duree >= 0.8) return `🏆 Record : ${s} en l'air`;
   if (ev.duree >= 1.2) return `🤩 Beau saut ! ${s}`;

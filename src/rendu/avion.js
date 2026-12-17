@@ -4,6 +4,7 @@
 // sont dans core/avion.js ; ici, on affiche.
 
 import * as THREE from "three";
+import { creerLignesVitesse } from "./vitesse.js";
 import { hauteurSol } from "../core/geographie.js";
 import { nouvelAvion, pasAvion } from "../core/avion.js";
 import { solSous } from "../core/parachute.js";
@@ -191,6 +192,8 @@ export function creerVol(scene) {
     new THREE.MeshBasicMaterial({ color: 0xd9c9a3, transparent: true, opacity: 0.55, depthWrite: false }),
   );
   groupe.add(fumee.mesh, flammes.mesh, trainees.mesh, poussiere.mesh);
+  const lignes = creerLignesVitesse();
+  groupe.add(lignes.mesh);
 
   const parachutiste = construireParachutiste(0xd23b32);
   parachutiste.visible = false;
@@ -372,6 +375,9 @@ export function creerVol(scene) {
     poussiere.animer(dt, bouger);
 
     cadrer(dt);
+    // Le vent file autour de l'écran en vol rapide, surtout au boost.
+    const vent = s.phase === "vol" && !s.parachute ? Math.max(0, Math.min(1, (s.v - 22) / 10)) * 0.4 + (s.booste ? 0.5 : 0) : 0;
+    lignes.animer(dt, camera, Math.min(1, vent), s.v);
     return r.evenements;
   }
 

@@ -7,11 +7,12 @@
 import * as THREE from "three";
 import { hauteurSol } from "../core/geographie.js";
 import { reculCamera } from "../core/monture.js";
-import { nouvelleVoiture, pasVoiture } from "../core/voiture.js";
+import { hauteurRoulage, nouvelleVoiture, pasVoiture } from "../core/voiture.js";
 import { solSous } from "../core/parachute.js";
 import { creerParticules } from "./jetski.js";
 import { construireParachutiste } from "./parachute.js";
 import { refleter } from "./reflets.js";
+import { creerLignesVitesse, creerTraces } from "./vitesse.js";
 
 const nuageK = (k) => (0.4 + k) * (1 - k);
 
@@ -200,6 +201,7 @@ export function construireBolide(modele) {
   const geoRayon = new THREE.BoxGeometry(0.235, ROUE * 1.05, 0.035);
   const roues = [];
   const pivots = [];
+  const essieux = [];
   for (const sz of [1, -1]) {
     for (const sx of [-1, 1]) {
       const pivot = new THREE.Group();
@@ -216,13 +218,15 @@ export function construireBolide(modele) {
       pivot.add(roue);
       g.add(pivot);
       roues.push(roue);
+      pivot.userData.y0 = ROUE;
+      essieux.push(pivot);
       if (sz > 0) pivots.push(pivot);
     }
   }
   g.traverse((o) => {
     if (o.isMesh) o.castShadow = true;
   });
-  g.userData = { roues, pivots, phare, feu, longueur: L };
+  g.userData = { roues, pivots, essieux, phare, feu, longueur: L, essieu, largeur: W };
   return g;
 }
 
@@ -258,6 +262,9 @@ export function creerConduite(scene) {
     new THREE.MeshBasicMaterial({ color: 0xeeeeee, transparent: true, opacity: 0.45, depthWrite: false }),
   );
   groupe.add(poussiere.mesh, flammes.mesh, etincelles.mesh, fumee.mesh);
+  const lignes = creerLignesVitesse();
+  const traces = creerTraces();
+  groupe.add(lignes.mesh, traces.mesh);
 
   // Le parachutiste (fait à la couleur de la voiture) et son ombre.
   let parachutiste = null;
@@ -289,6 +296,10 @@ export function creerConduite(scene) {
   let hauteurCam = 0;
   let fovBase = 60;
   let secousse = 0; // la caméra tremble un instant à l'atterrissage et aux chocs
+  let coupFov = 0; // le champ s'ouvre d'un coup au décollage, puis revient
+  let ressort = 0; // la suspension : la caisse s'écrase à l'arrivée, puis rebondit
+  let ressortV = 0;
+  let vyAvant = 0;
   let s = null;
   let roulis = 0;
   let tangage = 0;
@@ -322,7 +333,9 @@ export function creerConduite(scene) {
     const k = dt === null ? 1 : Math.min(1, dt * 4);
     // En marche arrière, la caméra reste derrière la voiture (pas de demi-tour).
     capCamera += Math.atan2(Math.sin(s.cap - capCamera), Math.cos(s.cap - capCamera)) * k;
-    const voulu = reculCamera(s.x, s.z, capCamera, DISTANCE, obstacles);
+    // En l'air, la caméra recule un peu : on voit tout le saut.
+    const distance = DISTANCE + (s.enLair ? Math.min(1.6, s.tAir * 1.6) : 0);
+    const voulu = reculCamera(s.x, s.z, capCamera, distance, obstacles);
     recul = dt === null || voulu < recul ? voulu : recul + (voulu - recul) * Math.min(1, dt * 2);
     const fx = Math.sin(capCamera);
     const fz = Math.cos(capCamera);
@@ -340,7 +353,8 @@ export function creerConduite(scene) {
       secousse = Math.max(0, secousse - dt * 1.6);
     }
     camera.lookAt(vise);
-    const fov = fovBase + (s.turbo > 0 || s.booste ? 8 : 0) + Math.max(0, s.v - 8) * 0.5;
+    coupFov = dt ? Math.max(0, coupFov - dt * 14) : 0;
+    const fov = fovBase + (s.turbo > 0 || s.booste ? 8 : 0) + Math.max(0, s.v - 8) * 0.5 + coupFov;
     camera.fov += (fov - camera.fov) * (dt === null ? 1 : Math.min(1, dt * 3));
     camera.updateProjectionMatrix();
   }
@@ -369,6 +383,11 @@ export function creerConduite(scene) {
     devers = 0;
     assiette = 0;
     vAvant = 0;
+    ressort = 0;
+    ressortV = 0;
+    vyAvant = 0;
+    coupFov = 0;
+    traces.vider();
     poussiere.vider();
     flammes.vider();
     etincelles.vider();
@@ -432,8 +451,15 @@ export function creerConduite(scene) {
     // Un nuage de poussière en retombant, plus gros si c'est raté.
     for (const ev of r.evenements) {
       if (ev.type === "choc") secousse = Math.max(secousse, 0.18);
+      // Au décollage, le champ s'ouvre ; la suspension se détend.
+      if (["bosse", "mega", "envol", "secret", "sortie"].includes(ev.type)) {
+        coupFov = Math.max(coupFov, ev.type === "mega" || ev.type === "secret" ? 9 : 5);
+        ressortV += 1.2;
+      }
       if (ev.type === "atterrissage" || ev.type === "rate") {
         secousse = Math.max(secousse, Math.min(0.45, 0.1 + (ev.duree ?? 0) * 0.15));
+        // La caisse s'écrase sur ses ressorts, d'autant plus que le saut était long.
+        ressortV -= Math.min(3.2, 1.2 + (ev.duree ?? 0) * 1.4);
         const n = ev.type === "rate" ? 14 : 8;
         for (let k = 0; k < n; k++) {
           const a = (k / n) * Math.PI * 2;
@@ -445,19 +471,25 @@ export function creerConduite(scene) {
       }
     }
 
+    // La suspension : un ressort amorti. Au sol, un changement brusque de
+    // pente (le pied d'un tremplin, une bosse) le secoue aussi.
+    if (!s.enLair && dt > 0) ressortV -= Math.max(-4, Math.min(4, (s.vy ?? 0) - vyAvant)) * 0.12;
+    vyAvant = s.enLair ? 0 : s.vy ?? 0;
+    ressortV += (-90 * ressort - 11 * ressortV) * Math.min(dt, 0.05);
+    ressort = Math.max(-0.16, Math.min(0.12, ressort + ressortV * Math.min(dt, 0.05)));
     caisse.position.set(s.x, s.y + CENTRE, s.z);
     // Le nez suit la pente (le pont) ou la trajectoire en l'air, plonge au
     // freinage, se cabre au turbo ; la caisse penche dans les virages. Les
     // figures ajoutent leurs tours (vrille, tonneau, salto), comme le jet ski.
-    const sol = hauteurSol(s.x, s.z);
-    const avant = hauteurSol(s.x + fx, s.z + fz);
-    const arriere = hauteurSol(s.x - fx, s.z - fz);
+    const sol = hauteurRoulage(s.x, s.z);
+    const avant = hauteurRoulage(s.x + fx, s.z + fz);
+    const arriere = hauteurRoulage(s.x - fx, s.z - fz);
     const acceleration = s.enLair ? 0 : (s.v - vAvant) / Math.max(dt, 1e-3);
     vAvant = s.v;
     const pente = s.enLair ? -s.vy * 0.035 : -Math.atan2(avant - arriere, 2);
     // Le dévers (virages relevés, talus) : la caisse se couche avec le sol.
-    const droite = hauteurSol(s.x + fz * 0.6, s.z - fx * 0.6);
-    const gauche = hauteurSol(s.x - fz * 0.6, s.z + fx * 0.6);
+    const droite = hauteurRoulage(s.x + fz * 0.6, s.z - fx * 0.6);
+    const gauche = hauteurRoulage(s.x - fz * 0.6, s.z + fx * 0.6);
     const penche = s.enLair ? 0 : Math.atan2(droite - gauche, 1.2);
     devers += (penche - devers) * Math.min(1, dt * (s.enLair ? 4 : 12));
     tangage += (Math.max(-0.05, Math.min(0.05, -acceleration * 0.006)) - tangage) * Math.min(1, dt * 6);
@@ -478,6 +510,12 @@ export function creerConduite(scene) {
     const u = auto.userData;
     for (const roue of u.roues) roue.rotation.x += (s.v * dt) / ROUE;
     for (const p of u.pivots) p.rotation.y = -s.volant * 0.42;
+    // La caisse monte et descend sur ses ressorts, les roues restent au sol ;
+    // en l'air, elles pendent un peu sous la caisse, comme un jouet.
+    const pendre = s.enLair ? -0.07 : 0;
+    auto.position.y = -CENTRE + ressort;
+    for (const p of u.essieux) p.position.y = p.userData.y0 - ressort + pendre;
+    auto.scale.y = 1 + Math.max(-0.08, ressort * 0.5);
     const freine = entrees.frein || (entrees.gauche && entrees.droite) || acceleration < -6;
     u.feu.emissiveIntensity = freine ? 2.2 : 0.3 + nuit * 0.9;
     u.phare.emissiveIntensity = 0.4 + nuit * 2.5;
@@ -534,8 +572,22 @@ export function creerConduite(scene) {
       bouger(q, d);
     });
 
+    // Traces de pneus : en dérapage ou en freinant fort, sur le goudron.
+    const marque = !s.enLair && !vole && (s.sol === "piste" || s.sol === "route")
+      && ((Math.abs(s.glisse ?? 0) > 0.14 && s.v > 6) || (freine && s.v > 7));
+    if (marque) {
+      [-1, 1].forEach((c, i) => {
+        const x = s.x - fx * u.essieu + fz * c * (u.largeur / 2 - 0.05);
+        const z = s.z - fz * u.essieu - fx * c * (u.largeur / 2 - 0.05);
+        traces.marquer(i, x, hauteurRoulage(x, z), z);
+      });
+    } else traces.couper();
+
     phares.intensity = nuit * 40;
     cadrer(dt, obstacles);
+    // Les lignes de vent : à fond, et surtout au boost ou au turbo.
+    const vent = vole ? 0 : Math.max(0, Math.min(1, (s.v - 19) / 6)) * 0.6 + (s.booste || s.turbo > 0 ? 0.5 : 0);
+    lignes.animer(dt, camera, Math.min(1, vent), s.v);
     return r.evenements;
   }
 

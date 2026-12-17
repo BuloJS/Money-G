@@ -5,7 +5,7 @@
 // Le cap est l'angle de la direction (sin cap, cos cap) dans le plan (x, z).
 
 import { ILE_CIRCUIT, NIVEAU_MER, RAYON_ILE, VERSION_PISTE, contourCircuit, contourIle, pilesPont } from "./geographie.js";
-import { FIGURES, bilanAtterrissage, decoller, gererBoost, messageSaut, sansFigure, suivreDoigt, tournerFigures, tremplinSous, viserTremplin } from "./figures.js";
+import { FIGURES, bilanAtterrissage, compterCombo, decoller, gererBoost, messageSaut, sansFigure, suivreDoigt, surTremplin, tempsCombo, tournerFigures, tremplinSous, viserTremplin } from "./figures.js";
 
 export { FIGURES, messageSaut };
 
@@ -54,6 +54,7 @@ function bosse(rayon, deg) {
   return { x: Math.cos(a) * rayon, z: Math.sin(a) * rayon, rot: Math.atan2(-Math.sin(a), Math.cos(a)) };
 }
 export const tailleBosse = (b) => (b.mega ? MEGA : BOSSE);
+export const ENFONCE = 0.12; // les bosses flottent un peu enfoncées dans l'eau
 const TREMPLINS = BOSSES.map((b) => ({ ...b, ...tailleBosse(b) }));
 
 // Îlots au loin, au-delà de la limite : du décor pour l'horizon.
@@ -93,6 +94,7 @@ export function pas(s, entrees, dt, t) {
   const e = { ...s, figures: { ...s.figures }, guidon: s.guidon ?? 0 };
   const evenements = [];
   const sens = (entrees.droite ? 1 : 0) - (entrees.gauche ? 1 : 0);
+  tempsCombo(e, dt);
   e.guidon = suivreDoigt(e.guidon, e.enLair ? 0 : sens, dt, GUIDON);
 
   // Moteur : il accélère tout seul ; freiner ralentit. En l'air, rien ne change.
@@ -112,7 +114,8 @@ export function pas(s, entrees, dt, t) {
   e.z += Math.cos(e.cap) * e.v * dt;
 
   collisions(e, evenements);
-  if (!e.enLair) bosses(e, evenements);
+  e.rampe = 0;
+  if (!e.enLair) bosses(e, evenements, dt, t);
 
   // Petit saut au bouton ; en l'air, le bouton lance une vrille (une de plus
   // à chaque appui).
@@ -134,7 +137,7 @@ export function pas(s, entrees, dt, t) {
     if (s.enLair) tournerFigures(e.figures, entrees, dt);
     if (e.y <= mer && e.vy < 0) atterrir(e, evenements);
   } else {
-    e.y = mer;
+    e.y = mer + e.rampe;
   }
   return { etat: e, evenements };
 }
@@ -142,29 +145,40 @@ export function pas(s, entrees, dt, t) {
 function atterrir(e, evenements) {
   const { duree, tours, rate, total } = bilanAtterrissage(e);
   e.y = Math.max(e.y, NIVEAU_MER - 0.3);
+  const combo = compterCombo(e, total, rate);
   if (rate) {
     // Retombé de travers : plouf, on repart doucement.
     e.v *= 0.25;
     evenements.push({ type: "plouf", duree });
     return;
   }
-  e.v *= 0.85;
+  // Retombé proprement : on garde presque tout son élan (un peu plus avec des figures).
+  e.v *= total > 0 ? 1 : 0.95;
   e.sauts += 1;
   const record = duree > e.record;
   if (record) e.record = duree;
   const recordFigures = total > 0 && total > e.recordFigures;
   if (recordFigures) e.recordFigures = total;
-  evenements.push({ type: "atterrissage", duree, tours, total, vrille: tours.vrille > 0, record, recordFigures });
+  evenements.push({ type: "atterrissage", duree, tours, total, vrille: tours.vrille > 0, record, recordFigures, combo });
 }
 
 // Bosses : arriver par une pente (assez dans l'axe) fait décoller d'autant
 // plus haut qu'on va vite ; par le côté, c'est un obstacle.
-function bosses(e, evenements) {
+function bosses(e, evenements, dt, t) {
   const sous = tremplinSous(e, TREMPLINS);
   if (!sous) return;
   const { tremplin: b, dansLAxe, u, w, ax, az } = sous;
-  if (dansLAxe > 0.35 && e.v > 2) {
+  // On monte la pente, et l'on décolle de la crête, de toute sa hauteur.
+  const mer = hauteurMer(e.x, e.z, t);
+  // Les bosses flottent un peu enfoncées dans l'eau.
+  const r = surTremplin(e, sous, e.y - mer + ENFONCE, dt, 2);
+  if (r?.decolle) {
+    e.y = mer + b.hauteur - ENFONCE;
     decoller(e, b.mega ? 5 + e.v * 0.6 : 3 + e.v * 0.45, evenements, b.mega ? "mega" : "bosse");
+    return;
+  }
+  if (r) {
+    e.rampe = Math.max(0, r.rampe - ENFONCE);
     return;
   }
   // Repoussé sur le côté le plus proche.

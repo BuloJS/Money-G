@@ -14,7 +14,7 @@ import {
 } from "./geographie.js";
 import { nouveauParachute, pasParachute } from "./parachute.js";
 import { decorCircuit } from "./decorCircuit.js";
-import { bilanAtterrissage, decoller, gererBoost, sansFigure, suivreDoigt, tournerFigures, tremplinSous, viserTremplin } from "./figures.js";
+import { bilanAtterrissage, compterCombo, decoller, gererBoost, hauteurTremplins, sansFigure, suivreDoigt, surTremplin, tempsCombo, tournerFigures, tremplinSous, viserTremplin } from "./figures.js";
 import { glisser } from "./jetski.js";
 import { dedansObstacle } from "./monture.js";
 
@@ -72,7 +72,13 @@ export const VITESSE_SECRET = 120 / 6;
 const FREIN_GLISSE = 5; // m/s², fois le sinus de l'angle de glisse
 // Plus de tolérance à l'arrivée que le jet ski : les figures ratées sont rares.
 const TOLERANCE = 0.3;
+// Retomber proprement d'un saut d'au moins `duree` s : la jauge de boost
+// gagne `jauge`.
+export const RECEPTION = { duree: 0.7, jauge: 0.15 };
 export const RAYON_VOITURE = 0.55;
+
+// La hauteur où roulent les roues : le sol, plus les tremplins du circuit.
+export const hauteurRoulage = (x, z) => hauteurSol(x, z) + hauteurTremplins(x, z, decorCircuit().tremplins);
 
 // Devant le garage, sur la route goudronnée, tournée vers le pont.
 export const DEPART_GARAGE = { x: -5.4, z: -5.2, cap: Math.PI };
@@ -136,6 +142,7 @@ function rouler(s, entrees, dt, t, obstacles, tremplins) {
   const sens = deuxCotes ? 0 : (entrees.droite ? 1 : 0) - (entrees.gauche ? 1 : 0);
   const freine = entrees.frein || deuxCotes;
   e.turbo = Math.max(0, e.turbo - dt);
+  tempsCombo(e, dt);
   e.volant = suivreDoigt(e.volant, e.enLair ? 0 : sens, dt, VOLANT);
   // En l'air, la jauge est gardée pour l'arrivée.
   const booste = gererBoost(e, entrees.boost && !freine && !e.enLair, dt, evenements, BOOST_VOITURE);
@@ -254,7 +261,8 @@ function rouler(s, entrees, dt, t, obstacles, tremplins) {
 
   const eau = surface(e.x, e.z) === null;
   // Sur le tremplin secret, on roule sur sa pente (`rampe` : sa hauteur ici).
-  const ici = eau && e.enLair ? NIVEAU_MER : hauteurSol(e.x, e.z) + (e.enLair ? 0 : e.rampe);
+  // En l'air, on peut retomber sur un tremplin (sa pente, son plateau).
+  const ici = eau && e.enLair ? NIVEAU_MER : hauteurSol(e.x, e.z) + (e.enLair ? hauteurTremplins(e.x, e.z, tremplins) : e.rampe);
   if (e.enLair) {
     e.tAir += dt;
     e.vy -= GRAVITE * dt;
@@ -358,9 +366,19 @@ function tremplin(e, tremplins, evenements, dt) {
       decoller(e, 16 + e.v * 0.2, evenements, "sortie");
       return;
     }
-  } else if (dansLAxe > 0.35 && e.v > 3) {
-    decoller(e, b.mega ? 5 + e.v * 0.42 : 3 + e.v * 0.3, evenements, b.mega ? "mega" : "bosse");
-    return;
+  } else {
+    // On monte la pente et l'on décolle de la crête, d'autant plus haut qu'on va vite.
+    const sol = hauteurSol(e.x, e.z);
+    const r = surTremplin(e, sous, e.y - sol, dt, 3);
+    if (r?.decolle) {
+      e.y = sol + b.hauteur;
+      decoller(e, b.mega ? 5 + e.v * 0.42 : 3 + e.v * 0.3, evenements, b.mega ? "mega" : "bosse");
+      return;
+    }
+    if (r) {
+      e.rampe = r.rampe;
+      return;
+    }
   }
   const sortie = Math.sign(w || 1) * (b.largeur / 2 + RAYON_VOITURE);
   e.x = b.x + u * ax + sortie * az;
@@ -528,18 +546,22 @@ function atterrir(e, sol, evenements) {
   const { duree, tours, rate, total } = bilanAtterrissage(e, TOLERANCE);
   e.y = sol;
   e.versLaMer = false;
+  const combo = compterCombo(e, total, rate);
   if (rate) {
     evenements.push({ type: "rate", duree });
     return;
   }
+  // Une réception propre après un vrai saut remplit un peu la jauge de boost.
+  if (duree >= RECEPTION.duree) e.reserve = Math.min(1, (e.reserve ?? 1) + RECEPTION.jauge);
   e.sauts += 1;
   const record = duree > e.record;
   if (record) e.record = duree;
   const recordFigures = total > 0 && total > e.recordFigures;
   if (recordFigures) e.recordFigures = total;
-  evenements.push({ type: "atterrissage", duree, tours, total, record, recordFigures });
+  evenements.push({ type: "atterrissage", duree, tours, total, record, recordFigures, combo });
   if (total > 0) {
-    e.turbo = TURBO.duree * Math.min(2, total);
+    // Le turbo dure plus longtemps à chaque figure du combo.
+    e.turbo = TURBO.duree * Math.min(2, total) * (1 + 0.25 * Math.min(4, combo - 1));
     e.reserve = Math.min(1, (e.reserve ?? 1) + 0.35 * total); // et de quoi booster
     evenements.push({ type: "turbo" });
   }

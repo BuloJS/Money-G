@@ -3,9 +3,9 @@
 // sont dans le cœur (core/jetski.js) ; ici, on ne fait qu'afficher.
 
 import * as THREE from "three";
+import { creerLignesVitesse } from "./vitesse.js";
 import { refleter } from "./reflets.js";
-import { BOSSES, ILOTS, NIVEAU_MER, hauteurMer, nouveauJetski, pas, tailleBosse } from "../core/jetski.js";
-import { silhouette } from "./habitants.js";
+import { BOSSES, ENFONCE, ILOTS, NIVEAU_MER, hauteurMer, nouveauJetski, pas, tailleBosse } from "../core/jetski.js";
 
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, flatShading: true, ...extra });
 const blanc = mat(0xf7f7f2);
@@ -86,12 +86,29 @@ export function construireJetski({ pilote = false, couleur = PEINTURE } = {}) {
     poignee.position.set(s * 0.3, 0.84, 0.15);
     g.add(poignee);
   }
-  // Liseré sur les flancs.
+  // Flancs : une large bande de couleur qui remonte vers le nez, un liseré
+  // blanc, un bourrelet sombre en bas ; tapis noirs de chaque côté de la selle.
   for (const s of [-1, 1]) {
-    const lisere = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.05, 1.3), peinture);
-    lisere.position.set(s * 0.49, 0.24, -0.3);
-    g.add(lisere);
+    const bande = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.1, 1.15), peinture);
+    bande.position.set(s * 0.495, 0.27, -0.35);
+    bande.rotation.x = -0.05;
+    const lisere = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.025, 1.15), blanc);
+    lisere.position.set(s * 0.5, 0.35, -0.33);
+    lisere.rotation.x = -0.05;
+    const bourrelet = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 1.1), sombre);
+    bourrelet.position.set(s * 0.485, 0.19, -0.4);
+    const tapis = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.02, 0.75), sombre);
+    tapis.position.set(s * 0.29, 0.49, -0.42);
+    const retro = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.05, 0.02), sombre);
+    retro.position.set(s * 0.24, 0.95, 0.2);
+    g.add(bande, lisere, bourrelet, tapis, retro);
   }
+  // À l'arrière : la tuyère du jet et une poignée chromée.
+  const tuyere = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.14, 12).rotateX(Math.PI / 2), sombre);
+  tuyere.position.set(0, 0.17, -1.08);
+  const poigneeArriere = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.02, 6, 12, Math.PI), chrome);
+  poigneeArriere.position.set(0, 0.5, -0.92);
+  g.add(tuyere, poigneeArriere);
   const phare = new THREE.Mesh(
     new THREE.SphereGeometry(0.06, 10, 8),
     new THREE.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xffe9a8, emissiveIntensity: 0.3 }),
@@ -102,22 +119,70 @@ export function construireJetski({ pilote = false, couleur = PEINTURE } = {}) {
   g.add(coque, pont, capot, parebrise, selle, colonne, guidon, phare);
   g.userData.phare = phare.material;
   if (pilote) {
-    // Accroupi sur la selle, gilet orange, penché vers le guidon.
-    const p = silhouette(0xf1c7a0, { haut: 0xff7a1a, bas: 0x2b3a55, cheveux: 0x4a2c1a });
-    p.scale.setScalar(0.85);
-    p.position.set(0, 0.42, -0.32);
-    p.rotation.x = 0.5;
+    const p = construirePilote();
     g.add(p);
     g.userData.pilote = p;
   }
   return g;
 }
 
-// Deux pentes dos à dos (orange, dessus clair), sur des flotteurs jaunes, avec
-// un fanion pour les repérer de loin. Les méga-tremplins sont violets, plus
-// hauts, avec un plateau plus long et deux grands fanions.
-// Un tremplin à deux pentes. Sur l'eau (jet ski) il flotte sur deux boudins ;
-// sur la piste (voiture), il est posé sur le goudron avec des bords à damier.
+// Un membre : une gélule d'un point à un autre.
+function membre(a, b, r, materiau) {
+  const d = new THREE.Vector3().subVectors(b, a);
+  const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, d.length(), 4, 8), materiau);
+  m.position.copy(a).addScaledVector(d, 0.5);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+  m.castShadow = true;
+  return m;
+}
+
+// Le pilote, assis sur la selle, penché sur le guidon, les mains sur les
+// poignées : combinaison sombre, gilet de sauvetage orange, casque à visière.
+function construirePilote() {
+  const g = new THREE.Group();
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const combi = mat(0x2b3a55, { roughness: 0.8 });
+  const gilet = mat(0xff7a1a, { roughness: 0.7 });
+  const peau = mat(0xf1c7a0);
+  for (const s of [-1, 1]) {
+    g.add(membre(V(s * 0.1, 0.8, -0.48), V(s * 0.2, 0.84, -0.16), 0.07, combi)); // cuisse
+    g.add(membre(V(s * 0.2, 0.84, -0.16), V(s * 0.28, 0.55, -0.3), 0.06, combi)); // jambe
+    const pied = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.06, 0.18), sombre);
+    pied.position.set(s * 0.29, 0.53, -0.24);
+    g.add(pied);
+    g.add(membre(V(s * 0.17, 1.15, -0.25), V(s * 0.27, 0.92, 0.0), 0.05, gilet)); // bras
+    g.add(membre(V(s * 0.27, 0.92, 0.0), V(s * 0.3, 0.85, 0.14), 0.045, combi)); // avant-bras
+    const main = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), peau);
+    main.position.set(s * 0.3, 0.85, 0.15);
+    g.add(main);
+  }
+  // Le buste penché en avant, dans son gilet.
+  g.add(membre(V(0, 0.84, -0.48), V(0, 1.12, -0.28), 0.15, gilet));
+  const sangle = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.165, 0.05, 12), sombre);
+  sangle.position.set(0, 0.95, -0.4);
+  sangle.rotation.x = 0.62;
+  g.add(sangle);
+  // Le casque et sa visière fumée.
+  const casque = new THREE.Mesh(new THREE.SphereGeometry(0.14, 14, 10), refleter(mat(0xf7f7f2, { flatShading: false, roughness: 0.3 }), 0.8));
+  casque.position.set(0, 1.33, -0.16);
+  casque.castShadow = true;
+  const bandeau = new THREE.Mesh(new THREE.SphereGeometry(0.143, 14, 4, 0, Math.PI * 2, 1.25, 0.3), mat(PEINTURE));
+  bandeau.position.copy(casque.position);
+  const visiere = new THREE.Mesh(
+    new THREE.SphereGeometry(0.145, 12, 6, Math.PI / 2 - 0.9, 1.8, 1.15, 0.55),
+    refleter(new THREE.MeshStandardMaterial({ color: 0x1b2a38, roughness: 0.08, metalness: 0.5 }), 1.3),
+  );
+  visiere.position.copy(casque.position);
+  g.add(casque, bandeau, visiere);
+  return g;
+}
+
+// Un tremplin à deux pentes, façon rampe de cascade : flancs de couleur
+// (orange, violet pour le méga, rouge pour la sortie) bordés de rails blancs,
+// piste antidérapante sombre avec des chevrons jaunes vers la crête, bande de
+// danger jaune et noire et barre chromée à la lèvre. Sur l'eau (jet ski) il
+// flotte sur deux boudins ; sur la piste (voiture), il est posé sur le goudron
+// avec des bordures à damier.
 export function construireBosse(b, { flotteurs = true } = {}) {
   const g = new THREE.Group();
   const { longueur: L, largeur: W, hauteur: H } = b.longueur ? b : tailleBosse(b);
@@ -130,24 +195,54 @@ export function construireBosse(b, { flotteurs = true } = {}) {
   geo.translate(0, 0, -W / 2);
   geo.rotateY(-Math.PI / 2); // le profil court le long de z
   const teinte = b.sortie ? 0xd8413a : b.mega ? 0x7b4bd8 : 0xff8a3d;
-  const rampe = new THREE.Mesh(geo, [mat(teinte), mat(b.mega ? 0xf3ecff : 0xfff1d0)]);
+  const flanc = mat(teinte);
+  const rampe = new THREE.Mesh(geo, [flanc, mat(0x3a3d44, { roughness: 0.9 })]);
   rampe.castShadow = true;
   g.add(rampe);
-  // Des flèches sur chaque pente, vers le sommet : on voit de loin par où monter.
-  const fleches = new THREE.MeshBasicMaterial({ map: textureFleches(b.mega || b.sortie ? "#ffd23f" : "#e8452c"), transparent: true, depthWrite: false });
+
+  // La piste de chaque pente : une toile posée juste au-dessus.
+  const deck = new THREE.MeshStandardMaterial({ map: texturePiste(b.mega || b.sortie ? "#ffd23f" : "#ff9f45"), roughness: 0.85 });
   const pente = Math.atan2(H, L / 2 - plateau);
   const longueurPente = Math.hypot(H, L / 2 - plateau);
   for (const sens of [0, Math.PI]) {
     const cote = new THREE.Group();
     cote.rotation.y = sens;
     const support = new THREE.Group();
-    support.position.set(0, H / 2 + 0.02, -(L / 2 + plateau) / 2);
+    support.position.set(0, H / 2 + 0.015, -(L / 2 + plateau) / 2);
     support.rotation.x = -pente;
-    const plan = new THREE.Mesh(new THREE.PlaneGeometry(W * 0.7, longueurPente * 0.8), fleches);
+    const plan = new THREE.Mesh(new THREE.PlaneGeometry(W * 0.98, longueurPente), deck);
     plan.rotation.x = -Math.PI / 2;
     support.add(plan);
     cote.add(support);
     g.add(cote);
+  }
+  // Le plateau : bande de danger jaune et noire, et une barre chromée à chaque lèvre.
+  const danger = new THREE.Mesh(new THREE.PlaneGeometry(W * 0.98, plateau * 2), new THREE.MeshStandardMaterial({ map: textureDanger(), roughness: 0.7 }));
+  danger.rotation.x = -Math.PI / 2;
+  danger.position.y = H + 0.015;
+  g.add(danger);
+  const barre = new THREE.CylinderGeometry(0.06, 0.06, W, 10).rotateZ(Math.PI / 2);
+  for (const sz of [-1, 1]) {
+    const lev = new THREE.Mesh(barre, chrome);
+    lev.position.set(0, H + 0.01, sz * plateau);
+    g.add(lev);
+  }
+  // Des rails blancs le long des arêtes, et une bande claire au milieu des flancs.
+  const rail = mat(0xf7f3ea);
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const r = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, longueurPente + 0.05), rail);
+      r.position.set(sx * (W / 2 - 0.02), H / 2 + 0.03, sz * (L / 2 + plateau) / 2);
+      r.rotation.x = sz * pente;
+      g.add(r);
+      const bande = new THREE.Mesh(new THREE.BoxGeometry(0.02, H * 0.14, (L / 2 - plateau) * 0.72), rail);
+      bande.position.set(sx * (W / 2 + 0.005), H * 0.3, sz * ((L / 2 + plateau) / 2 + (L / 2 - plateau) * 0.12));
+      bande.rotation.x = sz * pente * 0.55;
+      g.add(bande);
+    }
+    const r = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, plateau * 2 + 0.05), rail);
+    r.position.set(sx * (W / 2 - 0.02), H + 0.03, 0);
+    g.add(r);
   }
   const jaune = mat(0xffd23f);
   const rf = b.mega ? 0.32 : 0.2;
@@ -167,14 +262,15 @@ export function construireBosse(b, { flotteurs = true } = {}) {
     flotteur.position.set(s * (W / 2 + rf * 0.6), rf * 0.6, 0);
     g.add(flotteur);
   }
-  // Fanions : un sur le côté, deux grands sur le plateau d'un méga-tremplin.
-  const k = b.mega ? 2.2 : 1;
-  const poses = b.mega ? [[-W / 2 - 0.2, H - 0.2], [W / 2 + 0.2, H - 0.2]] : [[W / 2 + 0.12, 0]];
+  // Fanions : un sur le côté, deux sur les flancs d'un méga-tremplin (assez
+  // à l'écart pour ne pas boucher la vue en passant dessus).
+  const k = b.mega ? 1.5 : 1;
+  const poses = b.mega ? [[-W / 2 - 0.7, 0], [W / 2 + 0.7, 0]] : [[W / 2 + 0.12, 0]];
   for (const [x, y] of poses) {
     const mat2 = new THREE.Mesh(new THREE.CylinderGeometry(0.03 * k, 0.03 * k, 1.6 * k, 5), sombre);
-    mat2.position.set(x, y + 0.9 * k, 0);
+    mat2.position.set(x, y + 0.8 * k, 0);
     const fanion = new THREE.Mesh(new THREE.BufferGeometry(), mat(b.mega ? 0xffd23f : 0xe8452c, { side: THREE.DoubleSide }));
-    fanion.geometry.setAttribute("position", new THREE.Float32BufferAttribute([0, 1.65, 0, 0, 1.25, 0, 0, 1.45, 0.55], 3));
+    fanion.geometry.setAttribute("position", new THREE.Float32BufferAttribute([0, 1.6, 0, 0, 1.2, 0, 0, 1.4, 0.55], 3));
     fanion.geometry.scale(k, k, k);
     fanion.geometry.computeVertexNormals();
     fanion.position.set(x, y, 0);
@@ -183,29 +279,74 @@ export function construireBosse(b, { flotteurs = true } = {}) {
   return g;
 }
 
-// Trois chevrons qui pointent vers le bas de la toile (le haut de la pente).
-let FLECHES = {};
-function textureFleches(couleur) {
-  if (FLECHES[couleur]) return FLECHES[couleur];
+// La piste d'une pente : grain sombre, deux lignes blanches au bord, trois
+// chevrons qui pointent vers le haut de la pente (le bas de la toile), et la
+// bande de danger tout en haut.
+const PISTES = {};
+function texturePiste(couleur) {
+  if (PISTES[couleur]) return PISTES[couleur];
   const toile = document.createElement("canvas");
-  toile.width = 64;
-  toile.height = 128;
+  toile.width = 128;
+  toile.height = 256;
   const c = toile.getContext("2d");
+  c.fillStyle = "#3a3d44";
+  c.fillRect(0, 0, 128, 256);
+  for (let i = 0; i < 500; i++) {
+    c.fillStyle = Math.random() < 0.5 ? "#454951" : "#30333a";
+    c.fillRect(Math.random() * 128, Math.random() * 256, 2, 2);
+  }
+  c.fillStyle = "#eeeae0";
+  c.fillRect(4, 0, 5, 256);
+  c.fillRect(119, 0, 5, 256);
   c.strokeStyle = couleur;
-  c.lineWidth = 11;
+  c.lineWidth = 14;
   c.lineCap = "round";
   c.lineJoin = "round";
   for (let k = 0; k < 3; k++) {
-    const y = 22 + k * 38;
+    const y = 50 + k * 56;
     c.beginPath();
-    c.moveTo(10, y);
-    c.lineTo(32, y + 20);
-    c.lineTo(54, y);
+    c.moveTo(26, y);
+    c.lineTo(64, y + 32);
+    c.lineTo(102, y);
     c.stroke();
   }
+  rayures(c, 0, 234, 128, 22);
   const t = new THREE.CanvasTexture(toile);
   t.colorSpace = THREE.SRGBColorSpace;
-  return (FLECHES[couleur] = t);
+  t.anisotropy = 4;
+  return (PISTES[couleur] = t);
+}
+
+// Bandes diagonales jaunes et noires.
+function rayures(c, x, y, l, h) {
+  c.save();
+  c.beginPath();
+  c.rect(x, y, l, h);
+  c.clip();
+  c.fillStyle = "#1d1f24";
+  c.fillRect(x, y, l, h);
+  c.fillStyle = "#ffd23f";
+  for (let k = -h; k < l + h; k += 24) {
+    c.beginPath();
+    c.moveTo(x + k, y + h);
+    c.lineTo(x + k + 12, y + h);
+    c.lineTo(x + k + 12 + h, y);
+    c.lineTo(x + k + h, y);
+    c.fill();
+  }
+  c.restore();
+}
+
+let DANGER = null;
+function textureDanger() {
+  if (DANGER) return DANGER;
+  const toile = document.createElement("canvas");
+  toile.width = 128;
+  toile.height = 32;
+  rayures(toile.getContext("2d"), 0, 0, 128, 32);
+  DANGER = new THREE.CanvasTexture(toile);
+  DANGER.colorSpace = THREE.SRGBColorSpace;
+  return DANGER;
 }
 
 // Un îlot : sable, rocher et un palmier penché.
@@ -310,6 +451,8 @@ export function creerBalade(scene) {
   );
   const gouttes = creerParticules(90, new THREE.IcosahedronGeometry(0.09, 0), new THREE.MeshBasicMaterial({ color: 0xeaf8ff }));
   groupe.add(sillage.mesh, gouttes.mesh);
+  const lignes = creerLignesVitesse();
+  groupe.add(lignes.mesh);
 
   const bosses = BOSSES.map((b) => {
     const o = construireBosse(b);
@@ -330,6 +473,8 @@ export function creerBalade(scene) {
   let capCamera = 0;
   let fovBase = 58;
   let secousse = 0; // la caméra tremble un instant à l'arrivée d'un saut
+  let coupFov = 0; // le champ s'ouvre d'un coup au décollage
+  let yAvant = 0;
   let s = null;
   let inclinaison = 0;
   let tangage = 0;
@@ -343,7 +488,9 @@ export function creerBalade(scene) {
     const fx = Math.sin(capCamera);
     const fz = Math.cos(capCamera);
     const haut = NIVEAU_MER + 2.7 + (s.y - NIVEAU_MER) * 0.55;
-    const but = new THREE.Vector3(s.x - fx * 6.4, haut, s.z - fz * 6.4);
+    // En l'air, la caméra recule un peu : on voit tout le saut.
+    const recul = 6.4 + (s.enLair ? Math.min(1.6, s.tAir * 1.6) : 0);
+    const but = new THREE.Vector3(s.x - fx * recul, haut, s.z - fz * recul);
     if (dt === null) camera.position.copy(but);
     else camera.position.lerp(but, Math.min(1, dt * 6));
     vise.set(s.x + fx * 4, s.y + 0.5, s.z + fz * 4);
@@ -354,7 +501,8 @@ export function creerBalade(scene) {
     }
     camera.lookAt(vise);
     // Un peu plus large quand on file : la vitesse se sent.
-    const fov = fovBase + Math.max(0, s.v - 7) * 0.7 + (s.booste ? 6 : 0);
+    coupFov = dt ? Math.max(0, coupFov - dt * 14) : 0;
+    const fov = fovBase + Math.max(0, s.v - 7) * 0.7 + (s.booste ? 6 : 0) + coupFov;
     camera.fov += (fov - camera.fov) * (dt === null ? 1 : Math.min(1, dt * 3));
     camera.updateProjectionMatrix();
   }
@@ -400,8 +548,13 @@ export function creerBalade(scene) {
       }
       else if (e.type === "plouf") eclabousser(28, 3);
       else if (e.type === "choc") eclabousser(8, 1.6);
-      else if (e.type === "bosse" || e.type === "saut") eclabousser(6, 1.2);
-      else if (e.type === "mega") eclabousser(14, 1.8);
+      else if (e.type === "bosse" || e.type === "saut") {
+        eclabousser(6, 1.2);
+        if (e.type === "bosse") coupFov = Math.max(coupFov, 5);
+      } else if (e.type === "mega") {
+        eclabousser(14, 1.8);
+        coupFov = Math.max(coupFov, 9);
+      }
     }
 
     // Position et attitude : penché dans les virages, nez qui suit la houle
@@ -412,16 +565,22 @@ export function creerBalade(scene) {
     engin.position.set(s.x, s.y, s.z);
     const fx = Math.sin(s.cap);
     const fz = Math.cos(s.cap);
+    // Sur la pente d'une bosse, le nez suit la pente.
+    const surBosse = !s.enLair && (s.rampe ?? 0) > 0.01;
     const pente = s.enLair
       ? -s.vy * 0.06
-      : (hauteurMer(s.x - fx * 0.8, s.z - fz * 0.8, t) - hauteurMer(s.x + fx * 0.8, s.z + fz * 0.8, t)) * 0.6 - 0.05 * (s.v / 13);
-    tangage += (pente - tangage) * Math.min(1, dt * 8);
+      : surBosse
+        ? -Math.atan2(s.y - yAvant, Math.max(0.02, s.v * dt))
+        : (hauteurMer(s.x - fx * 0.8, s.z - fz * 0.8, t) - hauteurMer(s.x + fx * 0.8, s.z + fz * 0.8, t)) * 0.6 - 0.05 * (s.v / 13);
+    yAvant = s.y;
+    tangage += (pente - tangage) * Math.min(1, dt * (surBosse ? 16 : 8));
     const f = s.figures;
     engin.rotation.x = tangage - f.salto * Math.PI * 2;
     engin.rotation.y = s.cap + f.vrille * Math.PI * 2;
     engin.rotation.z = inclinaison + f.tonneau * f.sensTonneau * Math.PI * 2;
     const p = engin.userData.pilote;
-    p.position.y = 0.42 + (s.enLair ? 0.05 : Math.sin(t * 9) * 0.015 * (s.v / 13));
+    p.position.y = s.enLair ? 0.05 : Math.sin(t * 9) * 0.015 * (s.v / 13);
+    p.rotation.z = s.enLair ? 0 : inclinaison * 0.5; // il se penche encore plus dans le virage
 
     const mer = hauteurMer(s.x, s.z, t);
     const hauteur = Math.max(0, s.y - mer);
@@ -466,7 +625,7 @@ export function creerBalade(scene) {
     });
 
     BOSSES.forEach((b, i) => {
-      bosses[i].position.y = hauteurMer(b.x, b.z, t) - 0.12;
+      bosses[i].position.y = hauteurMer(b.x, b.z, t) - ENFONCE;
     });
 
     engin.userData.phare.emissiveIntensity = 0.3 + nuit * 2.5;
@@ -474,6 +633,8 @@ export function creerBalade(scene) {
     sillage.mesh.material.opacity = 0.42 * (1 - nuit * 0.55);
     gouttes.mesh.material.color.setHex(nuit > 0.5 ? 0x9fb4c4 : 0xeaf8ff);
     cadrer(dt);
+    const vent = Math.max(0, Math.min(1, (s.v - 12) / 6)) * 0.5 + (s.booste ? 0.5 : 0);
+    lignes.animer(dt, camera, Math.min(1, vent), s.v * 1.4);
     return r.evenements;
   }
 

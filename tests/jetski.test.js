@@ -93,6 +93,26 @@ test("jet ski : une bosse prise dans l'axe fait décoller haut, une vrille passe
   assert.match(messageSaut(a), /Vrille/);
 });
 
+test("jet ski : il monte la pente de la bosse et décolle de la crête", () => {
+  const b = BOSSES[1];
+  const ax = Math.sin(b.rot);
+  const az = Math.cos(b.rot);
+  let s = { ...nouveauJetski(), x: b.x - ax * 6, z: b.z - az * 6, cap: b.rot, v: 13 };
+  let surPente = 0;
+  for (let i = 1; i < 90; i++) {
+    const r = pas(s, rien, DT, i * DT);
+    s = r.etat;
+    if (r.evenements.some((e) => e.type === "bosse")) {
+      const u = (s.x - b.x) * ax + (s.z - b.z) * az;
+      assert.ok(Math.abs(u) < 0.9, `près de la crête (u = ${u.toFixed(2)})`);
+      assert.ok(surPente >= 3, `il a monté la pente (${surPente} images)`);
+      return;
+    }
+    if (s.y - hauteurMer(s.x, s.z, i * DT) > 0.2) surPente += 1;
+  }
+  assert.fail("pas de décollage");
+});
+
 test("jet ski : une vrille pas finie, c'est plouf (pas de record)", () => {
   const depart = auLarge();
   // Petit saut puis vrille tout de suite : pas le temps de finir le tour.
@@ -213,4 +233,26 @@ test("jet ski : Maj tenue, le boost pousse au-delà de la vitesse max", async ()
   }
   assert.ok(s.v > VITESSE_MAX + 3, `boost : ${s.v.toFixed(1)}`);
   assert.ok(ev.some((e) => e.type === "boost"));
+});
+
+test("combos : des figures enchaînées sans traîner au sol ; une figure ratée ou une pause les arrête", async () => {
+  const { COMBO, compterCombo, tempsCombo } = await import("../src/core/figures.js");
+  const e = { enLair: false };
+  assert.equal(compterCombo(e, 1, false), 1);
+  tempsCombo(e, 1);
+  assert.equal(compterCombo(e, 2, false), 2);
+  assert.equal(compterCombo(e, 0, false), 2, "un saut sans figure ne casse pas le combo");
+  tempsCombo(e, COMBO.fenetre + 0.1);
+  assert.equal(e.combo, 0, "trop longtemps au sol");
+  compterCombo(e, 1, false);
+  assert.equal(compterCombo(e, 0, true), 0, "raté : remis à zéro");
+  assert.match(messageSaut({ type: "atterrissage", duree: 1.2, tours: { vrille: 1, tonneau: 0, salto: 0 }, combo: 3 }), /Combo ×3/);
+  assert.doesNotMatch(messageSaut({ type: "atterrissage", duree: 1.2, tours: { vrille: 1, tonneau: 0, salto: 0 }, combo: 1 }), /Combo/);
+});
+
+test("jet ski : retombé proprement, il garde presque toute sa vitesse", () => {
+  const depart = auLarge();
+  const { s, evenements } = rouler(depart, (i) => ({ ...rien, saut: i === 0 }), 1.2);
+  assert.ok(evenements.some((e) => e.type === "atterrissage"));
+  assert.ok(s.v > 9, `vitesse ${s.v.toFixed(1)}`);
 });

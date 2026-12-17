@@ -67,6 +67,7 @@ Deux modes :
 | + | Talus de 3,4 m qui font quarter-pipe (on s'envole au-dessus de la crête) ; passage secret en entonnoir pris à pleine vitesse, tremplin de 6 × 3,6 m que l'on monte, île atteinte à 120 km/h | ✅ |
 | + | Siège éjectable 🪂 (bouton ou E) en voiture et en avion ; éjection par le talus réservée aux grosses vitesses, envols plus hauts en haut des talus ; corrections (voiture qui traversait un talus en l'air, voiture et avion bloqués face à la mer ou à un talus) ; nouvelle voiture façon jouet, reflets de ciel sur les engins, talus turquoise et crème | ✅ |
 | + | Décor plus vivant sans rien alourdir : écume autour des îles, nuages qui dérivent, touffes d'herbe qui suivent les saisons, secousse de caméra à l'atterrissage | ✅ |
+| + | Sauts plus fun : on monte les tremplins et on décolle de la crête, combos de figures, suspension, traces de pneus, lignes de vent, sons de saut, tremplins et pilote du jet ski redessinés | ✅ |
 | + | Avion (3 000 🪙, après la découverte de l'île secrète) : décollage de l'aérodrome, vol d'arcade au-dessus des îles, aide à l'atterrissage, crash en parachute | ✅ |
 | + | Intérieurs, étape 4 : mobilier et ambiances sonores | à venir |
 

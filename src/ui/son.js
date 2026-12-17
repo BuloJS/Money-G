@@ -139,6 +139,66 @@ export function regimeJetski(vitesse, enLair) {
   moteur.osc.frequency.setTargetAtTime(50 + vitesse * 8 + (enLair ? 45 : 0), ctx.currentTime, 0.12);
 }
 
+// La voiture : le même moteur, plus grave, qui monte dans les tours avec la
+// vitesse, s'emballe en l'air (les roues ne touchent plus) et au boost.
+export function regimeVoiture(vitesse, enLair, booste) {
+  if (!moteur) return;
+  const f = 38 + Math.abs(vitesse) * 5 + (enLair ? 35 : 0) + (booste ? 18 : 0);
+  moteur.osc.frequency.setTargetAtTime(f, ctx.currentTime, enLair ? 0.25 : 0.1);
+}
+
+// Un décollage : un souffle qui monte.
+export function envol(force = 1) {
+  if (!actif || !ctx) return;
+  const duree = 0.45 + 0.25 * force;
+  const source = bruit(duree, (k) => Math.sin(Math.PI * k));
+  const filtre = ctx.createBiquadFilter();
+  filtre.type = "bandpass";
+  filtre.Q.value = 1.2;
+  const t = ctx.currentTime;
+  filtre.frequency.setValueAtTime(400, t);
+  filtre.frequency.exponentialRampToValueAtTime(1800 + 1200 * force, t + duree);
+  const volume = ctx.createGain();
+  volume.gain.value = 0.18 + 0.12 * force;
+  source.connect(filtre).connect(volume).connect(maitre);
+  source.start();
+}
+
+// Une réception : un « boum » sourd, plus fort après un long saut.
+export function reception(force = 1) {
+  if (!actif || !ctx) return;
+  const t = ctx.currentTime;
+  const o = ctx.createOscillator();
+  o.type = "sine";
+  o.frequency.setValueAtTime(110, t);
+  o.frequency.exponentialRampToValueAtTime(42, t + 0.22);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(0.25 + 0.25 * force, t + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+  o.connect(g).connect(maitre);
+  o.start(t);
+  o.stop(t + 0.35);
+  plouf(0.25 + 0.3 * force);
+}
+
+// Un combo : deux notes, d'autant plus aiguës que le combo est long.
+export function notesCombo(n) {
+  if (!actif || !ctx) return;
+  const f = 523.25 * Math.pow(2, Math.min(12, (n - 2) * 2) / 12);
+  note(f, 0, 0.18, { force: 0.14 });
+  note(f * 1.5, 0.08, 0.28, { force: 0.14 });
+}
+
+function bruit(duree, enveloppe) {
+  const tampon = ctx.createBuffer(1, Math.floor(ctx.sampleRate * duree), ctx.sampleRate);
+  const d = tampon.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * enveloppe(i / d.length);
+  const source = ctx.createBufferSource();
+  source.buffer = tampon;
+  return source;
+}
+
 // ---------------------------------------------------------------- avion --
 // Un ronronnement grave, battu par l'hélice (un trémolo qui accélère).
 let helice = null;

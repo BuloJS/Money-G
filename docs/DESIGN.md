@@ -417,7 +417,11 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      pentes montrent par où monter ; les tremplins sont plus larges (3,2 m, 5 m pour les
      grands). La caméra s'élargit avec la vitesse ; gerbe d'eau à l'arrière.
    - **Modèle** : coque arrondie au nez effilé et au fond en V, pont coloré, capot,
-     pare-brise fumé, selle, guidon chromé ; pilote penché.
+     pare-brise fumé, selle, guidon chromé, large bande de couleur et liseré blanc sur les
+     flancs, bourrelet sombre, tapis noirs, tuyère et poignée arrière, rétroviseurs. Le
+     **pilote** est fait pour l'engin : assis, penché sur le guidon, les mains sur les
+     poignées, gilet de sauvetage orange, casque blanc à bandeau et visière fumée ; il se
+     penche encore plus dans les virages.
    - **Méga-tremplins** : trois grands tremplins violets au large (à 37 m, drapeaux
      jaunes) envoient bien plus haut (près de 2 s en l'air). En l'air : ⤴ ajoute une
      **vrille** (une de plus à chaque appui), tenir un côté fait un **tonneau**, tenir les
@@ -516,6 +520,27 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      en montant ne lance rien. **Une figure réussie donne un turbo 🚀** (+6 m/s, 1,8 s par
      figure, 3,6 s au plus). Retomber, c'est **garder sa vitesse** : une figure pas finie
      (tolérance 0,3 tour) ne ralentit pas, elle ne donne simplement pas de turbo.
+   - **Tremplins qu'on monte** (voiture et jet ski, `surTremplin` dans `core/figures.js`) :
+     dans l'axe et lancé, on **roule sur la pente** et l'on **décolle de la crête**, de
+     toute la hauteur du tremplin (plus au pied, comme avant) ; le nez suit la pente. Au
+     pas, on passe la bosse sans décoller ; déjà dessus, on suit sa pente ; par le côté,
+     c'est un mur. En l'air, on peut **retomber sur un tremplin** (sa pente, son plateau).
+     Habillage : flancs de couleur bordés de rails blancs, piste antidérapante sombre aux
+     chevrons jaunes, bande de danger jaune et noire et barre chromée à la lèvre.
+   - **Combos** : des figures réussies enchaînées sans rester plus de 3,5 s au sol
+     (« 🔥 Combo ×3 ») ; chaque figure du combo allonge le turbo (+25 %, jusqu'à ×2) ; une
+     figure ratée remet à zéro, un saut sans figure ne casse rien. Une **réception propre**
+     après 0,7 s en l'air remplit la jauge de boost de 15 %. Le jet ski, retombé proprement,
+     garde presque toute sa vitesse (toute, avec une figure).
+   - **Sensations** : au décollage, le champ de la caméra s'ouvre d'un coup puis revient ;
+     en l'air, elle recule jusqu'à 1,6 m pour montrer tout le saut. La caisse est sur des
+     **ressorts** : elle s'écrase à la réception (d'autant plus que le saut était long),
+     rebondit, et se secoue aux changements de pente ; en l'air, les roues **pendent** sous
+     la caisse. **Traces de pneus** sur le goudron en dérapage et au freinage fort
+     (`rendu/vitesse.js`, 260 bandes réutilisées). **Lignes de vent** autour de l'écran à
+     fond, au boost et au turbo (voiture, jet ski, avion). Sons (si activés) : moteur de la
+     voiture qui monte dans les tours et s'emballe en l'air, souffle au décollage, « boum »
+     sourd à la réception, deux notes de plus en plus aiguës à chaque combo.
    - **Arène de talus** (`BERME` dans `core/geographie.js`) : des deux côtés, 0,6 m après
      le bord, un talus de 3,4 m : une face de 2,6 m qui se redresse (béton clair qui
      s'éclaircit en montant, frise de panneaux turquoise et crème), une crête de 0,4 m rouge et blanche, un dos d'herbe de 1,2 m ; effacé
