@@ -513,6 +513,16 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      matériau que l'herbe, donc elles suivent les saisons), **secousse de caméra** brève à
      l'atterrissage d'un saut, au choc contre un talus (voiture) et au retour sur l'eau (jet ski),
      proportionnelle au temps passé en l'air.
+     **Mer vivante** (`eauVivante` dans `rendu/ile.js`, tout dans le shader) : plus claire et
+     turquoise près des plages des deux îles, plus profonde au large, reflet du ciel, et des
+     **paillettes de soleil** qui scintillent et dérivent (éteintes la nuit). **Plage du
+     village** (`rendu/plage.js`) : une dizaine de **palmiers** au tronc courbe penchés vers le
+     large, des **parasols rayés** avec serviette (et parfois un ballon), un château de sable,
+     des étoiles de mer, jamais sur le ponton, la route du pont, les rochers ou les décos ;
+     des **mouettes** tournent au-dessus de l'île, battent des ailes puis planent (elles dorment
+     la nuit). **Crête des talus du circuit** : une rangée de **drapeaux** de chaque côté,
+     visibles depuis la piste, et du **public** debout sur les talus de la grande droite
+     (instanciés : quelques appels de dessin).
    - **Conduite « fun », comme le jet ski** : on accélère soi-même, **↑ ou Z** au clavier ;
      au doigt (dernier geste tactile, ou écran tactile par défaut) elle avance toute seule,
      les deux moitiés de l'écran servant déjà à tourner. Accélérateur lâché : roue libre

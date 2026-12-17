@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { creerCamera } from "./camera.js";
 import { creerInterieur } from "./interieur.js";
 import { construireIle, construireMer, EMPLACEMENTS } from "./ile.js";
+import { creerMouettes } from "./plage.js";
 import { CONSTRUCTEURS, construireParcelle } from "./batiments.js";
 import { DEFILANTS } from "./textures.js";
 import { liberer } from "./liberer.js";
@@ -55,7 +56,8 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
   const archipel = construireArchipel(); // l'île du circuit et le pont
   const ecume = creerEcume();
   const nuages = creerNuages();
-  scene.add(mer, ile, archipel, ecume.groupe, nuages.groupe);
+  const mouettes = creerMouettes(petitEcran ? 4 : 6);
+  scene.add(mer, ile, archipel, ecume.groupe, nuages.groupe, mouettes.groupe);
   const saisons = creerSaisons(ile, { petitEcran });
   scene.add(saisons.groupe);
 
@@ -461,12 +463,14 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
       mer.userData.onduler(t);
       ecume.animer(t, ciel.etat.nuit);
       nuages.animer(dt, ciel.etat.nuit, soleil);
+      mouettes.animer(t, ciel.etat.nuit);
       habitants.animer(dt, t, ciel.etat.nuit);
       decos.animer(t, ciel.etat.nuit);
       saisons.animer(dt, t, ciel.etat.nuit);
       creatures.animer(dt, t);
       archipel.userData.allumerAvion(ciel.etat.nuit, t);
       reglerReflets(ciel.etat.nuit);
+      mer.material.userData.jour.value = 1 - ciel.etat.nuit;
       if (engin && commandes && !enTransition) {
         const e = engins[engin];
         for (const ev of e.animer(dt, t, commandes(), ciel.etat.nuit, obstacles)) surEvenement?.(ev, e.etat());

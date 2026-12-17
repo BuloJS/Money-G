@@ -72,6 +72,7 @@ Deux modes :
 | + | Jet ski piloté comme la voiture : ↑ ou Z accélère (il ne saute plus ni ne vrille), gaz lâchés il glisse puis s'arrête, Espace saute | ✅ |
 | + | Tremplins sans téléportation (on ne monte que par le pied, on tombe de leurs bords), réception dans une pente qui relance, physique en petits pas fixes (mêmes sauts à toute fréquence d'image) | ✅ |
 | + | Véhicules plus beaux : voiture aux courbes douces avec vraies vitres, jantes à cinq branches et calandre ; jet ski décoré (vague, logo, liston, tableau de bord) ; avion aux ailes profilées et à l'hélice vrillée | ✅ |
+| + | Décor plus vivant : mer turquoise près des plages avec des paillettes de soleil, plage du village (palmiers, parasols, château de sable, étoiles de mer), mouettes, drapeaux et public sur les talus du circuit | ✅ |
 | + | Avion (3 000 🪙, après la découverte de l'île secrète) : décollage de l'aérodrome, vol d'arcade au-dessus des îles, aide à l'atterrissage, crash en parachute | ✅ |
 | + | Intérieurs, étape 4 : mobilier et ambiances sonores | à venir |
 

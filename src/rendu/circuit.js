@@ -530,6 +530,96 @@ function panneauCircuit() {
 }
 
 // Renvoie le groupe ; ses obstacles (pour la voiture) sont dans userData.
+// La crête des talus, vue de la piste : des drapeaux (une rangée de chaque
+// côté, couleurs en alternance), et du public debout sur le dos du talus le
+// long de la ligne droite du départ. Instancié : deux ou trois appels de dessin.
+function construireCrete() {
+  const g = new THREE.Group();
+  const pts = piste();
+  const n = pts.length;
+  const places = [];
+  const pas = 22; // un drapeau tous les ~18 m
+  for (let i = 0; i < n; i += pas) {
+    const no = normale(pts, i);
+    for (const cote of [-1, 1]) {
+      const d = cote * (BERME.sommet + 0.05);
+      const x = pts[i].x + no.x * d;
+      const z = pts[i].z + no.z * d;
+      const y = hauteurSol(x, z);
+      if (y - hauteurSol(pts[i].x, pts[i].z) < BERME.hauteur * 0.8) continue; // ouverture du talus
+      places.push({ x, z, y, i, cote, cap: Math.atan2(pts[(i + 1) % n].x - pts[i].x, pts[(i + 1) % n].z - pts[i].z) });
+    }
+  }
+  const geoMat = new THREE.CylinderGeometry(0.05, 0.06, 3.2, 5);
+  geoMat.translate(0, 1.6, 0);
+  // Un drapeau qui flotte : une toile ondulée, accrochée en haut du mât.
+  const geoToile = new THREE.PlaneGeometry(1.3, 0.8, 6, 1);
+  {
+    const p = geoToile.attributes.position;
+    for (let k = 0; k < p.count; k++) {
+      const x = p.getX(k) + 0.65;
+      p.setX(k, x);
+      p.setZ(k, Math.sin(x * 3.2) * 0.12 * x);
+    }
+    geoToile.translate(0.05, 2.75, 0);
+    geoToile.computeVertexNormals();
+  }
+  const mats = new THREE.InstancedMesh(geoMat, metal, places.length);
+  const toiles = new THREE.InstancedMesh(geoToile, mat(0xffffff, { side: THREE.DoubleSide, roughness: 0.8 }), places.length);
+  const teintes = [0xd8413a, 0xf2c94c, 0x3d7fd8, 0x2bb673, 0xffffff];
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const un = new THREE.Vector3(1, 1, 1);
+  const c = new THREE.Color();
+  places.forEach((p, k) => {
+    // Le vent souffle à peu près dans le même sens partout.
+    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.8 + Math.sin(k * 1.3) * 0.25);
+    m.compose(new THREE.Vector3(p.x, p.y, p.z), q, un);
+    mats.setMatrixAt(k, m);
+    toiles.setMatrixAt(k, m);
+    toiles.setColorAt(k, c.setHex(teintes[k % teintes.length]));
+  });
+  mats.castShadow = toiles.castShadow = true;
+  g.add(mats, toiles);
+
+  // Le public, sur le dos du talus de la grande droite (des deux côtés).
+  const spectateurs = [];
+  for (let i = 0; i < 90; i += 1) {
+    const no = normale(pts, i);
+    for (const cote of [-1, 1]) {
+      for (const rang of [0, 1]) {
+        const k = i * 4 + (cote + 1) + rang;
+        const hasard = Math.abs(Math.sin(k * 12.9898) * 43758.5453) % 1;
+        if (hasard > 0.65) continue; // des trous dans la foule
+        const d = cote * (BERME.sommet + 0.45 + rang * 0.55);
+        const x = pts[i].x + no.x * d + (rang ? 0.3 : 0);
+        const z = pts[i].z + no.z * d;
+        const y = hauteurSol(x, z);
+        if (y - hauteurSol(pts[i].x, pts[i].z) < BERME.hauteur * 0.6) continue;
+        spectateurs.push({ x, z, y, k });
+      }
+    }
+  }
+  const geoCorps = new THREE.CapsuleGeometry(0.17, 0.5, 2, 6);
+  geoCorps.translate(0, 0.42, 0);
+  const geoTete = new THREE.SphereGeometry(0.14, 7, 5);
+  geoTete.translate(0, 0.98, 0);
+  const corps = new THREE.InstancedMesh(geoCorps, mat(0xffffff, { roughness: 0.8 }), spectateurs.length);
+  const tetes = new THREE.InstancedMesh(geoTete, mat(0xffffff, { roughness: 0.8 }), spectateurs.length);
+  const habits = [0xd8413a, 0x3d7fd8, 0xf2c94c, 0x2bb673, 0xf7f7f2, 0x9b59b6, 0xff8a3d, 0x23262d];
+  const peaux = [0xf1c7a1, 0xd9a06f, 0x8d5a3b, 0xe9b98f];
+  spectateurs.forEach((p, k) => {
+    m.makeTranslation(p.x, p.y, p.z);
+    corps.setMatrixAt(k, m);
+    tetes.setMatrixAt(k, m);
+    corps.setColorAt(k, c.setHex(habits[(k * 7 + p.k) % habits.length]));
+    tetes.setColorAt(k, c.setHex(peaux[(k * 3) % peaux.length]));
+  });
+  corps.castShadow = true;
+  g.add(corps, tetes);
+  return g;
+}
+
 export function construireArchipel() {
   const g = new THREE.Group();
   const ile = new THREE.Group();
@@ -565,6 +655,8 @@ export function construireArchipel() {
     o.rotation.y = t.rot;
     g.add(o);
   }
+
+  g.add(construireCrete());
 
   // Fanions sur la plage.
   const teintes = [0xd8413a, 0xf2c94c, 0x3d7fd8];

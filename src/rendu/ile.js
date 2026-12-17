@@ -4,8 +4,10 @@ import * as THREE from "three";
 import { ZONES_DECO } from "./deco.js";
 import { vague } from "../core/jetski.js";
 import { construireTouffes } from "./touffes.js";
+import { refleter } from "./reflets.js";
+import { construirePlage } from "./plage.js";
 import {
-  EMPLACEMENTS, NIVEAU_MER, RAYON_ILE as RAYON, ROUTE_PONT, chemins, contourIle as contour, distanceSegment, routes,
+  EMPLACEMENTS, ILE_CIRCUIT, NIVEAU_MER, RAYON_ILE as RAYON, ROUTE_PONT, chemins, contourIle as contour, distanceSegment, routes,
 } from "../core/geographie.js";
 
 // Emplacements fixes (x, z) et orientation de la façade : voir core/geographie.js.
@@ -58,7 +60,7 @@ export function construireIle() {
   }
 
   const arbres = construireArbres();
-  ile.add(construirePonton(), arbres, construireRochers());
+  ile.add(construirePonton(), arbres, construireRochers(), construirePlage());
   ile.add(construireTouffes({ zone: { x: 0, z: 0, rayon: RAYON }, libre: (x, z) => !occupe(x, z), materiau: matHerbe, touffes: 320, plaques: 45 }));
   // Ce que les saisons repeignent (voir saisons.js).
   ile.userData.saison = { herbe: matHerbe, ...arbres.userData };
@@ -220,21 +222,72 @@ function construireRochers() {
   return g;
 }
 
+// L'eau vivante (dans le shader, rien à recalculer) : plus claire et turquoise
+// près des plages (les deux îles), plus profonde au large, et des paillettes de
+// soleil qui scintillent et dérivent. Relatif à la couleur du moment : la nuit
+// l'assombrit toujours ; les paillettes s'éteignent avec le soleil.
+export function eauVivante(materiau) {
+  const temps = { value: 0 };
+  const jour = { value: 1 };
+  materiau.userData.temps = temps;
+  materiau.userData.jour = jour;
+  materiau.onBeforeCompile = (shader) => {
+    shader.uniforms.uTemps = temps;
+    shader.uniforms.uJour = jour;
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vMonde;")
+      .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvMonde = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", `#include <common>
+varying vec3 vMonde;
+uniform float uTemps;
+uniform float uJour;
+float rivageVillage(vec2 p) {
+  float a = atan(p.y, p.x);
+  float c = 1.0 + 0.06 * sin(3.0 * a) + 0.04 * sin(5.0 * a + 1.0) + 0.03 * cos(7.0 * a);
+  return length(p) / (${(RAYON + 3.5).toFixed(2)} * c);
+}
+float rivageCircuit(vec2 p) {
+  vec2 d = p - vec2(${ILE_CIRCUIT.x.toFixed(3)}, ${ILE_CIRCUIT.z.toFixed(3)});
+  float a = atan(d.y, d.x);
+  float psi = a + 0.7853982;
+  float ovale = 1.0 / sqrt(pow(cos(psi) / ${ILE_CIRCUIT.allonge.toFixed(2)}, 2.0) + pow(sin(psi), 2.0));
+  float c = ovale * (1.0 + 0.03 * sin(2.0 * a + 0.7) + 0.02 * cos(5.0 * a));
+  return length(d) / (${ILE_CIRCUIT.plage.toFixed(1)} * c);
+}`)
+      .replace("#include <color_fragment>", `#include <color_fragment>
+{
+  float peu = max(1.0 - smoothstep(1.0, 1.55, rivageVillage(vMonde.xz)), 1.0 - smoothstep(1.0, 1.14, rivageCircuit(vMonde.xz)));
+  diffuseColor.rgb = mix(diffuseColor.rgb * 0.86, diffuseColor.rgb * vec3(1.18, 1.42, 1.12) + vec3(0.04, 0.07, 0.03), peu);
+}`)
+      .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+{
+  vec2 q = vMonde.xz;
+  float s1 = sin(q.x * 2.3 + uTemps * 1.7) * sin(q.y * 1.9 - uTemps * 1.3);
+  float s2 = sin((q.x + q.y) * 3.1 - uTemps * 2.1) * sin((q.x - q.y) * 2.6 + uTemps * 0.9);
+  float paillette = pow(max(0.0, s1 * s2), 10.0);
+  totalEmissiveRadiance += vec3(1.0, 0.98, 0.9) * paillette * 0.9 * uJour;
+}`);
+  };
+  materiau.customProgramCacheKey = () => "eau-vivante";
+  return materiau;
+}
+
 // La mer : un plan dont les sommets ondulent. L'ombrage plat (flatShading)
 // calcule les normales dans le shader : pas besoin de les recalculer.
 export function construireMer() {
   const geo = new THREE.PlaneGeometry(140, 140, 56, 56);
   geo.rotateX(-Math.PI / 2);
-  const mer = new THREE.Mesh(
-    geo,
-    new THREE.MeshStandardMaterial({
-      color: 0x3aa6c8, roughness: 0.35, metalness: 0.05, flatShading: true, transparent: true, opacity: 0.9,
-    }),
-  );
+  const materiau = refleter(new THREE.MeshStandardMaterial({
+    color: 0x3aa6c8, roughness: 0.22, metalness: 0.05, flatShading: true, transparent: true, opacity: 0.9,
+  }), 0.55);
+  eauVivante(materiau);
+  const mer = new THREE.Mesh(geo, materiau);
   mer.position.y = NIVEAU_MER;
   mer.receiveShadow = true;
   const base = Float32Array.from(geo.attributes.position.array);
   mer.userData.onduler = (t) => {
+    materiau.userData.temps.value = t;
     const pos = geo.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const x = base[i * 3];
