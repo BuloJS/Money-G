@@ -19,6 +19,37 @@ import { creerLignesVitesse, creerTraces } from "./vitesse.js";
 
 const nuageK = (k) => (0.4 + k) * (1 - k);
 
+// Le flou d'une roue lancée : un disque aux cercles fondus (pneu sombre,
+// jante argent floue, moyeu clair), posé de chaque côté de la roue ; il
+// apparaît avec la vitesse, par-dessus la roue qui tourne.
+let texFlou = null;
+function textureFlou() {
+  if (texFlou) return texFlou;
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const g = c.getContext("2d");
+  const d = g.createRadialGradient(64, 64, 4, 64, 64, 63);
+  d.addColorStop(0, "rgba(220,224,230,0.95)");
+  d.addColorStop(0.18, "rgba(150,156,165,0.8)");
+  d.addColorStop(0.5, "rgba(190,196,205,0.75)");
+  d.addColorStop(0.62, "rgba(120,124,132,0.85)");
+  d.addColorStop(0.7, "rgba(40,42,46,0.95)");
+  d.addColorStop(0.97, "rgba(30,32,36,0.95)");
+  d.addColorStop(1, "rgba(30,32,36,0)");
+  g.fillStyle = d;
+  g.fillRect(0, 0, 128, 128);
+  // Des cercles fins : les branches qui filent.
+  g.strokeStyle = "rgba(255,255,255,0.18)";
+  for (const r of [20, 27, 34]) {
+    g.beginPath();
+    g.arc(64, 64, r, 0, Math.PI * 2);
+    g.stroke();
+  }
+  texFlou = new THREE.CanvasTexture(c);
+  texFlou.colorSpace = THREE.SRGBColorSpace;
+  return texFlou;
+}
+
 export function creerConduite(scene) {
   const groupe = new THREE.Group();
   groupe.visible = false;
@@ -109,6 +140,8 @@ export function creerConduite(scene) {
   let vAvant = 0;
   let minuterie = 0;
   let inclinaison = 0; // un deux-roues couché dans le virage
+  let posture = 0; // le pilote se redresse en l'air
+  const matFlou = new THREE.MeshBasicMaterial({ map: textureFlou(), transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
 
   // En parachute : derrière et au-dessus du pilote, le regard plongeant
   // devant lui, pour voir les îles et viser.
@@ -178,6 +211,18 @@ export function creerConduite(scene) {
       phares.position.set(0, 0.5 - centre + (type === "voiture" ? 0 : 0.3), 1.1);
       phares.target.position.set(0, -0.3 - centre, 9);
       auto.position.y = -centre;
+      // Un disque de flou de chaque côté de chaque roue.
+      for (const roue of u.roues) {
+        const r = roue.userData.r ?? ROUE;
+        const l = roue.userData.l ?? 0.1;
+        for (const sx of [-1, 1]) {
+          const flou = new THREE.Mesh(new THREE.CircleGeometry(r * 1.01, 28).rotateY(Math.PI / 2), matFlou);
+          flou.position.copy(roue.position);
+          flou.position.x += sx * (l + 0.006);
+          flou.renderOrder = 2;
+          roue.parent.add(flou);
+        }
+      }
       caisse.add(auto);
       if (parachutiste) groupe.remove(parachutiste);
       parachutiste = construireParachutiste(u.couleur ?? (BOLIDES[modeleVoiture] ?? BOLIDES.citadine).couleur);
@@ -330,6 +375,25 @@ export function creerConduite(scene) {
     auto.rotation.z = inclinaison;
     // Roue arrière au boost : l'avant se lève, avec un petit tremblé.
     if (u.cabre) u.cabre.rotation.x = -(s.cabre ?? 0) * (0.42 + Math.sin(t * 9) * 0.025);
+    // Le pilote vit : à moto, il se couche plus que la moto dans le virage,
+    // se ramasse à grande vitesse, se redresse en roue arrière et en l'air ;
+    // en voiture et en kart, la force du virage le pousse vers l'extérieur.
+    // Partout, sa tête regarde où l'on tourne.
+    const qui = u.pilote;
+    if (qui) {
+      const vite = Math.min(1, Math.max(0, s.v) / 22);
+      posture += ((s.enLair ? 1 : 0) - posture) * Math.min(1, dt * 5);
+      if (deuxRoues) {
+        qui.haut.rotation.z = inclinaison * 0.5;
+        qui.haut.rotation.x = vite * 0.14 - (s.cabre ?? 0) * 0.3 - posture * 0.2;
+        qui.tete.rotation.z = -inclinaison * 0.7;
+      } else {
+        qui.haut.rotation.z = -s.volant * 0.12 * vite;
+        qui.haut.rotation.x = -posture * 0.1;
+        qui.tete.rotation.z = s.volant * 0.08 * vite;
+      }
+      qui.tete.rotation.y = -s.volant * 0.4;
+    }
     const f = s.figures;
     caisse.rotation.y = s.cap + f.vrille * Math.PI * 2;
     caisse.rotation.x = assiette + tangage - f.salto * Math.PI * 2;
@@ -351,6 +415,7 @@ export function creerConduite(scene) {
 
     // Les roues tournent avec la vitesse ; les avant braquent avec le volant.
     for (const roue of u.roues) roue.rotation.x += (s.v * dt) / (roue.userData.r ?? ROUE);
+    matFlou.opacity = Math.max(0, Math.min(0.9, (Math.abs(s.v) - 7) / 12));
     for (const p of u.pivots) p.rotation.y = -s.volant * (u.braquage ?? 0.42);
     if (u.volantKart) u.volantKart.rotation.z = -s.volant * 1.4;
     // La caisse monte et descend sur ses ressorts, les roues restent au sol ;

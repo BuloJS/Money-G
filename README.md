@@ -74,6 +74,7 @@ Deux modes :
 | + | Véhicules plus beaux : voiture aux courbes douces avec vraies vitres, jantes à cinq branches et calandre ; jet ski décoré (vague, logo, liston, tableau de bord) ; avion aux ailes profilées et à l'hélice vrillée | ✅ |
 | + | Décor plus vivant : mer turquoise près des plages avec des paillettes de soleil, plage du village (palmiers, parasols, château de sable, étoiles de mer), mouettes, drapeaux et public sur les talus du circuit | ✅ |
 | + | Moto, scooter et kart gratuits au garage : même conduite que la voiture, chacun son caractère (moto rapide, scooter agile, kart ras du sol qui drifte) ; les deux-roues se penchent et lèvent la roue avant au boost ; peinture vernie sur tous les engins | ✅ |
+| + | Engins à 9 : pilotes vivants (ils se couchent dans les virages, regardent où l'on tourne, se redressent en roue arrière), pilote visible dans la voiture sous une bulle vitrée, nez de moto effilé, tablier de scooter galbé, roues floues à grande vitesse | ✅ |
 | + | Avion (3 000 🪙, après la découverte de l'île secrète) : décollage de l'aérodrome, vol d'arcade au-dessus des îles, aide à l'atterrissage, crash en parachute | ✅ |
 | + | Intérieurs, étape 4 : mobilier et ambiances sonores | à venir |
 

@@ -7,6 +7,7 @@
 
 import * as THREE from "three";
 import { peintureVernie, refleter } from "./reflets.js";
+import { pilote } from "./engins.js";
 
 // Les trois modèles du garage : longueur, largeur, hauteur de caisse,
 // habitacle (début, fin, hauteur), couleur, aileron.
@@ -200,7 +201,6 @@ export function construireBolide(modele) {
   const pneu = new THREE.MeshStandardMaterial({ color: 0x23252a, roughness: 0.92 });
   const chrome = refleter(new THREE.MeshStandardMaterial({ color: 0xe6eaef, roughness: 0.16, metalness: 0.95 }), 1.3);
   const argent = refleter(new THREE.MeshStandardMaterial({ color: 0xc9ced6, roughness: 0.3, metalness: 0.75 }), 1);
-  const verre = refleter(new THREE.MeshStandardMaterial({ color: 0x14212e, roughness: 0.05, metalness: 0.6, side: THREE.DoubleSide }), 1.4);
   const blancMat = refleter(new THREE.MeshStandardMaterial({ color: 0xf8f6f0, roughness: 0.32, side: THREE.DoubleSide }), 0.7);
   const rouge = new THREE.MeshStandardMaterial({ color: 0xd8262b, roughness: 0.4 });
   const { L, W, h } = b;
@@ -219,7 +219,8 @@ export function construireBolide(modele) {
   const caisse = new THREE.Mesh(extruder(corps, W - 0.04, BISEAU), peinture);
   g.add(caisse);
 
-  // L'habitacle, couleur caisse ; les vitres sont posées dessus.
+  // L'habitacle : une bulle de verre fumé (on voit le pilote dedans), un toit
+  // et des montants couleur caisse.
   const hc = G + h * 0.97;
   const cabine = contourLisse([
     [b.c0, hc - 0.04], [(b.c0 + b.c1) / 2, hc - 0.05], [b.c1 + 0.14, hc - 0.04], [b.c1 - 0.06, hc + b.ch * 0.6],
@@ -227,20 +228,41 @@ export function construireBolide(modele) {
   ], 70);
   const Wc = W * 0.8;
   const BC = 0.07;
-  g.add(new THREE.Mesh(extruder(cabine, Wc, BC, 3), peinture));
-  // Pare-brise et lunette : des rubans de verre sur les pentes de l'habitacle.
-  const largeVitre = Wc - BC * 2 - 0.05;
-  g.add(new THREE.Mesh(ruban(cabine, b.c1 + 0.08, b.c1 - 0.17, 0, largeVitre, BC), verre));
-  g.add(new THREE.Mesh(ruban(cabine, b.c0 + 0.06, b.c0 + 0.22, 0, largeVitre, BC), verre));
-  // Vitres latérales, montant central en caisse.
+  const bulle = refleter(new THREE.MeshStandardMaterial({
+    color: 0x2b3f52, roughness: 0.04, metalness: 0.3, transparent: true, opacity: 0.42, depthWrite: false,
+  }), 1.6);
+  const vitrage = new THREE.Mesh(extruder(cabine, Wc, BC, 3), bulle);
+  vitrage.renderOrder = 1;
+  g.add(vitrage);
+  // Le toit : un ruban couleur caisse sur le dessus de la bulle.
+  g.add(new THREE.Mesh(ruban(cabine, b.c1 - 0.19, b.c0 + 0.25, 0, Wc - BC * 2 + 0.02, BC - 0.004, 14), peinture));
   const yBas = hc + 0.03;
   const yHaut = hc + b.ch * 0.86;
   const milieu = (b.c0 + b.c1) / 2 - 0.02;
+  // Montants : central (B), et un cadre noir autour des vitres.
   for (const sx of [-1, 1]) {
-    const x = sx * (Wc / 2 + 0.003);
-    g.add(new THREE.Mesh(plaqueFlanc([[milieu + 0.03, yBas], [b.c1 + 0.04, yBas], [b.c1 - 0.15, yHaut], [milieu + 0.03, yHaut]], x), verre));
-    g.add(new THREE.Mesh(plaqueFlanc([[b.c0 + 0.1, yBas], [milieu - 0.03, yBas], [milieu - 0.03, yHaut], [b.c0 + 0.24, yHaut]], x), verre));
+    const x = sx * (Wc / 2 + 0.004);
+    g.add(new THREE.Mesh(plaqueFlanc([[milieu - 0.035, yBas - 0.04], [milieu + 0.035, yBas - 0.04], [milieu + 0.035, yHaut + 0.06], [milieu - 0.035, yHaut + 0.06]], x), peinture));
+    g.add(new THREE.Mesh(plaqueFlanc([[b.c0 + 0.02, yBas - 0.05], [b.c1 + 0.12, yBas - 0.05], [b.c1 + 0.12, yBas - 0.015], [b.c0 + 0.02, yBas - 0.015]], x), noir));
   }
+  // Dedans : tableau de bord, volant, et le pilote au casque blanc.
+  const zc = (b.c0 + b.c1) / 2 - 0.06;
+  const k = Math.min(0.72, (b.ch + 0.16) / 0.75);
+  const tableau = new THREE.Mesh(new THREE.BoxGeometry(Wc - 0.12, 0.08, 0.14), noirMat);
+  tableau.position.set(0, hc + 0.02, b.c1 - 0.02);
+  g.add(tableau);
+  const volant = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.012, 6, 18), noir);
+  volant.position.set(0.16, hc - 0.2 + 0.24 * k, zc + 0.5 * k);
+  volant.rotation.x = -0.9;
+  g.add(volant);
+  const qui = pilote({
+    hanche: new THREE.Vector3(0.1, 0, 0), epaule: new THREE.Vector3(0.17, 0.42, -0.04), tete: new THREE.Vector3(0, 0.6, -0.02),
+    coude: new THREE.Vector3(0.2, 0.2, 0.22), main: new THREE.Vector3(0.12, 0.2, 0.52), genou: new THREE.Vector3(0.12, 0.14, 0.48), pied: new THREE.Vector3(0.1, -0.1, 0.75),
+    combi: 0x24272e, accent: b.couleur, casque: 0xf6f4ee,
+  });
+  qui.scale.setScalar(k);
+  qui.position.set(0.16, hc - 0.2, zc);
+  g.add(qui);
 
   // Bandes de course : deux rubans blancs du nez à la poupe, par-dessus le toit.
   for (const x of [-0.11, 0.11]) {
@@ -435,6 +457,7 @@ export function construireBolide(modele) {
       const ecrou = new THREE.Mesh(geoEcrou, chrome);
       ecrou.position.x = sx * 0.075;
       roue.add(new THREE.Mesh(pneuRond(), pneu), fond, jante, ecrou);
+      roue.userData = { r: ROUE, l: 0.11 };
       // Disque de frein, visible entre les branches.
       const disque = new THREE.Mesh(geoDisque, acier);
       disque.position.x = sx * 0.025;
@@ -452,6 +475,6 @@ export function construireBolide(modele) {
   g.traverse((o) => {
     if (o.isMesh) o.castShadow = true;
   });
-  g.userData = { roues, pivots, essieux, phare, feu, longueur: L, essieu, largeur: W, reperesFeux };
+  g.userData = { roues, pivots, essieux, phare, feu, longueur: L, essieu, largeur: W, reperesFeux, pilote: qui.userData };
   return g;
 }

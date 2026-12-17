@@ -35,6 +35,17 @@ function extruder(points, largeur, biseau, lisse = true) {
   return geo;
 }
 
+// Effile une pièce vue de dessus : sa largeur passe de 1 (en z0) à k (en z1).
+function effiler(geo, z0, z1, k) {
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const u = Math.max(0, Math.min(1, (p.getZ(i) - z0) / (z1 - z0)));
+    p.setX(i, p.getX(i) * (1 + (k - 1) * u * u));
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
 // Une capsule d'un point à l'autre : bras, jambes, tubes.
 const HAUT = new THREE.Vector3(0, 1, 0);
 function membre(a, b, r, materiau, radial = 10) {
@@ -127,6 +138,7 @@ function roue({ r, l, jante, branches = 5, couleurJante, disqueFrein = 0, mats }
     g.add(d);
   }
   g.userData.r = r;
+  g.userData.l = l;
   return g;
 }
 
@@ -148,7 +160,7 @@ function materiaux() {
 // Un pilote posé par ses articulations (repère de l'engin) : hanches, épaules,
 // tête, mains, coudes, genoux, pieds. Combinaison, gants, bottes, casque et
 // visière ; une bande de couleur sur le casque.
-function pilote({ hanche, epaule, tete, main, coude, genou, pied, combi, accent, casque, jambes }) {
+export function pilote({ hanche, epaule, tete, main, coude, genou, pied, combi, accent, casque, jambes }) {
   const g = new THREE.Group();
   const tissu = mat(combi, { roughness: 0.7 });
   const pantalon = mat(jambes ?? combi, { roughness: 0.75 });
@@ -156,16 +168,20 @@ function pilote({ hanche, epaule, tete, main, coude, genou, pied, combi, accent,
   const bande = mat(accent, { roughness: 0.6 });
   const coque = peintureVernie(casque, { rugosite: 0.25 });
   const visiere = refleter(mat(0x16202b, { roughness: 0.05, metalness: 0.7 }), 1.5);
-  // Le buste : une capsule épaisse, un peu aplatie.
+  // Le haut du corps pivote aux hanches (il se penche, se couche, se
+  // redresse) ; la tête pivote au cou (elle regarde où l'on va).
   const bassin = V(0, hanche.y, hanche.z);
   const cou = V(0, epaule.y, epaule.z);
-  const buste = membre(bassin, cou, 0.15, tissu, 12);
+  const haut = new THREE.Group();
+  haut.position.copy(bassin);
+  g.add(haut);
+  const H = (v) => v.clone().sub(bassin);
+  // Le buste : une capsule épaisse, un peu aplatie, une bande de couleur dans le dos.
+  const buste = membre(H(bassin), H(cou), 0.15, tissu, 12);
   buste.scale.set(1.25, 1, 0.9);
-  g.add(buste);
-  // Une bande de couleur dans le dos.
-  const dos = membre(bassin.clone().lerp(cou, 0.15), cou.clone().lerp(bassin, 0.1), 0.152, bande, 12);
+  const dos = membre(H(bassin.clone().lerp(cou, 0.15)), H(cou.clone().lerp(bassin, 0.1)), 0.152, bande, 12);
   dos.scale.set(0.5, 1, 0.92);
-  g.add(dos);
+  haut.add(buste, dos);
   for (const s of [-1, 1]) {
     const e = V(s * epaule.x, epaule.y - 0.03, epaule.z);
     const c = V(s * coude.x, coude.y, coude.z);
@@ -173,35 +189,47 @@ function pilote({ hanche, epaule, tete, main, coude, genou, pied, combi, accent,
     const h = V(s * hanche.x, hanche.y, hanche.z);
     const gn = V(s * genou.x, genou.y, genou.z);
     const p = V(s * pied.x, pied.y, pied.z);
-    g.add(membre(e, c, 0.062, tissu), membre(c, m, 0.054, tissu));
+    haut.add(membre(H(e), H(c), 0.062, tissu), membre(H(c), H(m), 0.054, tissu));
     const poing = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), gant);
-    poing.position.copy(m);
-    g.add(poing);
+    poing.position.copy(H(m));
+    const manchette = membre(H(c.clone().lerp(m, 0.72)), H(c.clone().lerp(m, 0.86)), 0.058, gant);
+    const epaulette = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), bande);
+    epaulette.position.copy(H(e));
+    haut.add(poing, manchette, epaulette);
     g.add(membre(h, gn, 0.085, pantalon), membre(gn, p, 0.068, pantalon));
+    // Genouillère de couleur, et la botte.
+    const genouillere = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), bande);
+    genouillere.position.copy(gn);
+    genouillere.scale.set(0.9, 0.9, 0.7);
     const botte = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.08, 0.17), gant);
     botte.position.copy(p).add(V(0, -0.01, 0.04));
-    g.add(botte);
-    const epaulette = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), bande);
-    epaulette.position.copy(e);
-    g.add(epaulette);
+    g.add(genouillere, botte);
   }
-  // Casque : coque, visière sur l'avant, mentonnière.
+  // Casque : coque vernie, visière sur l'avant, bande de couleur, aileron.
   const t = V(0, tete.y, tete.z);
-  g.add(membre(cou, t, 0.05, tissu));
-  const coqueM = new THREE.Mesh(new THREE.SphereGeometry(0.145, 18, 14), coque);
-  coqueM.position.copy(t);
+  const teteG = new THREE.Group();
+  teteG.position.copy(H(cou));
+  haut.add(teteG);
+  const T = (v) => v.clone().sub(cou);
+  teteG.add(membre(V(0, 0, 0), T(t), 0.05, tissu));
+  const coqueM = new THREE.Mesh(new THREE.SphereGeometry(0.145, 20, 16), coque);
+  coqueM.position.copy(T(t));
   coqueM.scale.set(1, 1, 1.1);
   const vis = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 12), visiere);
-  vis.position.copy(t).add(V(0, 0.005, 0.075));
+  vis.position.copy(T(t)).add(V(0, 0.005, 0.075));
   vis.scale.set(0.118, 0.068, 0.1);
   const ligne = new THREE.Mesh(new THREE.TorusGeometry(0.146, 0.016, 6, 24, Math.PI), bande);
-  ligne.position.copy(t);
+  ligne.position.copy(T(t));
   ligne.rotation.set(0, Math.PI / 2, 0);
   ligne.scale.set(1.1, 1, 1);
-  g.add(coqueM, vis, ligne);
+  const aileron = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.035, 0.1), bande);
+  aileron.position.copy(T(t)).add(V(0, 0.13, -0.09));
+  aileron.rotation.x = 0.5;
+  teteG.add(coqueM, vis, ligne, aileron);
   g.traverse((o) => {
     if (o.isMesh) o.castShadow = true;
   });
+  g.userData = { haut, tete: teteG };
   return g;
 }
 
@@ -244,7 +272,8 @@ function construireMoto() {
   g.add(cabre);
 
   // Carénage avant (le nez), flancs, ventre, réservoir, selle, coque arrière.
-  corps.add(new THREE.Mesh(extruder([[0.86, 0.83], [0.76, 0.96], [0.56, 1.05], [0.4, 1.04], [0.34, 0.9], [0.42, 0.74], [0.62, 0.69], [0.8, 0.74]], 0.3, 0.045), peinture));
+  // Le nez s'effile vers l'avant, la coque arrière vers la queue.
+  corps.add(new THREE.Mesh(effiler(extruder([[0.94, 0.82], [0.78, 0.95], [0.56, 1.05], [0.4, 1.04], [0.34, 0.9], [0.42, 0.74], [0.62, 0.69], [0.84, 0.75]], 0.36, 0.045), 0.45, 0.98, 0.42), peinture));
   corps.add(new THREE.Mesh(extruder([[0.42, 0.96], [0.4, 0.7], [0.3, 0.46], [0.08, 0.34], [-0.12, 0.38], [-0.08, 0.56], [0.06, 0.76], [0.22, 0.9]], 0.34, 0.05), peinture));
   corps.add(new THREE.Mesh(extruder([[0.32, 0.46], [0.24, 0.3], [-0.02, 0.24], [-0.16, 0.3], [-0.1, 0.4], [0.1, 0.36]], 0.3, 0.04), sombre));
   const reservoir = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), peinture);
@@ -256,7 +285,7 @@ function construireMoto() {
   bandeau.position.copy(reservoir.position);
   corps.add(bandeau);
   corps.add(new THREE.Mesh(extruder([[0.0, 0.98], [-0.06, 0.92], [-0.46, 0.95], [-0.52, 1.02], [-0.3, 1.03], [-0.08, 1.0]], 0.26, 0.04), m.noir));
-  corps.add(new THREE.Mesh(extruder([[-0.28, 0.95], [-0.84, 1.1], [-0.93, 1.07], [-0.9, 0.98], [-0.52, 0.86], [-0.2, 0.8]], 0.24, 0.04), peinture));
+  corps.add(new THREE.Mesh(effiler(extruder([[-0.28, 0.95], [-0.84, 1.1], [-0.93, 1.07], [-0.9, 0.98], [-0.52, 0.86], [-0.2, 0.8]], 0.26, 0.04), -0.4, -0.97, 0.55), peinture));
   // Liseré blanc le long de la coque arrière et du flanc.
   for (const s of [-1, 1]) {
     const lis = tube(V(s * 0.15, 0.9, -0.25), V(s * 0.13, 1.03, -0.82), 0.012, blanc);
@@ -280,8 +309,8 @@ function construireMoto() {
   // Phares en amande sur le nez, et le feu arrière au bout de la coque.
   for (const s of [-1, 1]) {
     const ph = new THREE.Mesh(new THREE.SphereGeometry(0.045, 14, 10), m.phare);
-    ph.scale.set(1.4, 0.7, 0.5);
-    ph.position.set(s * 0.075, 0.86, 0.885);
+    ph.scale.set(1.2, 0.6, 0.5);
+    ph.position.set(s * 0.06, 0.865, 0.905);
     ph.rotation.x = -0.4;
     corps.add(ph);
   }
@@ -358,18 +387,19 @@ function construireMoto() {
   corps.add(essieuAr);
 
   // Le pilote, couché sur le réservoir.
-  corps.add(pilote({
+  const qui = pilote({
     hanche: V(0.12, 1.02, -0.3), epaule: V(0.17, 1.32, 0.06), tete: V(0, 1.42, 0.2),
     coude: V(0.25, 1.1, 0.2), main: V(0.26, 0.98, 0.44), genou: V(0.2, 0.86, 0.12), pied: V(0.2, 0.52, -0.16),
     combi: 0x24272e, accent: couleur, casque: 0xf6f4ee,
-  }));
+  });
+  corps.add(qui);
 
   g.traverse((o) => {
     if (o.isMesh) o.castShadow = true;
   });
   g.userData = {
     roues: [av, ar], pivots: [f.pivot], essieux: [f.essieu, essieuAr], phare: m.phare, feu: m.feu,
-    longueur: 1.9, essieu: -zAr, largeur: 0.4, reperesFeux: [repere], cabre, couleur,
+    longueur: 1.9, essieu: -zAr, largeur: 0.4, reperesFeux: [repere], cabre, couleur, pilote: qui.userData,
     centre: 0.55, camera: { distance: 4.6, hauteur: 1.9 }, ombre: [0.55, 2.1], braquage: 0.2,
     flammes: [{ x: -0.17, y: 0.72, z: -0.88 }], traces: [0],
   };
@@ -377,6 +407,26 @@ function construireMoto() {
 }
 
 // ------------------------------------------------------------ scooter --
+function tablierGalbe(peinture, chrome) {
+  const contour = [[-0.235, 0], [0.235, 0], [0.245, 0.18], [0.21, 0.42], [0.15, 0.6], [0, 0.66], [-0.15, 0.6], [-0.21, 0.42], [-0.245, 0.18]];
+  const forme = new THREE.Shape();
+  forme.moveTo(...contour[0]);
+  forme.lineTo(...contour[1]);
+  forme.splineThru(contour.slice(2).concat([[-0.235, 0]]).map(([x, y]) => new THREE.Vector2(x, y)));
+  const courber = (x, y) => -1.5 * x * x - y * 0.16;
+  const geo = new THREE.ShapeGeometry(forme, 16);
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setZ(i, courber(p.getX(i), p.getY(i)));
+  geo.computeVertexNormals();
+  const mat2 = peinture.clone();
+  mat2.side = THREE.DoubleSide;
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(geo, mat2));
+  const bord = forme.getSpacedPoints(48).map((q) => new THREE.Vector3(q.x, q.y, courber(q.x, q.y)));
+  g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(bord, true), 64, 0.012, 5, true), chrome));
+  return g;
+}
+
 // Un scooter rétro : tablier qui protège les jambes, plancher plat, coque
 // arrière toute ronde, petites roues, phare rond sur le guidon, selle
 // matelassée, porte-bagages chromé.
@@ -407,10 +457,10 @@ function construireScooter() {
     strie.position.set(0, 0.33, -0.08 + k * 0.09);
     corps.add(strie);
   }
-  const tablier = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.4, 0.62, 20, 1, true, -0.62, 1.24), peinture.clone());
-  tablier.material.side = THREE.DoubleSide;
-  tablier.position.set(0, 0.6, -0.02);
-  tablier.rotation.x = -0.12;
+  // Le tablier : plus large en bas, arrondi en haut, galbé vers l'arrière sur
+  // les bords, bordé d'un jonc chromé.
+  const tablier = tablierGalbe(peinture, m.chrome);
+  tablier.position.set(0, 0.29, 0.4);
   corps.add(tablier);
   // Le bas du tablier rejoint le plancher : une plaque crème.
   const nez = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.14, 0.12), creme);
@@ -479,18 +529,19 @@ function construireScooter() {
   corps.add(essieuAr);
 
   // La pilote, assise droite, pieds sur le plancher.
-  corps.add(pilote({
+  const qui = pilote({
     hanche: V(0.11, 0.9, -0.3), epaule: V(0.18, 1.34, -0.2), tete: V(0, 1.52, -0.17),
     coude: V(0.25, 1.08, -0.02), main: V(0.27, 1.06, 0.36), genou: V(0.16, 0.82, 0.12), pied: V(0.13, 0.37, 0.14),
     combi: 0xc9563c, accent: 0xf3ead3, casque: couleur, jambes: 0x34496b,
-  }));
+  });
+  corps.add(qui);
 
   g.traverse((o) => {
     if (o.isMesh) o.castShadow = true;
   });
   g.userData = {
     roues: [av, ar], pivots: [f.pivot], essieux: [f.essieu, essieuAr], phare: m.phare, feu: m.feu,
-    longueur: 1.5, essieu: -zAr, largeur: 0.46, reperesFeux: [repere], cabre, couleur,
+    longueur: 1.5, essieu: -zAr, largeur: 0.46, reperesFeux: [repere], cabre, couleur, pilote: qui.userData,
     centre: 0.5, camera: { distance: 4.4, hauteur: 1.8 }, ombre: [0.6, 1.7], braquage: 0.3,
     flammes: [{ x: -0.16, y: 0.27, z: -0.76 }], traces: [0],
   };
@@ -623,17 +674,18 @@ function construireKart() {
   }
 
   // Le pilote, assis bas, les mains au volant.
-  g.add(pilote({
+  const qui = pilote({
     hanche: V(0.1, 0.26, -0.18), epaule: V(0.18, 0.66, -0.28), tete: V(0, 0.86, -0.24),
     coude: V(0.25, 0.46, -0.1), main: V(0.12, 0.5, 0.12), genou: V(0.13, 0.42, 0.2), pied: V(0.11, 0.18, 0.6),
     combi: 0x2a54a6, accent: couleur, casque: couleur,
-  }));
+  });
+  g.add(qui);
 
   g.traverse((o) => {
     if (o.isMesh) o.castShadow = true;
   });
   g.userData = {
-    roues, pivots, essieux, phare: m.phare, feu: m.feu, longueur: 1.7, essieu: -zAr, largeur: 1.12, reperesFeux, couleur,
+    roues, pivots, essieux, phare: m.phare, feu: m.feu, longueur: 1.7, essieu: -zAr, largeur: 1.12, reperesFeux, couleur, pilote: qui.userData,
     volantKart, centre: 0.22, camera: { distance: 4.2, hauteur: 1.45 }, ombre: [1.25, 1.9], braquage: 0.5,
     flammes: [{ x: -0.2, y: 0.36, z: -0.66 }],
   };

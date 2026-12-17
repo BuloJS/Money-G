@@ -494,7 +494,18 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      pilote assis bas. Les pilotes sont posés par leurs articulations (combinaison, gants,
      bottes, casque verni avec visière et bande de couleur). Pas de marque réelle.
      Peinture **vernie** (`peintureVernie` : un vernis net qui reflète le ciel) sur tous
-     les engins du garage, voiture comprise, qui gagne aussi des disques de frein.
+     les engins du garage, voiture comprise, qui gagne aussi des disques de frein. Le nez
+     de la moto et sa coque arrière s'effilent vue de dessus ; le tablier du scooter est
+     galbé, plus large en bas, bordé d'un jonc chromé.
+   - **Pilotes vivants** : chaque pilote a un haut du corps qui pivote aux hanches et une
+     tête qui pivote au cou. À deux-roues, il se couche plus que l'engin dans le virage,
+     se ramasse à grande vitesse, se redresse en roue arrière et en l'air, et garde la tête
+     droite ; en voiture et en kart, la force du virage le pousse vers l'extérieur. Partout,
+     la tête regarde où l'on tourne. La voiture a désormais un **habitacle en bulle de verre
+     fumé** (toit et montants couleur caisse, tableau de bord, volant) avec son pilote au
+     casque blanc.
+   - **Flou des roues** : de chaque côté de chaque roue, un disque aux cercles fondus
+     (pneu, jante, moyeu) apparaît à partir de 40 km/h et masque presque la roue à fond.
    - **Géographie** (`core/geographie.js`, pure et testée) : les chemins du village sont
      **élargis** ; une **route goudronnée** part du garage vers un **pont en arc** de 26 m
      (trois paires de piles dans l'eau, garde-corps, lampadaires). Son arc est une cloche
