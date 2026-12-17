@@ -4,7 +4,7 @@
 // calculé d'après la piste, et jamais posé dessus ni sur la route d'accès.
 
 import {
-  BERME, ILE_CIRCUIT, PISTE, SECRET, capPiste, contourCircuit, depuisCircuit, distanceSegment, hangarSecret, ileSecrete, piste, routeAcces, surIleCircuit,
+  BERME, ILE_CIRCUIT, PISTE, SECRET, TROU, capPiste, contourCircuit, depuisCircuit, distanceSegment, hangarSecret, ileSecrete, piste, routeAcces, surIleCircuit,
   surLaPiste,
 } from "./geographie.js";
 
@@ -36,7 +36,8 @@ function libre(x, z, marge) {
   const { voies, porte } = ileSecrete();
   return dansIle(x, z, 1.2) && surLaPiste(x, z).distance > BORD + marge && distanceSegment(x, z, acces) > acces.largeur / 2 + marge
     && voies.every((v) => distanceSegment(x, z, v) > v.largeur / 2 + marge + 1)
-    && Math.hypot(x - porte.x, z - porte.z) > 4 + marge;
+    && Math.hypot(x - porte.x, z - porte.z) > 4 + marge
+    && Math.hypot(x - TROU.x, z - TROU.z) > TROU.cloture + 8 + marge; // une clairière autour
 }
 
 // Un nombre pseudo-aléatoire stable (le même décor à chaque visite).
@@ -70,6 +71,8 @@ function calculer() {
   const pts = piste();
   const n = pts.length;
   const obstacles = [];
+  // La clôture du trou : on ne tombe pas dedans en roulant.
+  obstacles.push({ x: TROU.x, z: TROU.z, r: TROU.cloture, h: 1.6 });
   const occupe = []; // { x, z, r } : pas d'arbre dessus
 
   // Le portique de la ligne : deux poteaux de part et d'autre.

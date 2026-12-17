@@ -62,6 +62,7 @@ if (DEMO) {
   window.moneyG = {
     pilote: () => monde.etatPilote(),
     ouvrir: (id) => ouvrir(id),
+    sousTerre: (engin = "voiture") => allerSousTerre({ engin, modele: "sportive" }),
     essai: async (type, options = {}) => {
       const surEvenement = { voiture: surEvenementVoiture, avion: surEvenementAvion, jetski: surEvenementBalade }[type];
       if (!(await monde.piloter(type, { modele: "sportive", secret: { decouverte: true, tunnel: true }, ...options, commandes: lireCommandes, surEvenement }))) return;
@@ -733,6 +734,16 @@ function majHud() {
       : `✈️ ${kmh} · au sol${poses}`;
     return;
   }
+  if (monde.pilote() === "course") {
+    const compte = monde.course.compte();
+    const record = course?.record ? ` · 🏆 ${chrono(course.record.temps)}` : "";
+    const temps = s.fini !== null ? s.fini : s.temps;
+    $("#pilotage-hud").textContent = `${Math.round(Math.max(0, s.v) * 3.6)} km/h · ⏱ ${compte > 0 ? "0:00,0" : chrono(temps)}${record}`;
+    majJauge({ reserve: s.boost, booste: s.booste || s.pad > 0 });
+    regimeVoiture(s.v, s.enLair || !!s.boucle, s.booste || s.pad > 0, s.engin);
+    ambianceVehicule({ vent: s.enLair ? Math.min(1, 0.35 + s.tAir * 0.5) : Math.max(0, (s.v - 24) / 10) * 0.4 });
+    return;
+  }
   if (monde.pilote() === "voiture" && s.parachute) {
     const p = s.parachute;
     ambianceVehicule({ vent: 0.45 });
@@ -807,7 +818,11 @@ function surEvenementVoiture(e) {
     annoncer(e.volontaire ? "🪂 Siège éjectable ! Tourne pour viser où te poser" : "🪂 Éjecté ! Tourne à gauche ou à droite, vise une île");
     plouf(0.5);
   } else if (e.type === "voile") clic();
-  else if (e.type === "atterri") {
+  else if (e.type === "atterri" && e.ile === "trou") {
+    annoncer("🕳️ Dans le trou !");
+    plouf(0.4);
+    tomberDansLeTrou();
+  } else if (e.type === "atterri") {
     const s = `${String(e.duree).replace(".", ",")} s de vol`;
     const ile = { circuit: "l'île du circuit", secrete: "l'île secrète", village: "ton village" }[e.ile];
     if (e.ile) annoncer(`🪂 Posé sur ${ile} · ${s} · la voiture est là`);
@@ -900,6 +915,7 @@ const MOTS_PILOTAGE = {
   jetski: { quitter: "⚓ Ponton", bouton: "⤴", boost: true, aide: "↑ ou Z accélère (au doigt, il avance seul) · un côté pour tourner · lâche le guidon face à un tremplin, tu y vas tout droit · ⤴ saut, puis figures · 🚀 boost", clavier: " · ← → · Espace saut · Maj" },
   monture: { quitter: "🏠 Enclos", bouton: "⤴", aide: "Maintiens à gauche ou à droite pour tourner · les deux pour t'arrêter · ⤴ pour sauter" },
   avion: { quitter: "🏠 Village", bouton: "⤴", boost: true, ejecter: true, aide: "Il roule tout seul · ⤴ tenu : décoller, puis monter · un côté pour virer · les deux pour descendre · lâche, il se remet à plat · pose-toi bas, dans l'axe de la piste", clavier: " · ← → · ↑ ou Espace monte · ↓ descend · Maj · E éjection" },
+  course: { quitter: "⬆️ Surface", bouton: "⤴", boost: true, aide: "↑ ou Z accélère (au doigt, il avance seul) · un côté pour tourner, les deux pour freiner et déraper · 🚀 boost, même en l'air · en l'air, ⤴ = un salto : réussi, il recharge le boost · cerceaux roses : boost plein", clavier: " · ← → · Espace salto · Maj boost" },
   voiture: { quitter: "🏠 Garage", bouton: "⤴", boost: true, ejecter: true, aide: "↑ ou Z accélère (au doigt, elle avance seule) · 🚀 boost · un côté pour tourner, les deux pour freiner · glisse sur les talus · ⤴ saut et figures · 🪂 siège éjectable", clavier: " · ← → Espace · Maj · E éjection" },
 };
 function montrerPilotage(type, { remplacer = false } = {}) {
@@ -942,6 +958,7 @@ async function conduire(type = "voiture") {
   fermerFiche();
   recordCircuit = validerJeux(etat.jeux).circuit.tour;
   const modele = v ? modeleVoiture(v.valeur).id : "citadine";
+  modeleConduit = modele;
   const secret = validerJeux(etat.jeux).secret;
   if (!(await monde.piloter("voiture", { modele, engin: type, secret, commandes: lireCommandes, surEvenement: surEvenementVoiture }))) return;
   moteurJetski(true); // le même petit moteur, réglé pour la voiture
@@ -950,6 +967,116 @@ async function conduire(type = "voiture") {
     const aide = $("#pilotage-aide").firstChild;
     aide.textContent = aide.textContent.replace("🚀 boost", "🚀 boost sur la roue arrière");
   }
+}
+
+// ------------------------------------------------- circuit souterrain --
+// Sous l'île du circuit : on y tombe en parachute par le trou du milieu, avec
+// l'engin qu'on conduisait. Seul, on court contre le fantôme de son meilleur
+// temps (gardé dans ce navigateur) ; jamais de 🪙 ni de 🎟️.
+let modeleConduit = "citadine";
+const CLE_FANTOME = "money-g:souterrain";
+function recordSouterrain() {
+  try {
+    const r = JSON.parse(localStorage.getItem(CLE_FANTOME));
+    return Number.isFinite(r?.temps) && Array.isArray(r.poses) ? r : null;
+  } catch {
+    return null;
+  }
+}
+let course = null; // { engin, modele, record }
+
+async function allerSousTerre({ engin = "voiture", modele = "citadine", remplacer = false } = {}) {
+  const record = recordSouterrain();
+  course = { engin, modele, record };
+  const ok = await monde.piloter("course", {
+    engin, modele, rang: 0, fantome: record ? { poses: record.poses } : null, compte: 3,
+    commandes: lireCommandes, surEvenement: surEvenementCourse,
+  });
+  if (!ok) return;
+  moteurJetski(true);
+  montrerPilotage("course", { remplacer });
+  annoncer(record ? `🕳️ Le circuit souterrain · bats ton fantôme : ${chrono(record.temps)}` : "🕳️ Le circuit souterrain !");
+}
+
+// Tombé dans le trou en parachute : l'engin qu'on conduisait nous suit en bas.
+async function tomberDansLeTrou() {
+  const s = monde.etatPilote();
+  const engin = s?.engin ?? "voiture";
+  clearInterval(minuterieHud);
+  const bilan = await monde.debarquer();
+  // Les tours faits avant de sauter comptent.
+  const fait = bilan && noterCircuit(etat, bilan, validerJeux);
+  if (fait) enregistrer(fait);
+  await allerSousTerre({ engin, modele: modeleConduit, remplacer: true });
+}
+
+function surEvenementCourse(e) {
+  if (e.type === "compte") {
+    if (e.n > 0) annoncer(`🚦 ${e.n}`);
+    else annoncer("🚦 Partez !");
+    clic();
+  } else if (e.type === "cerceau") {
+    annoncer("💗 Cerceau ! Boost plein");
+    jingle();
+  } else if (e.type === "pad") clic();
+  else if (e.type === "envol" && e.quoi === "saut") envol(0.8);
+  else if (e.type === "atterrissage") {
+    reception(Math.min(1, (e.duree ?? 0) / 2));
+    if (e.saltos > 0) annoncer(`🤸 Salto${e.saltos > 1 ? ` ×${e.saltos}` : ""} · 🚀 boost`);
+  } else if (e.type === "rate") {
+    reception(1);
+    annoncer("😅 Salto pas fini : tu perds de l'élan");
+  } else if (e.type === "vide") {
+    annoncer("🕳️ Dans le vide ! Retour au dernier passage");
+    plouf(0.6);
+  } else if (e.type === "boucle") annoncer("🎢 Looping !");
+  else if (e.type === "choc") clic();
+  else if (e.type === "arrivee") finirCourse(e.temps);
+}
+
+function finirCourse(temps) {
+  jingle();
+  const record = course?.record;
+  const meilleur = !record || temps < record.temps;
+  if (meilleur) {
+    const poses = monde.course.poses();
+    const nouveau = { temps, poses, engin: course.engin, date: new Date().toISOString().slice(0, 10) };
+    try {
+      localStorage.setItem(CLE_FANTOME, JSON.stringify(nouveau));
+    } catch {
+      // Pas de place : tant pis pour le fantôme.
+    }
+    course.record = nouveau;
+  }
+  const ecart = record && !meilleur ? ` (+${chrono(temps - record.temps).replace(/^0:/, "")})` : "";
+  montrerCarteCourse(
+    "🏁 Arrivée !",
+    [`⏱ ${chrono(temps)}${ecart}`, meilleur ? (record ? `🏆 Nouveau record ! (avant : ${chrono(record.temps)})` : "🏆 Premier temps : ton fantôme t'attendra") : `🏆 Record : ${chrono(record.temps)}`],
+    [{ texte: "🔁 Rejouer", action: rejouerCourse }, { texte: "⬆️ Surface", action: quitterBalade }],
+  );
+}
+
+function rejouerCourse() {
+  cacherCarteCourse();
+  const r = course?.record;
+  monde.course.relancer({ fantome: r ? { poses: r.poses } : null, compte: 3 });
+}
+
+function montrerCarteCourse(titre, lignes, boutons) {
+  const carte = $("#course");
+  $("#course-titre").textContent = titre;
+  $("#course-corps").replaceChildren(...lignes.map((l) => (l instanceof Node ? l : poserTexte(document.createElement("p"), l))));
+  $("#course-boutons").replaceChildren(...boutons.map((b) => {
+    const el = document.createElement("button");
+    el.className = "bouton";
+    el.textContent = b.texte;
+    el.addEventListener("click", b.action);
+    return el;
+  }));
+  carte.hidden = false;
+}
+function cacherCarteCourse() {
+  $("#course").hidden = true;
 }
 
 // Monter une créature de l'enclos (une des cartes qui ont la leur).
@@ -983,6 +1110,12 @@ async function debarquer({ suite = null } = {}) {
   document.body.classList.remove("pilote", "parachute");
   $("#pilotage").hidden = true;
   $("#pilotage-msg").hidden = true;
+  if (type === "course") {
+    cacherCarteCourse();
+    notifier(bilan.temps !== null ? `🕳️ Retour à la surface · ⏱ ${chrono(bilan.temps)}` : "🕳️ Retour à la surface");
+    course = null;
+    return;
+  }
   if (type === "monture") {
     const metres = Math.round(bilan.distance);
     notifier(`🐾 ${montee?.nom ?? "Ta créature"} est rentrée à l'enclos · ${nombre(metres)} m au galop`);
@@ -1084,7 +1217,7 @@ document.addEventListener("keydown", (e) => {
     if (!e.repeat) appuiEjecter = true;
   }
   else if (CLAVIER[cle]) touches[CLAVIER[cle]] = true;
-  else if (["voiture", "jetski"].includes(monde.pilote()) && GAZ.includes(cle)) touches.gaz = true;
+  else if (["voiture", "jetski", "course"].includes(monde.pilote()) && GAZ.includes(cle)) touches.gaz = true;
   else if (monde.pilote() === "avion" && [" ", ...GAZ].includes(cle)) touches.monte = true;
   else if ([" ", ...GAZ].includes(cle)) {
     if (!e.repeat) appuiSaut = true;

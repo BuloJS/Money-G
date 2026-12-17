@@ -1,0 +1,208 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  COURSE, PISTE, classement, enregistrer, hauteurPiste, lireFantome, nouveauBolide, nouveauFantome, pasCourse,
+  surPiste, versMonde,
+} from "../src/core/souterrain.js";
+
+const RIEN = { gaz: false, frein: false, gauche: false, droite: false, boost: false, saut: false };
+const angle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+// Un pilote qui vise un point de la piste un peu devant lui, sur la voie `voie`.
+function pilote(e, { voie = 0, boost = false, gaz = true } = {}) {
+  const cible = versMonde(e.s + 14, voie);
+  const voulu = Math.atan2(cible.x - e.x, cible.z - e.z);
+  const d = angle(voulu - e.cap);
+  return { ...RIEN, gaz, boost, gauche: d > 0.03, droite: d < -0.03 };
+}
+
+function courir(e, n, choix = () => ({}), dt = 1 / 60) {
+  const evenements = [];
+  for (let k = 0; k < n && e.fini === null; k++) {
+    const r = pasCourse(e, pilote(e, choix(e)), dt);
+    e = r.etat;
+    evenements.push(...r.evenements);
+  }
+  return { e, evenements };
+}
+
+test("le tracé : un sprint de plus de 2 km, la ligne d'arrivée avant la fin", () => {
+  assert.ok(PISTE.L > 2000 && PISTE.L < 2600);
+  assert.ok(PISTE.arrivee < PISTE.L && PISTE.arrivee > PISTE.L - 60);
+  assert.equal(PISTE.sauts.length, 4);
+  assert.equal(PISTE.boucles.length, 2);
+});
+
+test("versMonde et surPiste se répondent", () => {
+  for (const s of [10, 500, 1234, 2200]) {
+    for (const lat of [-8, 0, 6]) {
+      const p = versMonde(s, lat);
+      const r = surPiste(p.x, p.z);
+      assert.ok(Math.abs(r.s - s) < 0.6, `s ${s} → ${r.s}`);
+      assert.ok(Math.abs(r.lat - lat) < 0.3, `lat ${lat} → ${r.lat}`);
+    }
+  }
+  // La droite est à droite : à cap 0 (vers +z), la droite est vers -x.
+  const p = versMonde(20, 0);
+  const d = versMonde(20, 5);
+  assert.ok(Math.abs(p.cap) < 0.05);
+  assert.ok(d.x < p.x);
+});
+
+test("le vide : rien sous les sauts ni hors de la piste ; les murs relevés montent", () => {
+  const g = PISTE.sauts[0];
+  assert.equal(hauteurPiste(g.a + g.n / 2, 0), null);
+  assert.equal(hauteurPiste(20, PISTE.largeur / 2 + 0.5), null);
+  assert.ok(hauteurPiste(g.a - 5, 0) > 5); // le haut du tremplin
+  assert.ok(hauteurPiste(g.a - 40, PISTE.largeur / 2 + 6) > hauteurPiste(g.a - 40, 0) + 1);
+});
+
+test("le compte à rebours bloque le bolide", () => {
+  const e = nouveauBolide(0);
+  const r = pasCourse(e, { ...RIEN, gaz: true, boost: true }, 1, [], true);
+  assert.equal(r.etat.x, e.x);
+  assert.equal(r.etat.temps, 0);
+  assert.ok(pasCourse(e, { ...RIEN, gaz: true }, 1).etat.v > 5);
+});
+
+test("un pilote sage finit la course sans tomber, par les loopings et les quatre sauts", () => {
+  const { e, evenements } = courir(nouveauBolide(0), 60 * 150);
+  const types = evenements.map((v) => v.type);
+  assert.ok(e.fini !== null, `pas fini : s=${e.s.toFixed(0)}`);
+  assert.equal(types.filter((t) => t === "vide").length, 0);
+  assert.equal(types.filter((t) => t === "boucle").length, 2);
+  assert.equal(types.filter((t) => t === "boucle-fin").length, 2);
+  assert.equal(evenements.filter((v) => v.type === "envol" && v.quoi === "saut").length, 4);
+  // Environ une minute et quart à fond.
+  assert.ok(e.fini > 55 && e.fini < 100, `temps ${e.fini}`);
+});
+
+test("avec le boost tenu, on va plus vite", () => {
+  const lent = courir(nouveauBolide(0), 60 * 150).e.fini;
+  const vite = courir(nouveauBolide(0), 60 * 150, () => ({ boost: true })).e.fini;
+  assert.ok(vite < lent - 1, `${vite} vs ${lent}`);
+});
+
+test("tout le monde a les mêmes performances", () => {
+  const t = ["voiture", "moto", "scooter", "kart"].map((engin) => courir(nouveauBolide(0, engin), 60 * 150).e.fini);
+  assert.ok(t.every((x) => x === t[0]));
+});
+
+test("trop lent au tremplin : on tombe dans le vide, puis on repart du dernier passage", () => {
+  // On roule doucement jusqu'au premier saut.
+  const g = PISTE.sauts[0];
+  let e = nouveauBolide(0);
+  const evs = [];
+  for (let k = 0; k < 60 * 120 && !evs.some((v) => v.type === "repart"); k++) {
+    const r = pasCourse(e, { ...pilote(e, { gaz: e.v < 9 }), frein: e.v > 10 && !e.enLair }, 1 / 60);
+    e = r.etat;
+    evs.push(...r.evenements);
+  }
+  assert.ok(evs.some((v) => v.type === "vide"));
+  const repart = evs.find((v) => v.type === "repart");
+  assert.ok(repart && repart.s < g.a && repart.s > g.a - 200);
+  assert.equal(e.enLair, false);
+  assert.equal(e.v, COURSE.reprise);
+});
+
+test("sortir par le côté d'une ligne droite : on tombe", () => {
+  let e = nouveauBolide(0);
+  let tombe = false;
+  for (let k = 0; k < 60 * 10 && !tombe; k++) {
+    const r = pasCourse(e, { ...RIEN, gaz: true, gauche: true }, 1 / 60);
+    e = r.etat;
+    tombe = r.evenements.some((v) => v.type === "vide");
+  }
+  assert.ok(tombe);
+});
+
+test("en l'air : les côtés tournent à peine, ⤴ lance un salto, réussi il recharge le boost", () => {
+  let e = nouveauBolide(0);
+  // Jusqu'à la lèvre du premier saut.
+  while (!(e.enLair && e.s > PISTE.sauts[0].a - 5)) e = pasCourse(e, pilote(e), 1 / 60).etat;
+  const cap0 = e.cap;
+  e = { ...e, boost: 0 };
+  let r = pasCourse(e, { ...RIEN, droite: true, saut: true }, 0.5);
+  assert.ok(Math.abs(angle(r.etat.cap - cap0)) < 0.4);
+  e = r.etat;
+  const evs = [];
+  while (e.enLair) {
+    r = pasCourse(e, pilote(e, { gaz: true }), 1 / 60);
+    e = r.etat;
+    evs.push(...r.evenements);
+  }
+  const pose = evs.find((v) => v.type === "atterrissage");
+  assert.ok(pose, evs.map((v) => v.type).join());
+  assert.equal(pose.saltos, 1);
+  assert.ok(e.boost >= COURSE.boost.salto - 0.05);
+});
+
+test("posé au milieu d'un salto : on perd de l'élan, sans casse", () => {
+  let e = nouveauBolide(0);
+  while (!(e.enLair && e.s > PISTE.sauts[0].a - 5)) e = pasCourse(e, pilote(e), 1 / 60).etat;
+  // Un salto lancé trop tard : on retombe au milieu.
+  let evs = [];
+  let lance = false;
+  while (e.enLair) {
+    const bas = e.vy < 0 && e.y < 7;
+    const r = pasCourse(e, { ...pilote(e), saut: bas && !lance }, 1 / 60);
+    if (bas) lance = true;
+    e = r.etat;
+    evs.push(...r.evenements);
+  }
+  assert.ok(evs.some((v) => v.type === "rate"));
+});
+
+test("les chocs : on se dégage et l'on prend l'élan de l'autre", () => {
+  const e = { ...nouveauBolide(0), v: 0 };
+  const autre = { x: e.x - 1.2, y: e.y, z: e.z, vx: 12, vz: 0 }; // il arrive de notre gauche… vers la droite (-x ← +x ?)
+  // Placé à notre droite (-x), il fonce vers +x : il nous pousse vers la gauche.
+  const r = pasCourse(e, RIEN, 1 / 60, [autre]);
+  assert.ok(r.evenements.some((v) => v.type === "choc"));
+  assert.ok(Math.hypot(r.etat.x - autre.x, r.etat.z - autre.z) >= COURSE.rayonVoiture * 2 - 0.01);
+  const vx = Math.sin(r.etat.dir) * r.etat.v;
+  assert.ok(vx > 5, `vx ${vx}`);
+});
+
+test("le classement : les arrivés au temps, puis à la distance", () => {
+  const c = classement([
+    { id: "a", fini: null, s: 900 }, { id: "b", fini: 80, s: 2314 }, { id: "c", fini: 75, s: 2314 }, { id: "d", fini: null, s: 1200 },
+  ]);
+  assert.deepEqual(c.map((j) => j.id), ["c", "b", "d", "a"]);
+});
+
+test("le fantôme rejoue la course", () => {
+  const f = nouveauFantome();
+  let e = nouveauBolide(0);
+  for (let k = 0; k < 600; k++) {
+    e = pasCourse(e, pilote(e), 1 / 60).etat;
+    enregistrer(f, e);
+  }
+  assert.ok(f.poses.length >= 99 && f.poses.length <= 101);
+  const p = lireFantome(f.poses, 5);
+  assert.ok(p && p.x !== undefined);
+  const fin = lireFantome(f.poses, 999);
+  assert.equal(fin.fini, true);
+  assert.equal(lireFantome([], 1), null);
+});
+
+test("le trou du circuit : la voile y est aspirée, on y descend, l'atterrissage dit « trou »", async () => {
+  const { TROU } = await import("../src/core/geographie.js");
+  const { pasParachute, ileSous } = await import("../src/core/parachute.js");
+  assert.equal(ileSous(TROU.x + 1, TROU.z), "trou");
+  let p = { x: TROU.x + 12, y: 20, z: TROU.z, cap: Math.PI / 2, v: 7, vy: -2.8, t: 4, ouvert: true, ouverture: 1, pique: 0 };
+  let fin = null;
+  for (let k = 0; k < 60 * 30 && !fin; k++) {
+    const r = pasParachute(p, { gauche: false, droite: false, frein: false, saut: false }, 1 / 60);
+    p = r.etat;
+    fin = r.evenements.find((e) => e.type === "atterri");
+  }
+  assert.equal(fin?.ile, "trou");
+});
+
+test("la clôture du trou arrête la voiture", async () => {
+  const { TROU } = await import("../src/core/geographie.js");
+  const { decorCircuit } = await import("../src/core/decorCircuit.js");
+  assert.ok(decorCircuit().obstacles.some((o) => o.x === TROU.x && o.z === TROU.z && o.r === TROU.cloture));
+  assert.ok(decorCircuit().arbres.every((a) => Math.hypot(a.x - TROU.x, a.z - TROU.z) > TROU.cloture + 2));
+});

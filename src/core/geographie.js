@@ -41,6 +41,11 @@ export function contourCircuit(angle) {
   const ovale = 1 / Math.sqrt((Math.cos(psi) / ILE_CIRCUIT.allonge) ** 2 + Math.sin(psi) ** 2);
   return ovale * (1 + 0.03 * Math.sin(2 * angle + 0.7) + 0.02 * Math.cos(5 * angle));
 }
+// Le trou au milieu de l'île du circuit : un puits vers le circuit
+// souterrain, entouré d'une clôture néon (on n'y entre que du ciel, en parachute).
+export const TROU = { x: ILE_CIRCUIT.x, z: ILE_CIRCUIT.z, r: 4.5, cloture: 5.4, fond: -6 };
+export const dansTrou = (x, z, marge = 0) => Math.hypot(x - TROU.x, z - TROU.z) < TROU.r + marge;
+
 export function surIleCircuit(x, z, marge = 0, rayon = ILE_CIRCUIT.plage) {
   const dx = x - ILE_CIRCUIT.x;
   const dz = z - ILE_CIRCUIT.z;

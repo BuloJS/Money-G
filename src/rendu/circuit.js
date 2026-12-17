@@ -7,7 +7,7 @@
 import * as THREE from "three";
 import { construireTouffes } from "./touffes.js";
 import {
-  BERME, ILE_CIRCUIT, NIVEAU_MER, PISTE, PONT, RELIEF, contourCircuit, hauteurBerme, hauteurPiste, hauteurPont, hauteurSol, piste, routeAcces,
+  BERME, ILE_CIRCUIT, NIVEAU_MER, PISTE, PONT, RELIEF, TROU, contourCircuit, hauteurBerme, hauteurPiste, hauteurPont, hauteurSol, piste, routeAcces,
 } from "../core/geographie.js";
 import { courbure, decorCircuit } from "../core/decorCircuit.js";
 import { pointilles, segmentRoute } from "./ile.js";
@@ -95,18 +95,81 @@ function ruban(pts, i0, i1, d0, d1, y, materiau, couleur = null) {
   return m;
 }
 
-function galette(rayonHaut, rayonBas, hauteur, materiau) {
-  const geo = new THREE.CylinderGeometry(rayonHaut, rayonBas, hauteur, 160, 1);
-  const pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const f = contourCircuit(Math.atan2(pos.getZ(i), pos.getX(i)));
-    pos.setX(i, pos.getX(i) * f);
-    pos.setZ(i, pos.getZ(i) * f);
+// `trou` : le rayon du puits du milieu (le dessus est alors un anneau).
+function galette(rayonHaut, rayonBas, hauteur, materiau, trou = 0) {
+  const ovale = (geo, garder = 0) => {
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      if (Math.hypot(pos.getX(i), pos.getZ(i)) <= garder + 1e-3) continue;
+      const f = contourCircuit(Math.atan2(pos.getZ(i), pos.getX(i)));
+      pos.setX(i, pos.getX(i) * f);
+      pos.setZ(i, pos.getZ(i) * f);
+    }
+    geo.computeVertexNormals();
+    return geo;
+  };
+  if (!trou) {
+    const m = new THREE.Mesh(ovale(new THREE.CylinderGeometry(rayonHaut, rayonBas, hauteur, 160, 1)), materiau);
+    m.receiveShadow = true;
+    return m;
   }
-  geo.computeVertexNormals();
-  const m = new THREE.Mesh(geo, materiau);
-  m.receiveShadow = true;
-  return m;
+  const g = new THREE.Group();
+  const cote = new THREE.Mesh(ovale(new THREE.CylinderGeometry(rayonHaut, rayonBas, hauteur, 160, 1, true)), materiau);
+  const dessus = new THREE.Mesh(ovale(new THREE.RingGeometry(trou, rayonHaut, 160, 6).rotateX(-Math.PI / 2), trou), materiau);
+  dessus.position.y = hauteur / 2;
+  cote.receiveShadow = dessus.receiveShadow = true;
+  g.add(cote, dessus);
+  return g;
+}
+
+// Le puits au milieu de l'île : un trou net dans l'herbe, des parois sombres
+// cerclées de néon qui descendent vers la lueur du circuit souterrain, une
+// clôture néon tout autour, et un faisceau qui le signale de loin.
+function construireTrou() {
+  const g = new THREE.Group();
+  g.position.set(TROU.x, 0, TROU.z);
+  const neon = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x22d3ee).multiplyScalar(1.6) });
+  const rose = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff3fd8).multiplyScalar(1.4) });
+  const paroi = new THREE.Mesh(
+    new THREE.CylinderGeometry(TROU.r, TROU.r, 40, 48, 1, true).translate(0, -20, 0),
+    new THREE.MeshStandardMaterial({ color: 0x1a2230, roughness: 0.9, side: THREE.BackSide }),
+  );
+  g.add(paroi);
+  // Des cercles néon de plus en plus loin, et le fond qui luit.
+  for (let k = 0; k < 6; k++) {
+    const a = new THREE.Mesh(new THREE.TorusGeometry(TROU.r - 0.05, 0.07, 6, 64).rotateX(Math.PI / 2), k % 2 ? rose : neon);
+    a.position.y = -0.4 - k * 3.2;
+    g.add(a);
+  }
+  const fond = new THREE.Mesh(new THREE.CircleGeometry(TROU.r, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x3fe0ff }));
+  fond.position.y = -26;
+  g.add(fond);
+  // La margelle, puis la clôture : des poteaux et deux lisses néon.
+  const margelle = new THREE.Mesh(new THREE.TorusGeometry(TROU.r + 0.15, 0.22, 8, 64).rotateX(Math.PI / 2), mat(0x39424f, { roughness: 0.6 }));
+  margelle.position.y = 0.05;
+  g.add(margelle);
+  const n = 20;
+  const poteau = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.07, 0.08, 1.5, 6).translate(0, 0.75, 0), mat(0x2a313c, { metalness: 0.6, roughness: 0.4 }), n);
+  const m = new THREE.Matrix4();
+  for (let k = 0; k < n; k++) {
+    const a = (k / n) * Math.PI * 2;
+    m.makeTranslation(Math.cos(a) * TROU.cloture, 0, Math.sin(a) * TROU.cloture);
+    poteau.setMatrixAt(k, m);
+  }
+  g.add(poteau);
+  for (const [y, matiere] of [[0.7, neon], [1.4, rose]]) {
+    const l = new THREE.Mesh(new THREE.TorusGeometry(TROU.cloture, 0.05, 6, 80).rotateX(Math.PI / 2), matiere);
+    l.position.y = y;
+    g.add(l);
+  }
+  // Le faisceau, visible depuis le village.
+  const faisceau = new THREE.Mesh(
+    new THREE.CylinderGeometry(TROU.r * 0.9, TROU.r, 90, 24, 1, true).translate(0, 45, 0),
+    new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }),
+  );
+  g.add(faisceau);
+  g.userData.faisceau = faisceau;
+  return g;
 }
 
 function texteToile(texte, { largeur = 512, hauteur = 96, fond = "#d8413a", encre = "#fff", taille = 54 } = {}) {
@@ -625,16 +688,18 @@ export function construireArchipel() {
   const ile = new THREE.Group();
   ile.position.set(ILE_CIRCUIT.x, 0, ILE_CIRCUIT.z);
   const matHerbe = mat(0x8cc762, { roughness: 1 });
-  const herbe = galette(ILE_CIRCUIT.rayon, ILE_CIRCUIT.rayon + 0.6, 2, matHerbe);
+  const herbe = galette(ILE_CIRCUIT.rayon, ILE_CIRCUIT.rayon + 0.6, 2, matHerbe, TROU.r);
   herbe.position.y = -1;
-  const sable = galette(ILE_CIRCUIT.plage, ILE_CIRCUIT.plage + 1.5, 3, mat(0xe8d39c, { roughness: 1 }));
+  const sable = galette(ILE_CIRCUIT.plage, ILE_CIRCUIT.plage + 1.5, 3, mat(0xe8d39c, { roughness: 1 }), TROU.r);
   sable.position.y = -1.65;
-  const fond = galette(ILE_CIRCUIT.plage + 1.5, ILE_CIRCUIT.plage + 5, 4, mat(0xc9b27a, { roughness: 1 }));
+  const fond = galette(ILE_CIRCUIT.plage + 1.5, ILE_CIRCUIT.plage + 5, 4, mat(0xc9b27a, { roughness: 1 }), TROU.r);
   fond.position.y = -4.6;
   ile.add(herbe, sable, fond);
   g.add(ile);
+  g.add(construireTrou());
   g.add(construireTouffes({
-    zone: { x: ILE_CIRCUIT.x, z: ILE_CIRCUIT.z, rayon: ILE_CIRCUIT.rayon * ILE_CIRCUIT.allonge }, materiau: matHerbe, touffes: 900, plaques: 170, graine: 2,
+    zone: { x: ILE_CIRCUIT.x, z: ILE_CIRCUIT.z, rayon: ILE_CIRCUIT.rayon * ILE_CIRCUIT.allonge }, materiau: matHerbe, touffes: 900,
+    libre: (x, z) => Math.hypot(x - TROU.x, z - TROU.z) > TROU.r + 0.5, plaques: 170, graine: 2,
   }));
 
   construirePiste(g);

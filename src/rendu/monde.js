@@ -15,6 +15,7 @@ import { creerDecos } from "./deco.js";
 import { construireHorizon, creerBalade } from "./jetski.js";
 import { creerChevauchee } from "./monture.js";
 import { creerConduite } from "./voiture.js";
+import { creerCourse } from "./souterrain.js";
 import { creerVol } from "./avion.js";
 import { construireArchipel } from "./circuit.js";
 import { DEPART_ENGIN, DEPART_GARAGE } from "../core/voiture.js";
@@ -309,7 +310,8 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
   // Deux engins : le jet ski autour de l'île, une créature dans le village.
   const horizon = construireHorizon(mer);
   scene.add(horizon);
-  const engins = { jetski: creerBalade(scene), monture: creerChevauchee(scene), voiture: creerConduite(scene), avion: creerVol(scene) };
+  // La course souterraine a sa propre scène (la caverne), comme un intérieur.
+  const engins = { jetski: creerBalade(scene), monture: creerChevauchee(scene), voiture: creerConduite(scene), avion: creerVol(scene), course: creerCourse() };
   let engin = null; // le nom de l'engin en route
   let commandes = null;
   let surEvenement = null;
@@ -406,6 +408,8 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
       obstacles = [...obstaclesTerre(), ...archipel.userData.obstacles, ...(voitureSortie ? [] : obstacleGaree())];
       const depart = voitureSortie ? DEPART_GARAGE : DEPART_ENGIN;
       engins.voiture.demarrer(options.modele, depart, obstacles, options.secret, options.engin ?? "voiture");
+    } else if (type === "course") {
+      engins.course.demarrer(options);
     } else if (type === "avion") {
       // Il part du seuil de la piste ; le hangar est vide pendant le vol.
       archipel.userData.garerAvion(false);
@@ -471,9 +475,12 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
     const dt = Math.min(horloge.getDelta(), 0.1);
     const t = horloge.getElapsed();
     vue.animer(dt);
+    const sousTerre = engin === "course" && !enTransition;
     if (dedans) {
       interieur.regler(ciel.etat.nuit);
       interieur.animer(dt, t, vue.camera);
+    } else if (sousTerre) {
+      if (commandes) for (const ev of engins.course.animer(dt, t, commandes())) surEvenement?.(ev, engins.course.etat());
     } else {
       mer.userData.onduler(t);
       ecume.animer(t, ciel.etat.nuit);
@@ -503,6 +510,7 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
       if (a.t >= 1) apparitions.splice(i, 1);
     }
     if (dedans) moteur.render(interieur.scene, vue.camera);
+    else if (engin === "course") moteur.render(engins.course.scene, engins.course.camera);
     else moteur.render(scene, engin ? engins[engin].camera : vue.camera);
   });
 
@@ -510,7 +518,7 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
     mettreAJour, surligner, viser, tourner: vue.tourner, zoomer: vue.zoomer, moteur,
     parler, taire, afficherDecos, afficherCartes,
     entrer, sortir, majInterieur, dedans: () => dedans,
-    piloter, debarquer, pilote: () => engin, temps: () => horloge.getElapsed(), etatPilote: () => (engin ? engins[engin].etat() : null),
+    piloter, debarquer, pilote: () => engin, course: engins.course, temps: () => horloge.getElapsed(), etatPilote: () => (engin ? engins[engin].etat() : null),
     habitantAuHasard: habitants.auHasard,
     regler: ciel.regler,
     saison: saisons.regler,

@@ -579,3 +579,28 @@ body.pilote .hud, body.pilote .rotation, body.pilote .demo, body.pilote #bulle {
 }
 .pilotage-ejecter:active { transform: scale(0.94); background: #1f6fae; }
 body.parachute .pilotage-ejecter { opacity: 0.4; pointer-events: none; }
+
+/* Le circuit souterrain : la carte d'attente et de résultats, néon sur nuit. */
+.course {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 3;
+  width: min(92vw, 380px); padding: 16px 18px; border-radius: 18px;
+  background: rgba(8, 12, 26, 0.92); color: #e8f7ff; border: 2px solid #22d3ee;
+  box-shadow: 0 0 24px rgba(34, 211, 238, 0.45); text-align: center;
+}
+.course h3 { margin: 0 0 8px; font-size: 22px; }
+.course p { margin: 6px 0; }
+.course .code { font-size: 34px; font-weight: 900; letter-spacing: 6px; color: #22d3ee; }
+.course ol { margin: 8px 0; padding: 0; list-style: none; text-align: left; }
+.course li { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 10px; background: rgba(255, 255, 255, 0.06); margin: 4px 0; }
+.course li b { margin-left: auto; font-variant-numeric: tabular-nums; }
+.course li .pastille { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.course input { width: 100%; box-sizing: border-box; padding: 9px 10px; border-radius: 10px; border: 1px solid #35506a; background: #0d1628; color: #fff; font-size: 17px; }
+.course input.code { text-transform: uppercase; text-align: center; font-size: 26px; padding: 6px; }
+.course label { display: block; text-align: left; font-size: 14px; margin: 8px 0 4px; opacity: 0.85; }
+.course .engins { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 6px; }
+.course .engins button { padding: 8px 0; border-radius: 10px; border: 1px solid #35506a; background: #0d1628; color: #fff; font-size: 20px; }
+.course .engins button[aria-pressed="true"] { border-color: #22d3ee; background: #0e3a4a; }
+.course-boutons { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
+.course-boutons .bouton { min-width: 120px; }
+.course .petit { font-size: 13px; opacity: 0.75; }
+.pilotage[data-engin="course"] .pilotage-msg { background: rgba(8, 12, 26, 0.9); color: #e8f7ff; border: 2px solid #22d3ee; }

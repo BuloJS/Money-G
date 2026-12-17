@@ -8,6 +8,7 @@ import { refleter } from "./reflets.js";
 import { construirePlage } from "./plage.js";
 import {
   EMPLACEMENTS, ILE_CIRCUIT, NIVEAU_MER, RAYON_ILE as RAYON, ROUTE_PONT, chemins, contourIle as contour, distanceSegment, routes,
+  TROU,
 } from "../core/geographie.js";
 
 // Emplacements fixes (x, z) et orientation de la façade : voir core/geographie.js.
@@ -256,6 +257,7 @@ float rivageCircuit(vec2 p) {
   return length(d) / (${ILE_CIRCUIT.plage.toFixed(1)} * c);
 }`)
       .replace("#include <color_fragment>", `#include <color_fragment>
+if (length(vMonde.xz - vec2(${TROU.x.toFixed(3)}, ${TROU.z.toFixed(3)})) < ${TROU.r.toFixed(2)}) discard; // le puits du circuit
 {
   float peu = max(1.0 - smoothstep(1.0, 1.55, rivageVillage(vMonde.xz)), 1.0 - smoothstep(1.0, 1.14, rivageCircuit(vMonde.xz)));
   diffuseColor.rgb = mix(diffuseColor.rgb * 0.86, diffuseColor.rgb * vec3(1.18, 1.42, 1.12) + vec3(0.04, 0.07, 0.03), peu);

@@ -10,6 +10,7 @@
 // parachute. De l'intérieur de l'ovale, on remonte le talus pour revenir.
 
 import {
+  TROU,
   BERME, NIVEAU_MER, PONT, hangarSecret, hauteurSol, ileSecrete, ouvertureBerme, penteSol, piste, surface, surIleCircuit, surIleSecrete, surLaPiste, surLePont, versLaTerre, PISTE,
 } from "./geographie.js";
 import { nouveauParachute, pasParachute } from "./parachute.js";
@@ -149,6 +150,9 @@ export function pasVoiture(s, entrees, dt, t, obstacles = [], tremplins = decorC
   // Posé sur une île : la voiture revient à côté de nous. Dans l'eau : on
   // repart du garage. Le tour en cours est perdu, le meilleur reste.
   const p = vol.etat;
+  // Tombé dans le trou du circuit : la course souterraine prend le relais
+  // (la voiture attend à côté de la clôture).
+  if (atterri.ile === "trou") return { etat: repartir(s, { x: TROU.x + TROU.cloture + 3, z: TROU.z, cap: 0 }), evenements };
   const depart = atterri.ile ? { x: p.x, z: p.z, cap: p.cap } : maison(s);
   return { etat: repartir(s, depart), evenements };
 }

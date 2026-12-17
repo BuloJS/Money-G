@@ -2,7 +2,7 @@
 // haut (on voit les deux îles), la voile s'ouvre et l'on descend en la
 // dirigeant. Règles pures, sans Three.js ; même repère que la voiture.
 
-import { NIVEAU_MER, hauteurSol, surIleCircuit, surIleSecrete, surface } from "./geographie.js";
+import { NIVEAU_MER, TROU, dansTrou, hauteurSol, surIleCircuit, surIleSecrete, surface } from "./geographie.js";
 
 export const PARACHUTE = {
   ejection: 30, // m/s vers le haut : environ 45 m au sommet (avec le saut)
@@ -25,13 +25,15 @@ export function nouveauParachute({ x, y, z, cap, v }) {
 
 // Où l'on se pose : "circuit", "village" ou null (dans l'eau).
 export function ileSous(x, z) {
+  if (dansTrou(x, z)) return "trou";
   if (surface(x, z) === null) return null;
   if (surIleSecrete(x, z, true)) return "secrete";
   return surIleCircuit(x, z) ? "circuit" : "village";
 }
 
 // Le sol sous le parachutiste : la terre, ou la mer.
-export const solSous = (x, z) => (surface(x, z) === null ? NIVEAU_MER : hauteurSol(x, z));
+// Dans le trou du circuit, on descend dans le puits.
+export const solSous = (x, z) => (dansTrou(x, z) ? TROU.fond : surface(x, z) === null ? NIVEAU_MER : hauteurSol(x, z));
 
 // `entrees` : { gauche, droite, frein, saut } ; ⤴ replie la voile un moment
 // pour piquer. Renvoie le nouvel état et les événements (voile, atterri).
@@ -66,7 +68,19 @@ export function pasParachute(p, entrees, dt) {
   e.x += Math.sin(e.cap) * e.v * dt;
   e.z += Math.cos(e.cap) * e.v * dt;
   e.y += e.vy * dt;
-
+  // Près du trou (moins de 15 m, sous 30 m) : le puits aspire la voile vers
+  // son centre, elle cesse d'avancer, et l'on y descend plus vite.
+  if (e.ouvert && e.y < 30 && dansTrou(e.x, e.z, 10)) {
+    const dx = TROU.x - e.x;
+    const dz = TROU.z - e.z;
+    const d = Math.hypot(dx, dz);
+    if (d > 0.2) {
+      e.x += (dx / d) * Math.min(d, 6 * dt);
+      e.z += (dz / d) * Math.min(d, 6 * dt);
+    }
+    e.v *= Math.max(0, 1 - dt * 2);
+    if (dansTrou(e.x, e.z)) e.vy = Math.min(e.vy, -5);
+  }
   const sol = solSous(e.x, e.z);
   if (e.y <= sol && e.vy < 0) {
     e.y = sol;
