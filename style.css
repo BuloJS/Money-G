@@ -595,6 +595,33 @@ body.parachute .pilotage-ejecter { opacity: 0.4; pointer-events: none; }
 .pilotage-arme.pret { animation: arme-pret 0.5s ease-out; }
 @keyframes arme-pret { 0% { transform: scale(1.4); } 100% { transform: scale(1); } }
 
+/* La lunette du sniper : tout noir autour d'un rond, une croix, le temps qui file. */
+.viseur {
+  position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(circle at 50% 50%, transparent 0 min(30vmin, 210px), rgba(0, 0, 0, 0.88) calc(min(30vmin, 210px) + 4px));
+}
+.viseur-mire {
+  position: absolute; left: 50%; top: 50%; width: min(60vmin, 420px); height: min(60vmin, 420px);
+  transform: translate(-50%, -50%); border-radius: 50%; border: 3px solid rgba(255, 255, 255, 0.75);
+  --mire: rgba(255, 255, 255, 0.85);
+}
+.viseur-mire::before, .viseur-mire::after { content: ""; position: absolute; background: var(--mire); }
+.viseur-mire::before { left: 8%; right: 8%; top: 50%; height: 2px; margin-top: -1px; }
+.viseur-mire::after { top: 8%; bottom: 8%; left: 50%; width: 2px; margin-left: -1px; }
+.viseur.accroche .viseur-mire { border-color: #ff3b3b; --mire: #ff3b3b; box-shadow: 0 0 18px rgba(255, 59, 59, 0.7), inset 0 0 18px rgba(255, 59, 59, 0.4); }
+.viseur-temps {
+  position: absolute; left: 50%; top: calc(50% + min(30vmin, 210px) + 14px); transform: translateX(-50%);
+  width: min(44vmin, 300px); height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.2); overflow: hidden;
+}
+.viseur-temps i { display: block; height: 100%; width: 100%; background: #ffd65a; transform-origin: left; }
+.viseur-aide {
+  position: absolute; left: 50%; top: calc(50% - min(30vmin, 210px) - 40px); transform: translateX(-50%);
+  margin: 0; padding: 4px 12px; border-radius: 12px; white-space: nowrap;
+  background: rgba(0, 0, 0, 0.5); color: #fff; font-weight: 700; font-size: 15px;
+}
+.viseur.accroche .viseur-aide { background: #c0392b; }
+.pilotage-arme.visee { background: #ff3b3b; box-shadow: 0 0 0 6px rgba(255, 59, 59, 0.35), var(--ombre); }
+
 /* Le circuit souterrain : la carte d'attente et de résultats, néon sur nuit. */
 .course {
   position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 3;

@@ -13,7 +13,7 @@ import {
 } from "../core/souterrain.js";
 import { penche } from "../core/voiture.js";
 import {
-  ARMES, NOMS_ROBOTS, ajouterTir, nouveauCombat, nouveauRobot, pasCombat, piloteRobot, placeTir, ramasser, retirer, utiliser,
+  ARMES, NOMS_ROBOTS, ajouterTir, nouveauCombat, nouveauRobot, pasCombat, piloteRobot, pilotageAuto, placeTir, ramasser, retirer, utiliser, viser,
 } from "../core/armes.js";
 import { classement } from "../core/souterrain.js";
 import { creerCombat } from "./combat.js";
@@ -667,6 +667,23 @@ export function creerCourse() {
       hauteurCam = s.y;
       return;
     }
+    if (s.viseur) {
+      // La lunette du sniper : au-dessus du capot, dans l'axe de la mire,
+      // zoomée.
+      const dir = s.cap + s.viseur.angle;
+      const fx = Math.sin(dir);
+      const fz = Math.cos(dir);
+      but.set(s.x + Math.sin(s.cap) * 1.2, s.y + 1.4, s.z + Math.cos(s.cap) * 1.2);
+      if (dt === null) camera.position.copy(but);
+      else camera.position.lerp(but, Math.min(1, dt * 14));
+      vise.set(s.x + fx * 120, s.y + 1.1, s.z + fz * 120);
+      camera.lookAt(vise);
+      camera.fov += (24 - camera.fov) * (dt === null ? 1 : Math.min(1, dt * 10));
+      camera.updateProjectionMatrix();
+      capCamera = s.cap;
+      hauteurCam = s.y;
+      return;
+    }
     const cible = s.chute > 0 ? capCamera : s.v < -1 ? s.cap : s.dir;
     capCamera += Math.atan2(Math.sin(cible - capCamera), Math.cos(cible - capCamera)) * k;
     const fx = Math.sin(capCamera);
@@ -837,15 +854,18 @@ export function creerCourse() {
     if (combat && enCourse) {
       combat.t += dt;
       for (const ev of ramasser(combat, voitures(), combat.t)) if (ev.id === moiId) evenements.push(ev);
-      if (entrees.arme && s.arme) {
+      // Au sniper, on vise (2,5 s, la voiture en pilote auto) ; le temps
+      // écoulé ou un 2e appui fait partir le coup.
+      const feu = s.viseur ? viser(s, entrees, voitures(), dt, moiId) === "feu" : false;
+      if ((entrees.arme || feu) && s.arme) {
         const v = voitures();
-        const u = utiliser(combat, v[0], v, combat.t);
+        const u = utiliser(combat, v[0], v, combat.t, { visee: true });
         if (u.tir) evenements.push({ type: "tir-reseau", tir: u.tir });
         evenements.push(...u.ev);
       }
     }
     const pose = (e) => ({ x: e.x, y: e.y, z: e.z, ...vitesseSol(e), boucle: e.boucle, tube: e.tube });
-    const r = pasCourse(s, entrees, dt, [...distants, ...robots.map((x) => pose(x.e))], !enCourse);
+    const r = pasCourse(s, s.viseur ? pilotageAuto(s) : entrees, dt, [...distants, ...robots.map((x) => pose(x.e))], !enCourse);
     s = r.etat;
     evenements.push(...r.evenements);
     // Les robots.
@@ -898,7 +918,8 @@ export function creerCourse() {
       }
     }
     moi.poser({ ...s, freine: entrees.frein }, dt);
-    moi.groupe.visible = !(s.chute > 0.8);
+    // Dans la lunette du sniper, on ne voit pas sa propre voiture.
+    moi.groupe.visible = !(s.chute > 0.8) && !(s.viseur && !s.boucle && !s.tube);
 
     // Flammes au boost, étincelles contre les murs.
     minuterie -= dt;
@@ -981,7 +1002,7 @@ export function creerCourse() {
     retirer(combat, pid);
   }
   // Où en sont les robots (pour le classement).
-  const etatRobots = () => robots.map((r) => ({ id: r.id, nom: r.nom, rang: r.rang, engin: r.engin, s: r.e.s, lat: r.e.lat, arme: r.e.arme, fini: r.e.fini }));
+  const etatRobots = () => robots.map((r) => ({ id: r.id, nom: r.nom, rang: r.rang, engin: r.engin, s: r.e.s, lat: r.e.lat, arme: r.e.arme, touche: r.e.touche, fini: r.e.fini }));
 
   return {
     scene, camera, demarrer, relancer, arreter, animer, redimensionner, adversaires: majAdversaires, pose,

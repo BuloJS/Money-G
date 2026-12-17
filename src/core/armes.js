@@ -30,7 +30,9 @@ export const REGLES = {
   roquette: { vitesse: 60, vie: 3, rayon: 2.4, vise: 7, portee: 150 },
   grenade: { avance: 12, vy: 9, rayon: 8, pousse: 17, vie: 3 },
   dynamite: { vie: 25, arme: 0.6, rayon: 2.2 },
-  sniper: { portee: 220 },
+  // Le sniper du joueur : 2,5 s pour viser (←/→), la voiture en pilote auto ;
+  // touché si la mire passe à moins de `marge` m d'une voiture.
+  sniper: { portee: 220, visee: 2.5, pivot: 0.55, ouverture: 0.4, marge: 2.4, grace: 0.3 },
 };
 
 // Les rangées de caisses : après le départ, après chaque réception, après le pont.
@@ -102,10 +104,15 @@ export function ramasser(c, voitures, t, hasard = Math.random) {
 }
 
 // Se servir de son arme. Renvoie le tir à envoyer aux autres (ou null).
-export function utiliser(c, v, voitures, t) {
+// `visee` : le joueur vise lui-même au sniper (les robots tirent aussitôt).
+export function utiliser(c, v, voitures, t, { visee = false } = {}) {
   const e = v.e;
   const a = e.arme;
   if (!a || e.touche > 0 || e.chute > 0) return { tir: null, ev: [] };
+  if (a === "sniper" && visee && !e.viseur) {
+    e.viseur = { reste: REGLES.sniper.visee, angle: 0, cible: null };
+    return { tir: null, ev: [{ type: "visee", id: v.id }] };
+  }
   const ev = [{ type: "tir", id: v.id, arme: a }];
   let tir = null;
   const pid = `${v.id}-${++c.compteur}`;
@@ -126,14 +133,73 @@ export function utiliser(c, v, voitures, t) {
   if (a === "bazooka") tir = { pid, arme: a, s: e.s + 2, lat: e.lat, y: e.y + 0.9, vs: Math.max(0, e.v) + REGLES.roquette.vitesse, vy: 0, cible: devant(REGLES.roquette.portee)?.id ?? null };
   if (a === "grenade") tir = { pid, arme: a, s: e.s + 1, lat: e.lat, y: e.y + 1.2, vs: Math.max(0, e.v) + REGLES.grenade.avance, vy: REGLES.grenade.vy };
   if (a === "dynamite") tir = { pid, arme: a, s: e.s - 3, lat: e.lat, y: hauteurPiste(e.s - 3, e.lat) ?? e.y, vs: 0, vy: 0 };
-  if (a === "sniper") {
-    // La voiture juste devant ; en tête, celle juste derrière.
+  if (a === "sniper" && e.viseur) {
+    // Le joueur a visé : la voiture dans la mire, ou rien (raté).
+    // (Une voiture sortie de la mire il y a moins de 0,3 s compte encore.)
+    const vu = e.viseur.vu;
+    const cible = cibleVisee(e, voitures, v.id) ?? (vu && vu.reste > 0 ? vu.id : null);
+    e.viseur = null;
+    tir = { pid, arme: a, s: e.s, lat: e.lat, y: e.y, vs: 0, vy: 0, cible };
+    if (!cible) ev.push({ type: "manque", id: v.id });
+  } else if (a === "sniper") {
+    // Un robot : la voiture juste devant ; en tête, celle juste derrière.
     const derriere = autres.filter((o) => o.e.s <= e.s && e.s - o.e.s < REGLES.sniper.portee).sort((x, y) => y.e.s - x.e.s)[0];
     const cible = devant(REGLES.sniper.portee) ?? derriere;
     tir = { pid, arme: a, s: e.s, lat: e.lat, y: e.y, vs: 0, vy: 0, cible: cible?.id ?? null };
   }
   ajouterTir(c, { ...tir, auteur: v.id }, t);
   return { tir, ev };
+}
+
+// La visée au sniper, à chaque pas : ←/→ tournent la mire, le temps file.
+// Renvoie "feu" quand le temps est écoulé (le coup part tout seul).
+// Touché, tombé ou arrivé : la visée s'arrête (on garde le sniper).
+export function viser(e, entrees, voitures, dt, moi) {
+  const v = e.viseur;
+  if (!v) return null;
+  if (e.touche > 0 || e.chute > 0 || e.fini !== null) {
+    e.viseur = null;
+    return null;
+  }
+  const r = REGLES.sniper;
+  if (entrees.gauche) v.angle += r.pivot * dt;
+  if (entrees.droite) v.angle -= r.pivot * dt;
+  v.angle = Math.max(-r.ouverture, Math.min(r.ouverture, v.angle));
+  v.reste = Math.max(0, v.reste - dt);
+  v.cible = cibleVisee(e, voitures, moi);
+  if (v.cible) v.vu = { id: v.cible, reste: r.grace };
+  else if (v.vu) v.vu.reste -= dt;
+  return v.reste === 0 ? "feu" : null;
+}
+
+// La voiture dans la mire (la plus proche), ou null.
+export function cibleVisee(e, voitures, moi) {
+  if (!e.viseur) return null;
+  const dir = e.cap + e.viseur.angle;
+  let meilleure = null;
+  let dMin = Infinity;
+  for (const o of voitures) {
+    if (o.id === moi || !o.e || o.e.fini !== null || o.e.chute > 0) continue;
+    const dx = o.e.x - e.x;
+    const dz = o.e.z - e.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 3 || d > REGLES.sniper.portee) continue;
+    const ecart = Math.abs(angle(Math.atan2(dx, dz) - dir));
+    if (ecart < Math.atan(REGLES.sniper.marge / d) && d < dMin) {
+      meilleure = o.id;
+      dMin = d;
+    }
+  }
+  return meilleure;
+}
+
+// Le pilote automatique pendant qu'on vise : plein gaz, au milieu de la piste.
+export function pilotageAuto(e) {
+  const lat = Math.max(-6, Math.min(6, e.lat)) * 0.7;
+  const cible = versMonde(e.s + 12 + Math.max(0, e.v) * 0.4, lat);
+  const d = angle(Math.atan2(cible.x - e.x, cible.z - e.z) - e.cap);
+  const enLair = e.enLair || e.tube || e.boucle;
+  return { gaz: true, frein: false, boost: false, saut: false, arme: false, gauche: !enLair && d > 0.04, droite: !enLair && d < -0.04 };
 }
 
 // Un tir (le nôtre, ou reçu d'un autre joueur) entre dans la course.

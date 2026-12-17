@@ -265,7 +265,7 @@ export function placeDepart(rang = 0) {
 
 export function nouveauBolide(rang = 0, engin = "voiture") {
   const { s, lat } = placeDepart(rang);
-  return poser({ engin, boost: 1, salto: 0, saltoVise: 0, temps: 0, fini: null, passage: DEPART, sauts: 0, saltos: 0, cerceaux: [], arme: null, nitro: 0, bouclier: 0 }, s, lat, 0);
+  return poser({ engin, boost: 1, salto: 0, saltoVise: 0, temps: 0, fini: null, passage: DEPART, sauts: 0, saltos: 0, cerceaux: [], arme: null, nitro: 0, bouclier: 0, viseur: null }, s, lat, 0);
 }
 
 // Pose le bolide sur la piste à (s, lat), dans l'axe, à la vitesse v.

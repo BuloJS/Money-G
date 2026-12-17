@@ -833,8 +833,14 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      blindage). Bouton rouge à gauche du saut, ou **E / F** au clavier.
      - 💥 **Bazooka** : une roquette file le long de la piste (60 m/s de plus que soi,
        3 s) et glisse un peu vers la voiture juste devant.
-     - 🎯 **Sniper** : touche aussitôt la voiture juste devant (en tête : celle juste
-       derrière), à 220 m au plus ; un trait blanc le montre.
+     - 🎯 **Sniper** : un 1er appui ouvre la **lunette** (vue zoomée depuis le capot,
+       tout noir autour) pour **2,5 s** ; la voiture passe en **pilote auto** (plein gaz,
+       au milieu de la piste). ←/→ (ou ◀ ▶) tournent la mire ; elle devient **rouge** et
+       nomme la voiture quand il y en a une dedans (à 220 m au plus, 2,4 m de marge ; sortie
+       de la mire depuis moins de 0,3 s, elle compte encore). Un 2e appui tire ; le temps
+       écoulé tire tout seul ; mire dans le vide : raté. Touché pendant la visée : elle
+       s'arrête, on garde le sniper. Un trait blanc montre le coup. Les robots, eux,
+       tirent aussitôt sur la voiture juste devant (en tête : juste derrière).
      - 💣 **Grenade** : lancée en cloche devant ; le souffle (8 m) touche et **pousse sur le
        côté**, jusque dans le vide parfois.
      - 🧨 **Dynamite** : posée derrière, s'arme en 0,6 s, reste 25 s.

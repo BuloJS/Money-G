@@ -19,7 +19,7 @@ import { declarerProjet, marquerAcquise, projetDe, statutDe, suiviProjet, suppri
 import { creerMonde } from "./rendu/monde.js";
 import { COULEURS_JOUEURS } from "./rendu/souterrain.js";
 import { classement } from "./core/souterrain.js";
-import { ARMES } from "./core/armes.js";
+import { ARMES, REGLES } from "./core/armes.js";
 import { ENGINS_COURSE, MAX_JOUEURS, codeValide, lireCode, lireMessage, nettoyerPseudo, nouveauCode, nouvelId, salle } from "./core/salle.js";
 import { ouvrirCanal } from "./reseau/course.js";
 import { heureActuelle } from "./rendu/ciel.js";
@@ -752,6 +752,7 @@ function majHud() {
     const place = amis?.enCourse || course?.mode === "bagarre" ? ` · 🏁 ${placeDansCourse()}` : "";
     $("#pilotage-hud").textContent = `${Math.round(Math.max(0, s.v) * 3.6)} km/h · ⏱ ${compte > 0 ? "0:00,0" : chrono(temps)}${amis || course?.mode === "bagarre" ? place : record}`;
     majArme(s);
+    majViseur(s);
     majJauge({ reserve: s.boost, booste: s.booste || s.pad > 0 });
     regimeVoiture(s.v, s.enLair || !!s.boucle, s.booste || s.pad > 0, s.engin);
     ambianceVehicule({ vent: s.enLair ? Math.min(1, 0.35 + s.tAir * 0.5) : Math.max(0, (s.v - 24) / 10) * 0.4 });
@@ -804,6 +805,27 @@ function majArme(s) {
     void b.offsetWidth;
     b.classList.add("pret");
   }
+}
+
+// La lunette du sniper : visible tant qu'on vise ; rouge quand une voiture
+// est dans la mire ; la barre dit le temps qui reste.
+function majViseur(s) {
+  const v = $("#viseur");
+  const vise = !!s.viseur && !s.boucle && !s.tube;
+  if (v.hidden === vise) v.hidden = !vise;
+  $("#pilotage-arme").classList.toggle("visee", !!s.viseur);
+  if (!vise) return;
+  v.classList.toggle("accroche", !!s.viseur.cible);
+  v.querySelector(".viseur-temps i").style.transform = `scaleX(${s.viseur.reste / REGLES.sniper.visee})`;
+  const nom = s.viseur.cible ? nomCible(s.viseur.cible) : null;
+  const aide = nom ? `🎯 ${nom} dans la mire : tire !` : tactile ? "◀ ▶ pour viser · 🎯 pour tirer" : "← → pour viser · E pour tirer";
+  const p = v.querySelector(".viseur-aide");
+  if (p.textContent !== aide) p.textContent = aide;
+}
+function nomCible(id) {
+  const rb = monde.course.robots().find((r) => r.id === id);
+  if (rb) return rb.nom;
+  return amis?.presents.get(id)?.nom ?? "Quelqu'un";
 }
 
 // La jauge du boost : pleine, elle tient 2,5 s ; vide, elle se recharge en 6 s.
@@ -1105,8 +1127,12 @@ function surEvenementCourse(e) {
   } else if (e.type === "boucle") annoncer("🎢 Looping !");
   else if (e.type === "arme") {
     const a = ARMES[e.arme];
-    annoncer(`${a.icone} ${a.nom} ! ${tactile ? "Bouton rouge" : "E"} pour t'en servir`);
+    annoncer(`${a.icone} ${a.nom} ! ${tactile ? "Bouton rouge" : "E"} pour ${e.arme === "sniper" ? "viser (pilote auto)" : "t'en servir"}`);
     clic();
+  } else if (e.type === "visee") {
+    clic();
+  } else if (e.type === "manque") {
+    annoncer("🎯 Raté…");
   } else if (e.type === "tir") {
     if (e.arme === "nitro") clic();
     else envol(0.4);

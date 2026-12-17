@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  ARMES, CAISSES, caisseLibre, LISTE_ARMES, REGLES, ajouterTir, nouveauCombat, nouveauRobot, pasCombat, piloteRobot, ramasser, retirer, tirerArme,
+  ARMES, CAISSES, caisseLibre, cibleVisee, pilotageAuto, viser, LISTE_ARMES, REGLES, ajouterTir, nouveauCombat, nouveauRobot, pasCombat, piloteRobot, ramasser, retirer, tirerArme,
   toucher, utiliser,
 } from "../src/core/armes.js";
 import { PISTE, hauteurPiste, nouveauBolide, pasCourse, surPiste, versMonde } from "../src/core/souterrain.js";
@@ -130,6 +130,71 @@ test("le sniper touche la voiture juste devant (en tête : celle juste derrière
   assert.ok(devant.touche > 0);
   loin.arme = "sniper";
   assert.equal(utiliser(c, v[2], v, 1).tir.cible, "a");
+});
+
+test("sniper du joueur : 2,5 s pour viser en pilote auto, ←/→ tournent la mire, touché si la mire est sur la voiture", () => {
+  const c = nouveauCombat();
+  // Une portion presque droite (entre le départ et le 1er saut).
+  const moi = bolide(232, 0, 30);
+  const a = bolide(272, 0);
+  const b = bolide(300, 6);
+  const v = [{ id: "moi", e: moi, local: true }, { id: "a", e: a, local: true }, { id: "b", e: b, local: true }];
+  moi.arme = "sniper";
+  // 1er appui : on vise, l'arme est toujours là, rien ne part.
+  const u = utiliser(c, v[0], v, 0, { visee: true });
+  assert.equal(u.tir, null);
+  assert.equal(u.ev[0].type, "visee");
+  assert.equal(moi.arme, "sniper");
+  assert.ok(moi.viseur);
+  // Pilote auto : plein gaz, sans boost ni saut.
+  const auto = pilotageAuto(moi);
+  assert.ok(auto.gaz && !auto.boost && !auto.saut);
+  // Mire droit devant : la voiture « a ».
+  assert.equal(viser(moi, RIEN, v, 0.1, "moi"), null);
+  assert.equal(moi.viseur.cible, "a");
+  // Tourner la mire à droite (b est à 6 m sur la droite, plus loin).
+  let feu = null;
+  for (let k = 0; k < 30 && moi.viseur.cible !== "b"; k++) feu = viser(moi, { ...RIEN, droite: true }, v, 1 / 60, "moi");
+  assert.equal(moi.viseur.cible, "b");
+  assert.equal(feu, null);
+  // 2e appui : le coup part sur « b ».
+  const u2 = utiliser(c, v[0], v, 0.5, { visee: true });
+  assert.equal(u2.tir.cible, "b");
+  assert.equal(moi.arme, null);
+  assert.equal(moi.viseur, null);
+  pasCombat(c, v, 1 / 60, 0.5);
+  assert.ok(b.touche > 0 && a.touche === 0);
+});
+
+test("sniper du joueur : le temps écoulé tire tout seul ; mire dans le vide = raté ; touché pendant la visée = on garde l'arme", () => {
+  const c = nouveauCombat();
+  const moi = bolide(232, 0, 30);
+  const a = bolide(272, 0);
+  const v = [{ id: "moi", e: moi, local: true }, { id: "a", e: a, local: true }];
+  moi.arme = "sniper";
+  utiliser(c, v[0], v, 0, { visee: true });
+  let feu = null;
+  for (let k = 0; k < 200 && !feu; k++) feu = viser(moi, { ...RIEN, gauche: true }, v, 1 / 60, "moi");
+  assert.equal(feu, "feu");
+  assert.equal(cibleVisee(moi, v, "moi"), null); // la mire est partie à gauche (depuis longtemps)
+  const u = utiliser(c, v[0], v, 3, { visee: true });
+  assert.equal(u.tir.cible, null);
+  assert.ok(u.ev.some((x) => x.type === "manque"));
+  // Sortie de la mire juste avant le coup : ça compte encore.
+  moi.arme = "sniper";
+  utiliser(c, v[0], v, 3.5, { visee: true });
+  viser(moi, RIEN, v, 1 / 60, "moi");
+  assert.equal(moi.viseur.cible, "a");
+  for (let k = 0; k < 60 && moi.viseur.cible; k++) viser(moi, { ...RIEN, gauche: true }, v, 1 / 60, "moi");
+  assert.equal(moi.viseur.cible, null);
+  assert.equal(utiliser(c, v[0], v, 3.8, { visee: true }).tir.cible, "a");
+  // Touché pendant la visée.
+  moi.arme = "sniper";
+  utiliser(c, v[0], v, 4, { visee: true });
+  moi.touche = 1;
+  viser(moi, RIEN, v, 1 / 60, "moi");
+  assert.equal(moi.viseur, null);
+  assert.equal(moi.arme, "sniper");
 });
 
 test("la grenade retombe devant et souffle tout autour : touche et pousse sur le côté", () => {
