@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { creerLignesVitesse } from "./vitesse.js";
 import { refleter } from "./reflets.js";
 import { BOSSES, ENFONCE, ILOTS, NIVEAU_MER, hauteurMer, nouveauJetski, pas, tailleBosse } from "../core/jetski.js";
+import { enSousPas } from "../core/figures.js";
 
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, flatShading: true, ...extra });
 const blanc = mat(0xf7f7f2);
@@ -550,7 +551,8 @@ export function creerBalade(scene) {
 
   function animer(dt, t, entrees, nuit) {
     if (!s) return [];
-    const r = pas(s, entrees, dt, t);
+    // En petits pas fixes : les sauts sont les mêmes à toute fréquence d'image.
+    const r = enSousPas(pas, s, entrees, dt, t);
     s = r.etat;
     for (const e of r.evenements) {
       if (e.type === "atterrissage") {

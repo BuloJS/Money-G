@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { hauteurSol } from "../core/geographie.js";
 import { reculCamera } from "../core/monture.js";
 import { hauteurRoulage, nouvelleVoiture, pasVoiture } from "../core/voiture.js";
+import { enSousPas } from "../core/figures.js";
 import { solSous } from "../core/parachute.js";
 import { creerParticules } from "./jetski.js";
 import { construireParachutiste } from "./parachute.js";
@@ -422,7 +423,8 @@ export function creerConduite(scene) {
 
   function animer(dt, t, entrees, nuit, obstacles) {
     if (!s) return [];
-    const r = pasVoiture(s, entrees, dt, t, obstacles);
+    // En petits pas fixes : les sauts sont les mêmes à toute fréquence d'image.
+    const r = enSousPas(pasVoiture, s, entrees, dt, t, [obstacles]);
     s = r.etat;
     // Un tunnel ou un plouf (retour au garage) : la caméra se replace d'un coup.
     if (r.evenements.some((e) => e.type === "tunnel" || e.type === "plouf")) {

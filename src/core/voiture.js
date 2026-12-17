@@ -14,7 +14,7 @@ import {
 } from "./geographie.js";
 import { nouveauParachute, pasParachute } from "./parachute.js";
 import { decorCircuit } from "./decorCircuit.js";
-import { bilanAtterrissage, compterCombo, pointsSaut, decoller, gererBoost, hauteurTremplins, sansFigure, suivreDoigt, surTremplin, tempsCombo, tournerFigures, tremplinEnLair, tremplinSous, viserTremplin } from "./figures.js";
+import { bilanAtterrissage, compterCombo, enSousPas, gainPente, pointsSaut, decoller, tomber, gererBoost, hauteurTremplins, sansFigure, suivreDoigt, surTremplin, tempsCombo, tournerFigures, tremplinEnLair, tremplinSous, viserTremplin } from "./figures.js";
 import { glisser } from "./jetski.js";
 import { dedansObstacle } from "./monture.js";
 
@@ -280,7 +280,8 @@ function rouler(s, entrees, dt, t, obstacles, tremplins) {
     if (e.y <= ici && e.vy < 0) {
       // Dans l'eau : plouf, et l'on repart du garage.
       if (eau) return { etat: repartir(e, DEPART_GARAGE), evenements: [...evenements, { type: "plouf" }] };
-      atterrir(e, ici, evenements);
+      atterrir(e, ici, evenements, gainPente(e, e.vy, (x, z) => hauteurSol(x, z) + hauteurTremplins(x, z, tremplins)));
+      e.rampe = ici - hauteurSol(e.x, e.z); // posée sur un tremplin : on est dessus
     }
   } else {
     // Au sol, on suit le terrain ; si le sol se dérobe sous une voiture qui
@@ -297,6 +298,12 @@ function rouler(s, entrees, dt, t, obstacles, tremplins) {
       e.y = balistique;
       const surPiste = !surIleCircuit(e.x, e.z, -12) || surLaPiste(e.x, e.z).distance < BERME.debut;
       decoller(e, Math.min(vy, surPiste ? ENVOL_COLLINE : ENVOL_MAX), evenements, "envol");
+    } else if ((s.rampe ?? 0) > 0.25 && ici < balistique - 0.05) {
+      // Sorti d'un tremplin par son bord (ou passé sa crête doucement) : on
+      // tombe, au lieu de se retrouver d'un coup au sol.
+      e.y = balistique;
+      tomber(e, evenements);
+      e.vy = Math.min(0, vy) - GRAVITE * dt;
     } else {
       e.vy = Math.max(-30, Math.min(30, (ici - e.y) / dt));
       e.y = ici;
@@ -362,17 +369,16 @@ function tremplin(e, tremplins, evenements, dt) {
       } else e.rampe = b.hauteur * k;
       return;
     }
-  } else if (b.sortie) {
-    // Le tremplin de sortie : on ne le prend que dans son sens, et il dévie
-    // vers la mer, assez haut pour passer le talus.
+  } else {
+    // Le tremplin de sortie : pris dans son sens, il dévie vers la mer, assez
+    // haut pour passer le talus. À contresens, c'est un tremplin comme un autre.
     const dansLeSens = Math.sin(e.dir) * ax + Math.cos(e.dir) * az;
-    if (dansLeSens > 0.5 && e.v > 3) {
+    if (b.sortie && dansLeSens > 0.5 && e.v > 3 && e.y - hauteurSol(e.x, e.z) < 0.5) {
       e.cap = e.dir = b.rot;
       e.versLaMer = true; // en l'air, ce saut-là passe la crête : éjection
       decoller(e, 16 + e.v * 0.2, evenements, "sortie");
       return;
     }
-  } else {
     // On monte la pente et l'on décolle de la crête, d'autant plus haut qu'on va vite.
     const sol = hauteurSol(e.x, e.z);
     const r = surTremplin(e, sous, e.y - sol, dt, 3);
@@ -390,14 +396,26 @@ function tremplin(e, tremplins, evenements, dt) {
 }
 
 // Par le côté, un tremplin fait mur : repoussé sur le côté le plus proche.
+// Le tremplin secret a aussi un dos (sa lèvre, à pic) : arrivé par là, on est
+// repoussé en arrière, pas projeté sur un côté.
 function repousser(e, { tremplin: b, u, w, ax, az }, evenements) {
-  const sortie = Math.sign(w || 1) * (b.largeur / 2 + RAYON_VOITURE);
-  e.x = b.x + u * ax + sortie * az;
-  e.z = b.z + u * az - sortie * ax;
+  const parLeDos = b.secret && b.longueur / 2 - u < b.largeur / 2 - Math.abs(w);
+  let nx = Math.sign(w || 1) * az, nz = -Math.sign(w || 1) * ax;
+  if (parLeDos) {
+    const fin = b.longueur / 2 + RAYON_VOITURE;
+    e.x = b.x + fin * ax + w * az;
+    e.z = b.z + fin * az - w * ax;
+    nx = ax;
+    nz = az;
+  } else {
+    const sortie = Math.sign(w || 1) * (b.largeur / 2 + RAYON_VOITURE);
+    e.x = b.x + u * ax + sortie * az;
+    e.z = b.z + u * az - sortie * ax;
+  }
   e.dir ??= e.cap;
   const cap = e.cap;
   e.cap = e.dir; // on glisse selon le mouvement, pas le nez
-  glisser(e, Math.sign(w || 1) * az, -Math.sign(w || 1) * ax, evenements);
+  glisser(e, nx, nz, evenements);
   e.dir = e.cap;
   if (e.enLair) e.cap = cap;
 }
@@ -557,7 +575,7 @@ function retenue(e) {
 
 // Retomber : on garde sa vitesse, figure finie ou non ; une figure pas finie
 // ne donne simplement pas de turbo, une figure réussie le lance.
-function atterrir(e, sol, evenements) {
+function atterrir(e, sol, evenements, gain = 0) {
   const { duree, tours, rate, total } = bilanAtterrissage(e, TOLERANCE);
   e.y = sol;
   e.versLaMer = false;
@@ -568,15 +586,18 @@ function atterrir(e, sol, evenements) {
   }
   // Une réception propre après un vrai saut remplit un peu la jauge de boost.
   if (duree >= RECEPTION.duree) e.reserve = Math.min(1, (e.reserve ?? 1) + RECEPTION.jauge);
+  // Posée pile dans une pente qui descend : la chute devient de la vitesse.
+  const pente = gain > 0.5;
+  if (pente) e.v += gain;
   e.sauts += 1;
   const record = duree > e.record;
   if (record) e.record = duree;
   const recordFigures = total > 0 && total > e.recordFigures;
   if (recordFigures) e.recordFigures = total;
-  const points = pointsSaut(tours, duree, combo);
+  const points = pointsSaut(tours, duree, combo, pente);
   const recordPoints = points > 0 && points > (e.recordPoints ?? 0);
   if (recordPoints) e.recordPoints = points;
-  evenements.push({ type: "atterrissage", duree, tours, total, record, recordFigures, combo, points, recordPoints });
+  evenements.push({ type: "atterrissage", duree, tours, total, record, recordFigures, combo, points, recordPoints, pente });
   if (total > 0) {
     // Le turbo dure plus longtemps à chaque figure du combo.
     e.turbo = TURBO.duree * Math.min(2, total) * (1 + 0.25 * Math.min(4, combo - 1));

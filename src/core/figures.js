@@ -49,11 +49,12 @@ export function compterCombo(e, total, rate) {
 }
 // Les points d'un saut réussi : chaque tour de figure, plus le temps passé
 // en l'air, multipliés par le combo (×1,5 au deuxième, ×2 au troisième…).
-export const POINTS = { vrille: 100, tonneau: 150, salto: 200, seconde: 60 };
-export function pointsSaut(tours, duree, combo = 1) {
+export const POINTS = { vrille: 100, tonneau: 150, salto: 200, seconde: 60, pente: 50 };
+// `pente` : posé pile dans une pente qui descend (un petit bonus, même sans figure).
+export function pointsSaut(tours, duree, combo = 1, pente = false) {
   const figures = Object.keys(FIGURES).reduce((n, k) => n + (tours?.[k] ?? 0) * POINTS[k], 0);
-  if (figures === 0) return 0;
-  const base = figures + duree * POINTS.seconde;
+  if (figures === 0) return pente ? POINTS.pente : 0;
+  const base = figures + duree * POINTS.seconde + (pente ? POINTS.pente : 0);
   return Math.round((base * (1 + 0.5 * Math.max(0, combo - 1))) / 10) * 10;
 }
 
@@ -168,13 +169,20 @@ export function hauteurTremplins(x, z, tremplins) {
 // sol (eau ou terre) ; `vMin` : la vitesse pour décoller. Renvoie
 // { decolle } (à placer à la crête), { rampe } (la hauteur du tremplin ici) ou null.
 export function surTremplin(e, sous, hauteur, dt, vMin) {
-  const { tremplin: b, dansLAxe, u, ax, az } = sous;
+  const { tremplin: b, dansLAxe, u, w, ax, az } = sous;
   const h = profilTremplin(b, u);
   const fx = Math.sin(e.dir ?? e.cap);
   const fz = Math.cos(e.dir ?? e.cap);
   const avance = fx * ax + fz * az; // le long de l'axe
   const monte = -Math.sign(u || 1) * avance; // vers le sommet
-  if (dansLAxe > 0.35 && e.v > vMin && monte > 0.3 && Math.abs(u) > plateauTremplin(b) - 0.05) {
+  // Pour monter, il faut la prendre par son pied : arrivé de biais à mi-pente
+  // (bien plus bas que sa surface ici), c'est un mur, pas un ascenseur. La
+  // marge suit la pente et le pas fait à cette image.
+  const pente = b.hauteur / Math.max(0.5, b.longueur / 2 - plateauTremplin(b));
+  // Entré à cette image par un côté (même près d'un coin) : pas de marge.
+  const parLeCote = Math.abs(w - (fx * az - fz * ax) * e.v * dt) > b.largeur / 2;
+  const marche = parLeCote ? 0.25 : 0.15 + pente * e.v * dt * 1.2;
+  if (dansLAxe > 0.35 && e.v > vMin && monte > 0.3 && Math.abs(u) > plateauTremplin(b) - 0.05 && hauteur >= h - marche) {
     const suivant = u + avance * e.v * dt;
     if (Math.abs(suivant) <= plateauTremplin(b) || Math.sign(suivant) !== Math.sign(u)) return { decolle: true, rampe: b.hauteur };
     return { rampe: h };
@@ -193,7 +201,9 @@ export function tremplinEnLair(e, tremplins, base, avant) {
   if (!sous) return null;
   const b = sous.tremplin;
   const dessus = base + profilTremplin(b, sous.u);
-  const parLeCote = Math.abs(repere(avant, b).w) > b.largeur / 2;
+  const ra = repere(avant, b);
+  // Par un côté, ou par le dos à pic du tremplin secret.
+  const parLeCote = Math.abs(ra.w) > b.largeur / 2 || (b.secret && ra.u > b.longueur / 2);
   return e.y < dessus - MARGE_TREMPLIN && parLeCote ? { mur: sous } : { dessus };
 }
 
@@ -207,6 +217,47 @@ export function tremplinSous(e, tremplins) {
     return { tremplin: b, dansLAxe, ...r };
   }
   return null;
+}
+
+// Le sol se dérobe (le bord d'un tremplin quitté par le côté, ou sa crête
+// passée doucement) : on tombe, sans élan ni message de saut.
+export function tomber(e, evenements) {
+  e.enLair = true;
+  e.vy = Math.min(0, e.vy ?? 0);
+  e.tAir = 0;
+  e.figures = sansFigure();
+  evenements.push({ type: "chute" });
+}
+
+// Réception dans une pente qui descend dans le sens de la marche (le dos
+// d'un tremplin, une colline) : comme en skate, la chute se change en vitesse.
+// `solA(x, z)` : la hauteur du sol ; `vy` : la vitesse verticale à l'impact
+// (négative). Renvoie le gain de vitesse (0 sur du plat ou une montée).
+export const PENTE_RECEPTION = { min: 0.12, part: 0.6, max: 5 };
+export function gainPente(e, vy, solA) {
+  const fx = Math.sin(e.dir ?? e.cap);
+  const fz = Math.cos(e.dir ?? e.cap);
+  const pente = (solA(e.x + fx * 0.6, e.z + fz * 0.6) - solA(e.x - fx * 0.6, e.z - fz * 0.6)) / 1.2;
+  if (!(pente < -PENTE_RECEPTION.min) || !(vy < 0)) return 0;
+  const sinus = -pente / Math.hypot(1, pente);
+  return Math.min(PENTE_RECEPTION.max, -vy * sinus * PENTE_RECEPTION.part);
+}
+
+// Avancer d'une image en petits pas fixes (au plus `max` secondes) : un saut
+// a la même hauteur à 30 ou à 144 images par seconde, et rien ne passe entre
+// deux images. Les appuis (saut, éjection) ne comptent qu'au premier pas.
+export function enSousPas(pasFn, s, entrees, dt, t, reste = [], max = 1 / 120) {
+  const n = Math.max(1, Math.ceil(dt / max - 1e-6));
+  const h = dt / n;
+  const evenements = [];
+  let etat = s;
+  for (let i = 0; i < n; i++) {
+    const e = i === 0 ? entrees : { ...entrees, saut: false, ejecter: false };
+    const r = pasFn(etat, e, h, t - dt + h * (i + 1), ...reste);
+    etat = r.etat;
+    evenements.push(...r.evenements);
+  }
+  return { etat, evenements };
 }
 
 // Les mots d'un saut (affichés quelques secondes à l'écran). `rate` : le
@@ -232,6 +283,6 @@ export function bullePoints(ev) {
   if (!ev.points) return null;
   return {
     points: `+${ev.points}`,
-    detail: [ev.combo >= 2 ? `🔥 Combo ×${ev.combo}` : "", ev.recordPoints ? "🏆 Record" : ""].filter(Boolean).join(" · "),
+    detail: [ev.pente ? "🎯 Pile dans la pente" : "", ev.combo >= 2 ? `🔥 Combo ×${ev.combo}` : "", ev.recordPoints ? "🏆 Record" : ""].filter(Boolean).join(" · "),
   };
 }

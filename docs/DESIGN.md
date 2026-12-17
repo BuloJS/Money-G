@@ -534,6 +534,17 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      c'est un mur. En l'air aussi, les tremplins sont **solides** (`tremplinEnLair`) : on
      retombe sur leur pente ou leur plateau, leur pente soulève, et arrivé par le côté bien
      plus bas qu'eux (un petit saut juste avant), ils font mur : on ne les traverse jamais.
+     **Jamais de téléportation** : on ne monte que par le pied (entré par un côté, même
+     près d'un coin, c'est un mur) ; quitter un tremplin par son bord, c'est **tomber**
+     (`tomber`, évènement `chute`), pas se retrouver d'un coup au sol ; le tremplin de
+     sortie pris à contresens se monte comme un autre ; le dos à pic du tremplin secret
+     repousse en arrière. **Réception dans une pente qui descend** (`gainPente`) : comme en
+     skate, la chute se change en vitesse (jusqu'à +5 m/s) et la bulle dit « 🎯 Pile dans
+     la pente » (+50 points). La physique avance en **petits pas fixes** (`enSousPas`, au
+     plus 1/120 s) : un saut a la même hauteur à 20, 60 ou 144 images par seconde, et un
+     appui (saut) ne compte qu'une fois. Vérifié par `tests/rampes.test.js` et des essais
+     au hasard (6 000 approches : aucune traversée, aucune marche brusque sur un tremplin,
+     sauf un cas rare au pied du talus pour le tremplin de sortie).
      Trois tremplins sur la grande droite du départ (un petit après la ligne, de quoi
      enchaîner un combo).
      Habillage : flancs de couleur bordés de rails blancs, piste antidérapante sombre aux

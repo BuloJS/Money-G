@@ -5,7 +5,7 @@
 // Le cap est l'angle de la direction (sin cap, cos cap) dans le plan (x, z).
 
 import { ILE_CIRCUIT, NIVEAU_MER, RAYON_ILE, VERSION_PISTE, basDuPont, contourCircuit, contourIle, pilesPont } from "./geographie.js";
-import { FIGURES, bilanAtterrissage, compterCombo, pointsSaut, decoller, gererBoost, messageSaut, sansFigure, suivreDoigt, surTremplin, tempsCombo, tournerFigures, tremplinEnLair, tremplinSous, viserTremplin } from "./figures.js";
+import { FIGURES, bilanAtterrissage, compterCombo, gainPente, hauteurTremplins, pointsSaut, decoller, tomber, gererBoost, messageSaut, sansFigure, suivreDoigt, surTremplin, tempsCombo, tournerFigures, tremplinEnLair, tremplinSous, viserTremplin } from "./figures.js";
 
 export { FIGURES, messageSaut };
 
@@ -155,16 +155,24 @@ export function pas(s, entrees, dt, t) {
     else if (bosse) sol = Math.max(mer, bosse.dessus);
     if (e.y < sol && e.vy >= 0) e.y = sol;
     if (e.y <= sol && e.vy < 0) {
-      atterrir(e, evenements);
+      // Posé sur le dos d'une bosse : la pente qui descend relance.
+      const gain = sol > mer ? gainPente(e, e.vy, (x, z) => hauteurTremplins(x, z, TREMPLINS)) : 0;
+      atterrir(e, evenements, gain);
       e.y = Math.max(e.y, sol);
+      e.rampe = Math.max(0, e.y - mer); // posé sur une bosse : on est dessus
     }
+  } else if ((s.rampe ?? 0) > 0.25 && mer + e.rampe < e.y - 0.12) {
+    // Sorti d'une bosse par son bord : on tombe dans l'eau, pas d'un coup.
+    tomber(e, evenements);
+    e.vy = -GRAVITE * dt;
+    e.y += e.vy * dt;
   } else {
     e.y = mer + e.rampe;
   }
   return { etat: e, evenements };
 }
 
-function atterrir(e, evenements) {
+function atterrir(e, evenements, gain = 0) {
   const { duree, tours, rate, total } = bilanAtterrissage(e);
   e.y = Math.max(e.y, NIVEAU_MER - 0.3);
   const combo = compterCombo(e, total, rate);
@@ -176,15 +184,17 @@ function atterrir(e, evenements) {
   }
   // Retombé proprement : on garde presque tout son élan (un peu plus avec des figures).
   e.v *= total > 0 ? 1 : 0.95;
+  const pente = gain > 0.5;
+  if (pente) e.v += gain;
   e.sauts += 1;
   const record = duree > e.record;
   if (record) e.record = duree;
   const recordFigures = total > 0 && total > e.recordFigures;
   if (recordFigures) e.recordFigures = total;
-  const points = pointsSaut(tours, duree, combo);
+  const points = pointsSaut(tours, duree, combo, pente);
   const recordPoints = points > 0 && points > (e.recordPoints ?? 0);
   if (recordPoints) e.recordPoints = points;
-  evenements.push({ type: "atterrissage", duree, tours, total, vrille: tours.vrille > 0, record, recordFigures, combo, points, recordPoints });
+  evenements.push({ type: "atterrissage", duree, tours, total, vrille: tours.vrille > 0, record, recordFigures, combo, points, recordPoints, pente });
 }
 
 // Bosses : arriver par une pente (assez dans l'axe) fait décoller d'autant
