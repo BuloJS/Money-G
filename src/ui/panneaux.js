@@ -619,7 +619,8 @@ export function panneauCircuit(ctx) {
     <h3>🕳️ Le circuit souterrain</h3>
     <p>Au milieu de l'île, un trou clôturé de néon : on n'y entre que par le ciel. Éjecte-toi 🪂
       au-dessus et laisse-toi tomber dedans : en bas, une course de 2,3 km dans une caverne,
-      avec loopings et sauts au-dessus du vide. Bats le fantôme de ton meilleur temps.</p>
+      bordée de hauts murs relevés, avec loopings, sauts au-dessus du vide et deux tubes
+      géants où l'on roule sur la paroi. Bats le fantôme de ton meilleur temps.</p>
     <h3>Records</h3>
     <dl class="records">
       <div><dt>Meilleur tour</dt><dd>${ctx.tour > 0 ? ctx.chrono(ctx.tour) : "—"}</dd></div>

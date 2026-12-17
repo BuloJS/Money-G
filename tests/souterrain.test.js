@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  COURSE, PISTE, classement, enregistrer, hauteurPiste, lireFantome, nouveauBolide, nouveauFantome, pasCourse,
+  COURSE, PISTE, classement, enregistrer, hautMur, hauteurPiste, lireFantome, nouveauBolide, nouveauFantome, pasCourse,
   surPiste, versMonde,
 } from "../src/core/souterrain.js";
 
@@ -49,12 +49,18 @@ test("versMonde et surPiste se répondent", () => {
   assert.ok(d.x < p.x);
 });
 
-test("le vide : rien sous les sauts ni hors de la piste ; les murs relevés montent", () => {
+test("le vide : rien sous les sauts ; des murs relevés tout le long, hauts", () => {
   const g = PISTE.sauts[0];
+  const DEMI = PISTE.largeur / 2;
   assert.equal(hauteurPiste(g.a + g.n / 2, 0), null);
-  assert.equal(hauteurPiste(20, PISTE.largeur / 2 + 0.5), null);
+  assert.equal(hauteurPiste(g.a + g.n / 2, DEMI + 4), null);
   assert.ok(hauteurPiste(g.a - 5, 0) > 5); // le haut du tremplin
-  assert.ok(hauteurPiste(g.a - 40, PISTE.largeur / 2 + 6) > hauteurPiste(g.a - 40, 0) + 1);
+  for (const s of [20, 400, 1000, 1600, 2300]) {
+    assert.ok(hauteurPiste(s, DEMI + 6) > hauteurPiste(s, 0) + 1.5, `pas de mur à ${s}`);
+    assert.ok(hauteurPiste(s, -DEMI - 6) > hauteurPiste(s, 0) + 1.5);
+  }
+  assert.equal(hauteurPiste(400, DEMI + PISTE.banc.large + 1), null);
+  assert.ok(hautMur() > 6);
 });
 
 test("le compte à rebours bloque le bolide", () => {
@@ -73,6 +79,7 @@ test("un pilote sage finit la course sans tomber, par les loopings et les quatre
   assert.equal(types.filter((t) => t === "boucle").length, 2);
   assert.equal(types.filter((t) => t === "boucle-fin").length, 2);
   assert.equal(evenements.filter((v) => v.type === "envol" && v.quoi === "saut").length, 4);
+  assert.equal(types.filter((t) => t === "tube").length, 2);
   // Environ une minute et quart à fond.
   assert.ok(e.fini > 55 && e.fini < 100, `temps ${e.fini}`);
 });
@@ -107,31 +114,77 @@ test("un tremplin n'est jamais un trou : trop lent ou de travers, la lèvre rela
   }
 });
 
-test("tombé par le côté : on repart du dernier point de passage", () => {
+test("raté un saut par le côté : on tombe, puis on repart du dernier point de passage", () => {
   let e = nouveauBolide(0);
-  while (e.s < 520) e = pasCourse(e, pilote(e), 1 / 60).etat;
+  const g = PISTE.sauts[0];
+  while (e.s < g.a - 120) e = pasCourse(e, pilote(e), 1 / 60).etat;
+  const passage = e.passage;
+  // Au-dessus du vide, loin sur le côté (poussé par un adversaire, disons).
+  const s = g.a + 10;
+  const p = versMonde(s, 26);
+  const r0 = surPiste(p.x, p.z);
+  e = { ...e, x: p.x, z: p.z, i: r0.i, s: r0.s, lat: r0.lat, y: 4, vy: 0, enLair: true, tAir: 0.5, boucle: null };
   const evs = [];
+  // (En braquant vers l'extérieur : volant lâché, le nez revient vers la piste.)
   for (let k = 0; k < 60 * 10 && !evs.some((v) => v.type === "repart"); k++) {
-    const r = pasCourse(e, { ...RIEN, gaz: true, droite: true }, 1 / 60);
+    const r = pasCourse(e, { ...RIEN, droite: true }, 1 / 60);
     e = r.etat;
     evs.push(...r.evenements);
   }
   const repart = evs.find((v) => v.type === "repart");
   assert.ok(evs.some((v) => v.type === "vide") && repart);
-  assert.ok(repart.s <= 520 && repart.s >= 400, `repart à ${repart.s}`);
+  assert.ok(repart.s >= passage && repart.s < g.a, `repart à ${repart.s}`);
   assert.equal(e.enLair, false);
-  assert.equal(e.v, COURSE.reprise);
+  assert.ok(Math.abs(e.v - COURSE.reprise) < 0.5);
 });
 
-test("sortir par le côté d'une ligne droite : on tombe", () => {
-  let e = nouveauBolide(0);
-  let tombe = false;
-  for (let k = 0; k < 60 * 10 && !tombe; k++) {
-    const r = pasCourse(e, { ...RIEN, gaz: true, gauche: true }, 1 / 60);
-    e = r.etat;
-    tombe = r.evenements.some((v) => v.type === "vide");
+test("les murs relevés retiennent : braquer à fond d'un côté, à fond, ne fait jamais tomber", () => {
+  for (const cote of ["gauche", "droite"]) {
+    let e = nouveauBolide(0);
+    const evs = [];
+    for (let k = 0; k < 60 * 12; k++) {
+      // Par à-coups, pour venir taper le mur sous tous les angles.
+      const r = pasCourse(e, { ...RIEN, gaz: true, boost: true, [cote]: k % 90 < 60 }, 1 / 60);
+      e = r.etat;
+      evs.push(...r.evenements);
+      if (e.s > PISTE.sauts[0].a - PISTE.rampe - 10) break;
+    }
+    assert.ok(!evs.some((v) => v.type === "vide"), `tombé côté ${cote}`);
+    assert.ok(evs.some((v) => v.type === "frotte"), `pas touché le mur (${cote})`);
+    assert.ok(Math.abs(e.lat) <= PISTE.largeur / 2 + PISTE.banc.large);
   }
-  assert.ok(tombe);
+});
+
+test("les tubes : deux sauts en tube ; on en sort dans l'axe, à l'endroit, et l'on se pose", () => {
+  const avecTube = PISTE.sauts.filter((g) => g.tube);
+  assert.equal(avecTube.length, 2);
+  for (const g of avecTube) {
+    assert.equal(g.cerceau, null);
+    for (const [v, lat, droite] of [[24, 0, false], [41, 6, true], [30, -12, false], [36, 3, true]]) {
+      const s = g.a - 3;
+      const p = versMonde(s, lat);
+      const r = surPiste(p.x, p.z);
+      let e = { ...nouveauBolide(0), x: p.x, z: p.z, i: r.i, s: r.s, lat: r.lat, y: hauteurPiste(s, lat), cap: p.cap, dir: p.cap, v, boost: 0 };
+      const evs = [];
+      for (let k = 0; k < 60 * 8 && !(e.s > g.a + g.n && !e.enLair); k++) {
+        const q = pasCourse(e, { ...RIEN, gaz: true, droite }, 1 / 60);
+        e = q.etat;
+        evs.push(...q.evenements);
+        if (e.tube) assert.ok(Math.abs(Math.hypot(e.lat, 0)) <= g.tube.R + Math.abs(lat) + 0.01);
+      }
+      assert.ok(evs.some((x) => x.type === "tube"), `pas entré (v=${v}, lat=${lat})`);
+      const fin = evs.find((x) => x.type === "tube-fin");
+      assert.ok(fin, "pas sorti");
+      assert.ok(!evs.some((x) => x.type === "vide"), `tombé (v=${v}, lat=${lat})`);
+      assert.equal(e.roulis, 0);
+      assert.ok(Math.abs(e.lat) < 3, `sorti de travers : lat ${e.lat.toFixed(1)}`);
+      // Tenir un côté : au moins un tour complet, qui recharge le boost.
+      if (droite) {
+        assert.ok(fin.tours >= 1, `tours ${fin.tours} (v=${v})`);
+        assert.ok(e.boost >= COURSE.boost.salto - 0.05);
+      } else assert.equal(fin.tours, 0);
+    }
+  }
 });
 
 test("en l'air : les côtés tournent à peine, ⤴ lance un salto, réussi il recharge le boost", () => {

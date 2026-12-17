@@ -42,7 +42,7 @@ export function lireMessage(evenement, m) {
       id, x: nombre(m.x), y: nombre(m.y), z: nombre(m.z), cap: nombre(m.cap, 0, 100), tangage: nombre(m.tangage, 0, 100),
       salto: nombre(m.salto, 0, 100), volant: Math.max(-1, Math.min(1, nombre(m.volant))), v: nombre(m.v, 0, 200),
       vx: nombre(m.vx, 0, 200), vz: nombre(m.vz, 0, 200), enLair: !!m.enLair, boucle: !!m.boucle, s: nombre(m.s),
-      lat: nombre(m.lat, 0, 1000), fini: m.fini === null || m.fini === undefined ? null : nombre(m.fini, null), partie: nombre(m.partie, 0, 1e6),
+      lat: nombre(m.lat, 0, 1000), roulis: nombre(m.roulis, 0, 100), fini: m.fini === null || m.fini === undefined ? null : nombre(m.fini, null), partie: nombre(m.partie, 0, 1e6),
     };
   }
   if (evenement === "go") return { id, partie: nombre(m.partie, 0, 1e6), joueurs: Array.isArray(m.joueurs) ? m.joueurs.map(identifiant).filter(Boolean).slice(0, MAX_JOUEURS) : [] };

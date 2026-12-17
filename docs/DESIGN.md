@@ -781,16 +781,23 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      éjecté 🪂 au-dessus, la voile est **aspirée** à moins de 15 m (sous 30 m), descend
      dans le puits et l'on arrive en bas **avec l'engin qu'on conduisait**.
    - **Tracé** : celui du prototype du joueur, **réduit à 44 %** : un sprint de **2,3 km**
-     (environ 1 min 15 à fond), piste de 22 m bordée de vibreurs et de néon, au-dessus du
-     vide. **Deux loopings** (dans la ligne droite du départ et juste avant l'arrivée), sur
+     (environ 1 min 15 à fond), piste de 22 m bordée de vibreurs, au-dessus du vide, et
+     **de hauts murs relevés tout le long** (8 m de pente qui monte à 3,5 m, puis 4 m de mur
+     droit coiffé de néon) : on y glisse (frôlé, il ne freine presque pas ; pris de face,
+     si), on ne passe jamais par-dessus et on n'en décolle pas. **On ne tombe qu'en ratant
+     un saut** ; arrivé un peu à côté de la piste au bout d'un saut, le mur rattrape. **Deux loopings** (dans la ligne droite du départ et juste avant l'arrivée), sur
      rails : on entre côté gauche, on ressort décalé à droite, on ne tombe jamais.
      **Quatre sauts** au-dessus du vide : un tremplin rayé de 66 m catapulte la voiture
      pour qu'elle se pose 10 m après le vide à 90 km/h. Un tremplin n'est **jamais un
      trou** : arrivé de travers ou trop lent, la lèvre renvoie dans l'axe de la piste (un
      peu de biais gardé) à 86 km/h au moins ; en l'air, on se pose sur la rampe dès qu'on
-     la croise par au-dessus. Au sommet,
-     un **cerceau rose** remplit le boost. **Murs relevés** avant chaque tremplin et après
-     chaque réception (on glisse dessus), un **pont**, des **bosses** douces (on n'en décolle
+     la croise par au-dessus. Au-dessus du vide, volant lâché, le nez suit doucement la
+     piste (pour retomber dessus). Au sommet du 1er et du 3e saut, un **cerceau rose**
+     remplit le boost. Le 2e et le 4e passent dans un **tube géant** translucide (comme
+     dans le prototype) : son fond suit la trajectoire du saut, on y roule sur la paroi,
+     sur rails ; un côté tenu fait **tourner autour du tube** (lâché, on redescend au
+     fond), un tour complet recharge le boost comme un salto ; sur la fin, le tube remet à
+     l'endroit et l'on ressort dans l'axe. Puis un **pont**, des **bosses** douces (on n'en décolle
      pas, finies bien avant le premier tremplin),
      **accélérateurs** à chevrons, flèches au sol, portiques, feux de départ, arche à damier.
    - **Conduite** : la même pour tous les engins (108 km/h, 140 au boost, 148 sur un
@@ -798,7 +805,7 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      haute vitesse) ; 🚀 marche aussi en l'air. **En l'air**, les côtés ne tournent qu'à
      peine (viser la réception) et **⤴ = un salto** par appui (rien sur Z ou ↑) : posé
      roues en bas, il **recharge le boost** et donne un petit coup d'accélérateur ; posé
-     au milieu, on perd de l'élan (sans casse). Tombé dans le vide (par le côté) : on **repart du dernier point de passage** (chaque plateforme, tous
+     au milieu, on perd de l'élan (sans casse). Tombé dans le vide (un saut raté de côté) : on **repart du dernier point de passage** (chaque plateforme, tous
      les 100 m, toujours avant l'élan d'un saut).
    - **Seul** : contre le **fantôme** de son meilleur temps (une pose tous les 1/10 s),
      gardé dans le navigateur (`localStorage`, `money-g:souterrain`). Rien dans l'état du

@@ -1,6 +1,6 @@
 // Le circuit souterrain, à l'écran : une caverne sombre où la piste flotte
-// au-dessus du vide, bordée de néon ; deux loopings, des tremplins rayés,
-// des cerceaux roses au sommet des sauts, des accélérateurs, des portiques,
+// au-dessus du vide, bordée de murs relevés néon ; deux loopings, des
+// tremplins rayés, deux tubes géants translucides, des cerceaux roses, des accélérateurs, des portiques,
 // la ligne d'arrivée à damier. Une scène à part (comme un intérieur), sans
 // ombres portées : tout est lumineux par lui-même. Les règles sont dans
 // core/souterrain.js ; ici, on dessine, on suit à la caméra, on montre les
@@ -8,8 +8,8 @@
 
 import * as THREE from "three";
 import {
-  COURSE, PISTE, hauteurBanc, hauteurPiste, largeurBanc, nouveauBolide, pasCourse, profil, surPlateforme, versMonde,
-  enregistrer, lireFantome, nouveauFantome, vitesseSol,
+  COURSE, PISTE, centreTube, hauteurBanc, hauteurPiste, largeurBanc, nouveauBolide, pasCourse, profil, surPlateforme,
+  versMonde, enregistrer, lireFantome, nouveauFantome, vitesseSol,
 } from "../core/souterrain.js";
 import { penche } from "../core/voiture.js";
 import { construireBolide, ROUE } from "./bolide.js";
@@ -160,24 +160,41 @@ function construireCaverne() {
     }
   }
 
-  // Les murs relevés (on glisse dessus), coiffés d'un mur et d'un néon.
-  for (const z of PISTE.zones) {
+  // Les murs relevés (on glisse dessus), tout le long de chaque plateforme,
+  // coiffés d'un mur droit et d'un néon ; un flanc dessous, un bouchon au bout.
+  const large = PISTE.banc.large;
+  const hautBanc = hauteurBanc(large);
+  const mur = PISTE.banc.mur;
+  for (const [p0, p1] of plateformes()) {
     for (const c of [-1, 1]) {
-      const NB = 6;
+      const NB = 7;
       for (let j = 0; j < NB; j++) {
         const bord = (s, k) => {
           const d = (largeurBanc(s) * k) / NB;
           return P(s, c * (DEMI + d), profil(s) + hauteurBanc(d));
         };
-        g.add(ruban(z.a, z.b, (s) => bord(s, j), (s) => bord(s, j + 1), matBanc, 1 / 10));
+        g.add(ruban(p0, p1, (s) => bord(s, j), (s) => bord(s, j + 1), matBanc, 1 / 10));
       }
-      const haut = (s) => {
-        const d = largeurBanc(s);
-        return P(s, c * (DEMI + d), profil(s) + hauteurBanc(d));
-      };
-      const mur = PISTE.banc.mur;
-      g.add(ruban(z.a, z.b, (s) => haut(s), (s) => haut(s).setY(haut(s).y + mur * Math.min(1, largeurBanc(s) / 2)), matDalle, 0.1));
-      g.add(ruban(z.a, z.b, (s) => haut(s).setY(haut(s).y + mur * Math.min(1, largeurBanc(s) / 2) - 0.1), (s) => haut(s).setY(haut(s).y + mur * Math.min(1, largeurBanc(s) / 2) + 0.12), matNeon, 0));
+      const L = DEMI + large;
+      g.add(ruban(p0, p1, (s) => P(s, c * L, profil(s) + hautBanc), (s) => P(s, c * L, profil(s) + hautBanc + mur), matDalle, 0.1));
+      g.add(ruban(p0, p1, (s) => P(s, c * L, profil(s) + hautBanc + mur - 0.15), (s) => P(s, c * (L - 0.02), profil(s) + hautBanc + mur + 0.15), matNeon, 0));
+      g.add(ruban(p0, p1, (s) => P(s, c * (L - 0.6), profil(s) + hautBanc + mur), (s) => P(s, c * L, profil(s) + hautBanc + mur), matDalle, 0.1));
+      g.add(ruban(p0, p1, (s) => P(s, c * L, profil(s) - 3), (s) => P(s, c * L, profil(s) + hautBanc), matDalle, 0.1));
+      g.add(ruban(p0, p1, (s) => P(s, c * (L + 0.03), profil(s) - 0.4), (s) => P(s, c * (L + 0.03), profil(s) - 0.7), matRose, 0));
+    }
+    // Les bouchons, au bord du vide : le profil du mur, plein.
+    for (const s of [p0, p1]) {
+      const forme = new THREE.Shape();
+      const pts = [];
+      for (let k = 0; k <= 10; k++) pts.push([DEMI + (large * k) / 10, hauteurBanc((large * k) / 10)]);
+      // Le profil complet, d'un haut de mur à l'autre (symétrique).
+      const tout = [[-(DEMI + large), -3], [-(DEMI + large), hautBanc + mur], ...pts.map(([x, y]) => [-x, y]).reverse(), ...pts.map(([x, y]) => [x, y]), [DEMI + large, hautBanc + mur], [DEMI + large, -3]];
+      tout.forEach(([x, y], i) => (i ? forme.lineTo(x, y) : forme.moveTo(x, y)));
+      const bout = new THREE.Mesh(new THREE.ShapeGeometry(forme), matDalle);
+      const q = versMonde(s);
+      bout.position.set(q.x, profil(s), q.z);
+      bout.rotation.y = q.cap;
+      g.add(bout);
     }
   }
 
@@ -236,6 +253,7 @@ function construireCaverne() {
   const cerceaux = [];
   for (const sa of PISTE.sauts) {
     const c = sa.cerceau;
+    if (!c) continue;
     const q = versMonde(c.s);
     const anneau = new THREE.Mesh(new THREE.TorusGeometry(c.r, 0.35, 10, 48), matRose);
     anneau.position.set(q.x, c.y, q.z);
@@ -247,6 +265,49 @@ function construireCaverne() {
     anneau.add(voile);
     g.add(anneau);
     cerceaux.push(anneau);
+  }
+
+  // Les tubes géants : un tuyau translucide cerclé de néon qui suit la
+  // trajectoire du saut ; on roule sur sa paroi.
+  const anneaux = toile(256, 64, (c, l, h) => {
+    c.fillStyle = "#16263a";
+    c.fillRect(0, 0, l, h);
+    c.fillStyle = "#22d3ee";
+    c.fillRect(0, 0, 12, h);
+    c.fillStyle = "rgba(34,211,238,0.35)";
+    c.fillRect(l / 2, 0, 5, h);
+    c.fillStyle = "rgba(255,63,216,0.55)";
+    for (const y of [0, 0.25, 0.5, 0.75]) c.fillRect(0, h * y, l, 2);
+  });
+  const tubes = [];
+  for (const sa of PISTE.sauts) {
+    if (!sa.tube) continue;
+    const { s0, s1, R } = sa.tube;
+    const pts = [];
+    for (let s = s0 - 1; s <= s1 + 1.001; s += 2) {
+      const c = centreTube(sa, s);
+      const q = versMonde(c.s, 0);
+      pts.push(new THREE.Vector3(q.x, c.y, q.z));
+    }
+    const courbe = new THREE.CatmullRomCurve3(pts);
+    const t = anneaux.clone();
+    t.needsUpdate = true;
+    t.repeat.set(courbe.getLength() / 6, 1);
+    const mat = new THREE.MeshStandardMaterial({
+      map: t, emissive: CYAN, emissiveMap: t, emissiveIntensity: 0.9, metalness: 0.4, roughness: 0.4,
+      side: DB, transparent: true, opacity: 0.5, depthWrite: false,
+    });
+    const tube = new THREE.Mesh(new THREE.TubeGeometry(courbe, pts.length * 2, R + 0.15, 40, false), mat);
+    tube.renderOrder = 2;
+    g.add(tube);
+    tubes.push(t);
+    const z = new THREE.Vector3(0, 0, 1);
+    for (const u of [0, 1]) {
+      const bord = new THREE.Mesh(new THREE.TorusGeometry(R + 0.3, 0.45, 10, 48), neon(0xaaf6ff, 2));
+      bord.position.copy(courbe.getPointAt(u));
+      bord.quaternion.setFromUnitVectors(z, courbe.getTangentAt(u));
+      g.add(bord);
+    }
   }
 
   // Les accélérateurs : des chevrons qui défilent.
@@ -294,30 +355,30 @@ function construireCaverne() {
   g.add(fleches);
 
   // Les portiques, et celui du départ avec ses trois feux.
-  const portique = (s, { hauteur = 7, couleur = matNeon } = {}) => {
+  const portique = (s, { hauteur = 10, couleur = matNeon } = {}) => {
     const q = versMonde(s);
     const gp = new THREE.Group();
     gp.position.set(q.x, profil(s), q.z);
     gp.rotation.y = q.cap;
     for (const c of [-1, 1]) {
       const pied = new THREE.Mesh(new THREE.BoxGeometry(0.7, hauteur, 0.7), matDalle);
-      pied.position.set(c * (DEMI + 0.6), hauteur / 2, 0);
+      pied.position.set(c * (DEMI + large + 0.6), hauteur / 2, 0);
       gp.add(pied);
     }
-    const poutre = new THREE.Mesh(new THREE.BoxGeometry(PISTE.largeur + 2, 0.8, 0.8), matDalle);
+    const poutre = new THREE.Mesh(new THREE.BoxGeometry(PISTE.largeur + 2 * large + 2, 0.8, 0.8), matDalle);
     poutre.position.y = hauteur;
     gp.add(poutre);
-    const ligne = new THREE.Mesh(new THREE.BoxGeometry(PISTE.largeur, 0.14, 0.14), couleur);
+    const ligne = new THREE.Mesh(new THREE.BoxGeometry(PISTE.largeur + 2 * large, 0.14, 0.14), couleur);
     ligne.position.set(0, hauteur - 0.5, 0.42);
     gp.add(ligne);
     g.add(gp);
     return gp;
   };
   for (let s = 300; s < PISTE.arrivee - 50; s += 300) if (surPlateforme(s) && Math.abs(profil(s)) < 0.01) portique(s);
-  const depart = portique(PISTE.depart + 6, { hauteur: 6 });
+  const depart = portique(PISTE.depart + 6, { hauteur: 9 });
   const feux = [0, 1, 2].map((k) => {
     const f = new THREE.Mesh(new THREE.SphereGeometry(0.5, 16, 10), new THREE.MeshBasicMaterial({ color: 0x331010 }));
-    f.position.set((k - 1) * 1.6, 5.1, -0.5);
+    f.position.set((k - 1) * 1.6, 8.1, -0.5);
     depart.add(f);
     return f;
   });
@@ -329,9 +390,9 @@ function construireCaverne() {
       c.fillRect((i * l) / n, (j * h) / 4, l / n, h / 4);
     }
   });
-  const arrivee = portique(PISTE.arrivee, { hauteur: 8, couleur: neon(0x40ff90, 2) });
-  const banniere = new THREE.Mesh(new THREE.PlaneGeometry(PISTE.largeur, 1.6), new THREE.MeshBasicMaterial({ map: damier, side: DB }));
-  banniere.position.set(0, 7, 0.45);
+  const arrivee = portique(PISTE.arrivee, { hauteur: 11, couleur: neon(0x40ff90, 2) });
+  const banniere = new THREE.Mesh(new THREE.PlaneGeometry(PISTE.largeur + 2 * large, 1.6), new THREE.MeshBasicMaterial({ map: damier, side: DB }));
+  banniere.position.set(0, 10, 0.45);
   arrivee.add(banniere);
   const sol = new THREE.Mesh(new THREE.PlaneGeometry(PISTE.largeur, 3).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: damier }));
   sol.position.y = 0.07;
@@ -397,7 +458,7 @@ function construireCaverne() {
   geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
   g.add(new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.6, vertexColors: true, transparent: true, opacity: 0.8, depthWrite: false })));
 
-  g.userData = { feux, cerceaux, chevrons };
+  g.userData = { feux, cerceaux, chevrons, tubes };
   return g;
 }
 
@@ -459,20 +520,22 @@ function creerBolide(type, modele, { couleur = COULEURS_JOUEURS[0], nom = null, 
     const deuxRoues = !!u.cabre;
     // Le dévers des murs relevés.
     let devers = 0;
-    if (!st.enLair && !st.boucle && st.s !== undefined) {
+    const dansTube = !!st.roulis;
+    if (dansTube) devers = st.roulis;
+    else if (!st.enLair && !st.boucle && st.s !== undefined) {
       const d = hauteurPiste(st.s, st.lat + 0.6);
       const g = hauteurPiste(st.s, st.lat - 0.6);
       if (d !== null && g !== null) devers = Math.atan2(d - g, 1.2);
     }
-    roulis += (devers - roulis) * Math.min(1, dt * 10);
+    roulis = dansTube ? devers : roulis + (Math.atan2(Math.sin(devers - roulis), Math.cos(devers - roulis))) * Math.min(1, dt * 10);
     inclinaison += (penche({ engin: type, volant: st.volant ?? 0, v: st.v ?? 0, enLair: st.enLair }) - inclinaison) * Math.min(1, dt * 7);
     auto.rotation.z = deuxRoues ? inclinaison : 0;
     const salto = (st.salto ?? 0) * Math.PI * 2;
-    eu.set(-(st.tangage ?? 0) - salto, st.cap, roulis + (deuxRoues ? 0 : -(st.volant ?? 0) * 0.05 * Math.min(1, (st.v ?? 0) / 15)));
+    eu.set(-(st.tangage ?? 0) - salto, st.cap, -roulis + (deuxRoues ? 0 : -(st.volant ?? 0) * 0.05 * Math.min(1, (st.v ?? 0) / 15)));
     caisse.rotation.copy(eu);
     // Au sol (et dans les loopings) la caisse est posée sur ses roues ; en
     // l'air, elle tourne autour de son centre.
-    if (st.enLair && !st.boucle) haut.set(0, 1, 0);
+    if (st.enLair && !st.boucle && !dansTube) haut.set(0, 1, 0);
     else haut.set(0, 1, 0).applyEuler(eu);
     caisse.position.set(st.x + haut.x * centre, st.y + haut.y * centre, st.z + haut.z * centre);
     if (nomSprite) nomSprite.position.set(st.x, st.y + 2.6, st.z);
@@ -545,6 +608,27 @@ export function creerCourse() {
       vise.set(s.x, s.y + 0.5, s.z);
       camera.lookAt(vise);
       capCamera = pied.cap;
+      hauteurCam = s.y;
+      return;
+    }
+    if (s.tube) {
+      // Dans un tube : la caméra file derrière, entre l'axe et la voiture
+      // (elle tourne un peu avec elle), et regarde devant la voiture.
+      const sa = PISTE.sauts[s.tube.k];
+      const ici = centreTube(sa, s.tube.u);
+      const qi = versMonde(ici.s, 0);
+      const ox = s.x - qi.x;
+      const oy = s.y - ici.y;
+      const oz = s.z - qi.z;
+      const c = centreTube(sa, Math.max(sa.tube.s0 - 6, s.tube.u - 7.5));
+      const q = versMonde(c.s, 0);
+      but.set(q.x + ox * 0.55, c.y + oy * 0.55, q.z + oz * 0.55);
+      camera.position.lerp(but, Math.min(1, (dt ?? 1) * 8));
+      const devant = centreTube(sa, s.tube.u + 10);
+      const qd = versMonde(devant.s, 0);
+      vise.set(qd.x + ox * 0.6, devant.y + oy * 0.6, qd.z + oz * 0.6);
+      camera.lookAt(vise);
+      capCamera = s.cap;
       hauteurCam = s.y;
       return;
     }
@@ -662,9 +746,9 @@ export function creerCourse() {
       st.z = saut ? tz : st.z + (tz - st.z) * k;
       st.y += (c.y - st.y) * (saut ? 1 : k);
       st.cap += Math.atan2(Math.sin(c.cap - st.cap), Math.cos(c.cap - st.cap)) * k;
-      Object.assign(st, { tangage: c.tangage, salto: c.salto, volant: c.volant, v: c.v, enLair: c.enLair, boucle: c.boucle, s: c.s, lat: c.lat });
+      Object.assign(st, { tangage: c.tangage, salto: c.salto, volant: c.volant, v: c.v, enLair: c.enLair, boucle: c.boucle, s: c.s, lat: c.lat, roulis: c.roulis ?? 0 });
       x.modele.poser(st, dt);
-      autres.push({ x: st.x, y: st.y, z: st.z, vx: c.vx ?? 0, vz: c.vz ?? 0, boucle: c.boucle });
+      autres.push({ x: st.x, y: st.y, z: st.z, vx: c.vx ?? 0, vz: c.vz ?? 0, boucle: c.boucle, tube: !!c.roulis });
     }
     return autres;
   }
@@ -690,7 +774,7 @@ export function creerCourse() {
     if (ombreFantome) {
       const p = lireFantome(fantome.poses, s.temps);
       ombreFantome.groupe.visible = !!p && !p.fini;
-      if (p) ombreFantome.poser({ ...p, salto: 0, enLair: true, v: 25 }, dt);
+      if (p) ombreFantome.poser({ ...p, salto: 0, enLair: true, v: 25, roulis: Math.abs(p.roulis) > 0.02 ? p.roulis : 0 }, dt);
     }
     for (const ev of r.evenements) {
       if (ev.type === "choc") secousse = Math.max(secousse, Math.min(0.5, 0.1 + ev.force * 0.02));
@@ -740,6 +824,7 @@ export function creerCourse() {
     });
     if (decor) {
       decor.userData.chevrons.offset.y = (t * 2) % 1;
+      for (const tu of decor.userData.tubes) tu.offset.x = -(t * 0.6) % 1;
       for (const c of decor.userData.cerceaux) c.material.color.setHSL(0.86, 1, 0.55 + 0.15 * Math.sin(t * 6));
     }
     cadrer(dt);
@@ -762,7 +847,7 @@ export function creerCourse() {
     const { vx, vz } = vitesseSol(s);
     return {
       x: r(s.x), y: r(s.y), z: r(s.z), cap: r(s.cap, 1000), tangage: r(s.tangage, 1000), salto: r(s.salto, 1000),
-      volant: r(s.volant), v: r(s.v), vx: r(vx), vz: r(vz), enLair: s.enLair, boucle: s.boucle ? 1 : 0,
+      volant: r(s.volant), v: r(s.v), vx: r(vx), vz: r(vz), enLair: s.enLair, boucle: s.boucle ? 1 : 0, roulis: r(s.roulis ?? 0, 1000),
       s: r(s.s, 10), lat: r(s.lat), fini: s.fini, chute: s.chute > 0 ? 1 : 0,
     };
   }

@@ -923,7 +923,7 @@ const MOTS_PILOTAGE = {
   jetski: { quitter: "⚓ Ponton", bouton: "⤴", boost: true, aide: "↑ ou Z accélère (au doigt, il avance seul) · un côté pour tourner · lâche le guidon face à un tremplin, tu y vas tout droit · ⤴ saut, puis figures · 🚀 boost", clavier: " · ← → · Espace saut · Maj" },
   monture: { quitter: "🏠 Enclos", bouton: "⤴", aide: "Maintiens à gauche ou à droite pour tourner · les deux pour t'arrêter · ⤴ pour sauter" },
   avion: { quitter: "🏠 Village", bouton: "⤴", boost: true, ejecter: true, aide: "Il roule tout seul · ⤴ tenu : décoller, puis monter · un côté pour virer · les deux pour descendre · lâche, il se remet à plat · pose-toi bas, dans l'axe de la piste", clavier: " · ← → · ↑ ou Espace monte · ↓ descend · Maj · E éjection" },
-  course: { quitter: "⬆️ Surface", bouton: "⤴", boost: true, aide: "↑ ou Z accélère (au doigt, il avance seul) · un côté pour tourner, les deux pour freiner et déraper · 🚀 boost, même en l'air · en l'air, ⤴ = un salto : réussi, il recharge le boost · cerceaux roses : boost plein", clavier: " · ← → · Espace salto · Maj boost" },
+  course: { quitter: "⬆️ Surface", bouton: "⤴", boost: true, aide: "↑ ou Z accélère (au doigt, il avance seul) · un côté pour tourner, les deux pour freiner et déraper · 🚀 boost, même en l'air · en l'air, ⤴ = un salto : réussi, il recharge le boost · dans un tube, tiens un côté pour en faire le tour · cerceaux roses : boost plein", clavier: " · ← → · Espace salto · Maj boost" },
   voiture: { quitter: "🏠 Garage", bouton: "⤴", boost: true, ejecter: true, aide: "↑ ou Z accélère (au doigt, elle avance seule) · 🚀 boost · un côté pour tourner, les deux pour freiner · glisse sur les talus · ⤴ saut et figures · 🪂 siège éjectable", clavier: " · ← → Espace · Maj · E éjection" },
 };
 function montrerPilotage(type, { remplacer = false } = {}) {
@@ -1039,6 +1039,13 @@ function surEvenementCourse(e) {
     annoncer("🕳️ Dans le vide ! Retour au dernier passage");
     plouf(0.6);
   } else if (e.type === "boucle") annoncer("🎢 Looping !");
+  else if (e.type === "tube") {
+    annoncer("🌀 Tube ! Tiens un côté pour faire le tour");
+    envol(0.5);
+  } else if (e.type === "tube-fin" && e.tours > 0) {
+    annoncer(`🌀 Tour de tube${e.tours > 1 ? ` ×${e.tours}` : ""} · 🚀 boost`);
+    jingle();
+  }
   else if (e.type === "choc") clic();
   else if (e.type === "arrivee") {
     if (amis) finirCourseAmis(e.temps);

@@ -1,8 +1,10 @@
 // Le circuit souterrain : sous l'île du circuit, une caverne néon où l'on
 // fait la course (seul contre son fantôme, ou à 4 entre amis en démo). On y
 // tombe en parachute par le trou du milieu de l'île. Un sprint de 2,3 km :
-// de longues lignes droites, deux loopings, quatre sauts au-dessus du vide,
-// un pont, des bosses, des accélérateurs, une ligne d'arrivée.
+// de longues lignes droites, deux loopings, quatre sauts au-dessus du vide
+// (dont deux dans des tubes géants où l'on roule sur la paroi), un pont, des
+// bosses, des accélérateurs, une ligne d'arrivée. Des murs relevés bordent
+// toute la piste : on ne tombe qu'en ratant un saut.
 //
 // Le tracé reprend celui du prototype du joueur (réduit à 44 %). Tous les
 // engins ont ici les mêmes performances. Règles pures, sans Three.js ;
@@ -102,7 +104,10 @@ const RAMPE = 66; // la longueur d'un tremplin avant le vide
 // Les sauts au-dessus du vide : où (en m), la longueur du vide, la hauteur
 // du tremplin. À la lèvre, la voiture est catapultée : à la vitesse de
 // référence, elle se pose 10 m après le vide (plus vite, plus loin).
-const SAUTS = [[760, 48, 14.4], [1700, 62, 21.6], [2800, 80, 26], [4200, 68, 22]].map(([u, n, h]) => {
+// Le 2e et le 4e passent dans un tube géant (voir plus bas) ; les autres ont
+// un cerceau néon au sommet.
+export const TUBE = { rayon: 8, entree: 2, fondu: 8, tour: 4.6, rappel: 1.5, recentre: 0.78 };
+const SAUTS = [[760, 48, 14.4], [1700, 62, 21.6, true], [2800, 80, 26], [4200, 68, 22, true]].map(([u, n, h, tube]) => {
   const a = u * ECHELLE;
   const haut = h * ECHELLE;
   const t = (n + 10) / COURSE.vitesseRef;
@@ -110,7 +115,8 @@ const SAUTS = [[760, 48, 14.4], [1700, 62, 21.6], [2800, 80, 26], [4200, 68, 22]
   const tSommet = vy / G;
   return {
     a, n, h: haut, vy,
-    cerceau: { s: a + COURSE.vitesseRef * tSommet, y: haut + (vy * vy) / (2 * G), r: 5.5 },
+    cerceau: tube ? null : { s: a + COURSE.vitesseRef * tSommet, y: haut + (vy * vy) / (2 * G), r: 5.5 },
+    tube: tube ? { s0: a + TUBE.entree, s1: a + n - TUBE.entree, R: TUBE.rayon } : null,
   };
 });
 const PONT = { s: 3450 * ECHELLE, rampe: 11, long: 22, h: 3 };
@@ -121,9 +127,9 @@ const BOSSES = { s: 140, long: 88, h: 0.1, onde: 22 };
 // avant l'arrivée. On y entre par la gauche, on en ressort décalé à droite.
 const BOUCLES = [{ s: 125, R: 10, decal: 8 }, { s: 2262, R: 10, decal: 8 }];
 const PADS = [66, ...SAUTS.flatMap((g) => [g.a - RAMPE - 44, g.a - RAMPE - 84]), PONT.s - PONT.rampe - 44];
-// Les murs relevés (on y glisse) : avant chaque tremplin et après chaque réception.
-const ZONES = SAUTS.flatMap((g) => [{ a: g.a - 132, b: g.a, debut: true }, { a: g.a + g.n, b: g.a + g.n + 88, fin: true }]);
-const BANC = { large: 7, rayon: 14, mur: 2.6 };
+// Les murs relevés, tout le long de la piste (on y glisse, on ne passe pas
+// par-dessus) : seuls les vides des sauts sont ouverts.
+const BANC = { large: 8, rayon: 11, mur: 4 };
 const DEPART = 53;
 const ARRIVEE = T.L - 44;
 // Les points de passage : chaque début de plateforme et tous les 100 m.
@@ -137,7 +143,7 @@ const PASSAGES = (() => {
 
 export const PISTE = {
   ...T, largeur: COURSE.largeur, sauts: SAUTS, pont: PONT, bosses: BOSSES, boucles: BOUCLES,
-  pads: PADS, zones: ZONES, banc: BANC, depart: DEPART, arrivee: ARRIVEE, passages: PASSAGES, rampe: RAMPE,
+  pads: PADS, banc: BANC, depart: DEPART, arrivee: ARRIVEE, passages: PASSAGES, rampe: RAMPE,
 };
 
 export function surPlateforme(s) {
@@ -161,17 +167,12 @@ export function profil(s) {
   return h;
 }
 
-// La largeur des murs relevés à `s` (0 sans mur) : ils naissent et meurent en 20 m.
+// La largeur des murs relevés à `s` (0 au-dessus du vide).
 export function largeurBanc(s) {
-  for (const z of ZONES) {
-    if (s < z.a || s > z.b) continue;
-    let k = 1;
-    if (z.debut) k = Math.min(k, (s - z.a) / 20);
-    if (z.fin) k = Math.min(k, (z.b - s) / 20);
-    return BANC.large * Math.max(0, k);
-  }
-  return 0;
+  return surPlateforme(s) ? BANC.large : 0;
 }
+// La hauteur du haut du mur (au-dessus du profil) : on ne passe pas en dessous.
+export const hautMur = () => hauteurBanc(BANC.large) + BANC.mur;
 export const hauteurBanc = (d) => {
   const r = BANC.rayon;
   const x = Math.min(d, r * 0.95);
@@ -199,6 +200,29 @@ export function versMonde(s, lat = 0) {
   const tz = T.TZ[i] + (T.TZ[i + 1] - T.TZ[i]) * k;
   const l = Math.hypot(tx, tz);
   return { x: x - (tz / l) * lat, z: z + (tx / l) * lat, cap: Math.atan2(tx, tz) };
+}
+
+// ----------------------------------------------------------------- tubes --
+// Un tube géant suit la trajectoire d'un saut (à la vitesse de référence) :
+// son fond est cette trajectoire, on y roule sur la paroi. `th` : l'angle
+// autour de l'axe (0 au fond, positif vers la droite, 2π un tour complet).
+export const fondTube = (g, s) => {
+  const t = (s - g.a) / COURSE.vitesseRef;
+  return g.h + g.vy * t - (G * t * t) / 2;
+};
+export const penteTube = (g, s) => (g.vy - (G * (s - g.a)) / COURSE.vitesseRef) / COURSE.vitesseRef;
+// Le point de la paroi à `s` (le long de l'axe), angle `th` : { s, lat, y }.
+export function pointTube(g, s, th, R = g.tube.R) {
+  const p = penteTube(g, s);
+  const n = Math.sqrt(1 + p * p);
+  const monte = R * (1 - Math.cos(th));
+  return { s: s - (monte * p) / n, lat: R * Math.sin(th), y: fondTube(g, s) + monte / n };
+}
+// L'axe du tube à `s`.
+export function centreTube(g, s) {
+  const p = penteTube(g, s);
+  const n = Math.sqrt(1 + p * p);
+  return { s: s - (g.tube.R * p) / n, lat: 0, y: fondTube(g, s) + g.tube.R / n };
 }
 
 // Du monde à la piste : l'échantillon le plus proche (cherché autour de
@@ -247,7 +271,7 @@ function poser(e, s, lat, v) {
   const r = surPiste(p.x, p.z);
   return {
     ...e, x: p.x, z: p.z, y: hauteurPiste(s, lat) ?? 0, cap: p.cap, dir: p.cap, v, vy: 0, volant: 0,
-    enLair: false, tAir: 0, chute: 0, boucle: null, pad: 0, booste: false, glisse: 0,
+    enLair: false, tAir: 0, chute: 0, boucle: null, tube: null, roulis: 0, pad: 0, booste: false, glisse: 0,
     i: r.i, s: r.s, lat: r.lat, salto: 0, saltoVise: 0, tangage: 0,
   };
 }
@@ -293,6 +317,7 @@ function pas(e0, entrees, dt, autres, bloque, evenements) {
   }
 
   if (e.boucle) return boucler(e, dt, evenements);
+  if (e.tube) return tuber(e, dt, evenements);
 
   const pointe = COURSE.pointe + (e.booste ? COURSE.bonusBoost : 0);
   e.tSol = e.enLair ? 0 : (e.tSol ?? 0) + dt;
@@ -305,6 +330,7 @@ function pas(e0, entrees, dt, autres, bloque, evenements) {
   // Le sol sous nous avant d'avancer : en l'air, si on était au-dessus, on ne
   // peut pas passer dessous (un tremplin qui monte plus vite que nous).
   const solAvant = hauteurPiste(e.s, e.lat);
+  const latAvant = e.lat;
   e.x += Math.sin(e.dir) * e.v * dt;
   e.z += Math.cos(e.dir) * e.v * dt;
   const r = surPiste(e.x, e.z, e.i);
@@ -313,20 +339,26 @@ function pas(e0, entrees, dt, autres, bloque, evenements) {
   e.lat = r.lat;
   cogner(e, autres, evenements);
 
-  // Les murs relevés : au bord, on glisse le long du mur.
+  // Les murs relevés : au bord, on glisse le long du mur (frôlé, il ne
+  // freine presque pas ; pris de face, il freine).
   const banc = largeurBanc(e.s);
-  if (banc > 0 && surPlateforme(e.s)) {
+  if (banc > 0) {
     const bord = DEMI + banc - 0.6;
-    if (Math.abs(e.lat) > bord && e.y < profil(e.s) + hauteurBanc(banc) + BANC.mur) {
+    // (Venant de l'intérieur ; ou au bout d'un saut, un peu à côté : le mur
+    // rattrape. Plus loin dehors, c'est le vide.)
+    const finSaut = SAUTS.some((g) => e.s > g.a + g.n && e.s < g.a + g.n + 70);
+    const dedans = Math.abs(latAvant) < bord + 1 || (finSaut && Math.abs(e.lat) < bord + 9);
+    if (Math.abs(e.lat) > bord && dedans && e.y < profil(e.s) + hautMur()) {
       const signe = Math.sign(e.lat);
       const p = versMonde(e.s, signe * bord);
       e.x = p.x;
       e.z = p.z;
       e.lat = signe * bord;
-      // On garde la vitesse, la trajectoire se range le long du mur.
       const d = angle(e.dir - p.cap);
+      e.v *= 1 - dt * (0.1 + 1.6 * Math.abs(Math.sin(d)));
+      // On garde la vitesse, la trajectoire se range le long du mur.
       if (Math.abs(d) < Math.PI / 2) e.dir = p.cap + d * 0.3;
-      e.v *= 0.995;
+      if (Math.abs(angle(e.cap - p.cap)) < Math.PI / 2) e.cap = p.cap + angle(e.cap - p.cap) * 0.6;
       evenements.push({ type: "frotte" });
     }
   }
@@ -346,8 +378,10 @@ function pas(e0, entrees, dt, autres, bloque, evenements) {
       } else {
         // Le sol tire plus vite que la gravité (haut d'une bosse, du pont) : on décolle.
         const vySol = (sol - yAvant) / dt;
-        // (Pas juste après s'être posé : le temps que la suspension prenne la pente.)
-        if (e.vy - vySol > G * dt * 1.4 && e.v > 8 && e.tSol > 0.15) decoller(e, e.vy, evenements, "bosse");
+        // (Pas juste après s'être posé : le temps que la suspension prenne la
+        // pente. Jamais sur un mur relevé : on y reste collé, sans s'envoler
+        // par-dessus.)
+        if (e.vy - vySol > G * dt * 1.4 && e.v > 8 && e.tSol > 0.15 && Math.abs(e.lat) < DEMI - 0.5) decoller(e, e.vy, evenements, "bosse");
         else {
           e.y = sol;
           e.vy = vySol;
@@ -369,7 +403,7 @@ function pas(e0, entrees, dt, autres, bloque, evenements) {
     // Les cerceaux néon au sommet des sauts : la jauge de boost se remplit.
     for (const [k, g] of SAUTS.entries()) {
       const c = g.cerceau;
-      if (sAvant <= c.s && e.s > c.s && !e.cerceaux.includes(k) && Math.hypot(e.lat, e.y - c.y) < c.r) {
+      if (c && sAvant <= c.s && e.s > c.s && !e.cerceaux.includes(k) && Math.hypot(e.lat, e.y - c.y) < c.r) {
         e.cerceaux = [...e.cerceaux, k];
         e.boost = 1;
         evenements.push({ type: "cerceau" });
@@ -383,6 +417,21 @@ function pas(e0, entrees, dt, autres, bloque, evenements) {
       e.y = Math.max(e.y, lancee.h);
       lancer(e, lancee);
       evenements.push({ type: "envol", quoi: "saut" });
+    }
+    // L'entrée d'un tube : on se pose sur la paroi, là où l'on arrive.
+    const k = SAUTS.findIndex((g) => g.tube && sAvant <= g.tube.s0 && e.s > g.tube.s0);
+    if (k >= 0) {
+      const g = SAUTS[k];
+      const fond = fondTube(g, e.s);
+      if (e.y > fond - 4 && e.y < fond + 2 * g.tube.R && Math.abs(e.lat) < DEMI + BANC.large + 2) {
+        const th = Math.max(-2.6, Math.min(2.6, e.lat / g.tube.R));
+        e.tube = { k, u: e.s, th, lat0: e.lat, dy0: e.y - fond };
+        e.v = Math.max(Math.abs(e.v), LANCER.vitesseMin);
+        e.salto = 0;
+        e.saltoVise = 0;
+        evenements.push({ type: "tube" });
+        return tuber(e, 0, evenements);
+      }
     }
     const sol = hauteurPiste(e.s, e.lat);
     const auDessus = solAvant !== null && yAvant >= solAvant - 0.3;
@@ -443,6 +492,13 @@ function voler(e, entrees, dt, pointe) {
   // En l'air : les côtés tournent à peine (pour viser la réception), le
   // boost pousse encore, ⤴ lance un salto.
   e.cap = angle(e.cap - e.volant * COURSE.lacetAir * dt);
+  // Au-dessus du vide, volant lâché, le nez suit doucement la piste (pour
+  // retomber dessus) ; en tournant, on peut quand même la manquer.
+  if (Math.abs(e.volant) < 0.2 && !surPlateforme(e.s)) {
+    const axe = versMonde(e.s).cap;
+    const retour = angle(axe + e.lat * 0.012 - e.cap);
+    e.cap = angle(e.cap + retour * Math.min(1, dt * 1.2));
+  }
   e.dir = angle(e.dir + angle(e.cap - e.dir) * Math.min(1, dt * 0.8));
   if (e.booste && e.v < pointe) e.v = Math.min(pointe, e.v + COURSE.accel * dt);
   if (entrees.saut) e.saltoVise = Math.min(Math.ceil(e.salto - 1e-6) + 1, e.saltoVise + 1);
@@ -458,7 +514,7 @@ function lancer(e, g) {
   const axe = versMonde(g.a).cap;
   const ecart = Math.max(-LANCER.angleMax, Math.min(LANCER.angleMax, angle(e.dir - axe)));
   e.dir = axe + ecart;
-  e.cap = axe + Math.max(-0.35, Math.min(0.35, angle(e.cap - axe)));
+  e.cap = e.dir;
   e.v = Math.max(Math.abs(e.v), LANCER.vitesseMin);
 }
 
@@ -531,13 +587,62 @@ function boucler(e, dt, evenements) {
   return e;
 }
 
+// Dans un tube : on avance le long de l'axe ; les côtés font tourner autour
+// (tenu, on fait le tour complet), lâché, on redescend au fond. Sur la fin,
+// le tube nous remet à l'endroit, et l'on ressort dans l'axe du saut. Chaque
+// tour complet recharge le boost, comme un salto.
+function tuber(e, dt, evenements) {
+  const g = SAUTS[e.tube.k];
+  const T2 = { ...e.tube };
+  const { s0, s1, R } = g.tube;
+  if (e.booste) e.v = Math.min(COURSE.pointe + COURSE.bonusBoost, e.v + COURSE.accel * dt);
+  T2.u += e.v * dt;
+  const q = (T2.u - s0) / (s1 - s0);
+  const tour = 2 * Math.PI;
+  if (q < TUBE.recentre) {
+    T2.th += (TUBE.tour * e.volant - TUBE.rappel * Math.sin(T2.th)) * dt;
+  } else {
+    const vise = Math.round(T2.th / tour) * tour;
+    T2.th += (vise - T2.th) * Math.min(1, dt * 9);
+  }
+  const u = Math.min(T2.u, s1);
+  const w = Math.min(1, (u - s0) / TUBE.fondu);
+  const p = pointTube(g, u, T2.th, R);
+  const lat = T2.lat0 + (p.lat - T2.lat0) * w;
+  const y = fondTube(g, u) + T2.dy0 + (p.y - fondTube(g, u) - T2.dy0) * w;
+  const sMonde = u + (p.s - u) * w;
+  const m = versMonde(sMonde, lat);
+  const r = surPiste(m.x, m.z, e.i);
+  const axe = versMonde(u).cap;
+  const pente = penteTube(g, u);
+  Object.assign(e, {
+    x: m.x, z: m.z, y, i: r.i, s: sMonde, lat, cap: axe, dir: axe, vy: pente * e.v, enLair: true,
+    tangage: Math.atan(pente), tAir: e.tAir + dt, roulis: T2.th * w,
+  });
+  if (T2.u < s1) {
+    e.tube = T2;
+    return e;
+  }
+  // La sortie : en l'air, dans l'axe, à l'endroit.
+  const tours = Math.round(Math.abs(T2.th) / tour);
+  e.tube = null;
+  e.roulis = 0;
+  if (tours > 0) {
+    e.saltos += tours;
+    e.boost = Math.min(1, e.boost + COURSE.boost.salto * tours);
+    e.pad = Math.max(e.pad, 0.5 * tours);
+  }
+  evenements.push({ type: "tube-fin", tours });
+  return e;
+}
+
 // Les chocs entre bolides : chacun se dégage et prend l'élan de l'autre
 // (des boules de billard, un peu plus fortes). Chaque joueur ne règle que
 // son propre bolide ; l'adversaire fait de même chez lui.
 function cogner(e, autres, evenements) {
   const R = COURSE.rayonVoiture * 2;
   for (const o of autres) {
-    if (o.boucle || Math.abs((o.y ?? 0) - e.y) > 1.6) continue;
+    if (o.boucle || o.tube || Math.abs((o.y ?? 0) - e.y) > 1.6) continue;
     const dx = e.x - o.x;
     const dz = e.z - o.z;
     const d = Math.hypot(dx, dz);
@@ -589,7 +694,7 @@ export function nouveauFantome() {
 export function enregistrer(f, e) {
   if (e.temps + 1e-9 < f.prochain) return f;
   const r = (x) => Math.round(x * 100) / 100;
-  f.poses.push([r(e.x), r(e.y), r(e.z), r(e.cap), r(e.tangage + e.salto * Math.PI * 2)]);
+  f.poses.push([r(e.x), r(e.y), r(e.z), r(e.cap), r(e.tangage + e.salto * Math.PI * 2), r(e.roulis ?? 0)]);
   f.prochain += PAS_FANTOME;
   return f;
 }
@@ -603,6 +708,7 @@ export function lireFantome(poses, t) {
   const b = poses[j];
   return {
     x: a[0] + (b[0] - a[0]) * k, y: a[1] + (b[1] - a[1]) * k, z: a[2] + (b[2] - a[2]) * k,
-    cap: a[3] + angle(b[3] - a[3]) * k, tangage: a[4] + (b[4] - a[4]) * k, fini: i >= poses.length - 1,
+    cap: a[3] + angle(b[3] - a[3]) * k, tangage: a[4] + (b[4] - a[4]) * k, roulis: (a[5] ?? 0) + ((b[5] ?? 0) - (a[5] ?? 0)) * k,
+    fini: i >= poses.length - 1,
   };
 }
