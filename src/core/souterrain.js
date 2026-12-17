@@ -300,6 +300,9 @@ function pas(e0, entrees, dt, autres, bloque, evenements) {
   // Avancer.
   const sAvant = e.s;
   const yAvant = e.y;
+  // Le sol sous nous avant d'avancer : en l'air, si on était au-dessus, on ne
+  // peut pas passer dessous (un tremplin qui monte plus vite que nous).
+  const solAvant = hauteurPiste(e.s, e.lat);
   e.x += Math.sin(e.dir) * e.v * dt;
   e.z += Math.cos(e.dir) * e.v * dt;
   const r = surPiste(e.x, e.z, e.i);
@@ -369,8 +372,17 @@ function pas(e0, entrees, dt, autres, bloque, evenements) {
         evenements.push({ type: "cerceau" });
       }
     }
+    // La lèvre d'un tremplin passée en l'air, au ras de la rampe (un petit
+    // saut sur l'élan) : la catapulte marche quand même.
+    const lancee = SAUTS.find((g) => sAvant <= g.a && e.s > g.a && Math.abs(e.y - g.h) < 1.5);
+    if (lancee && Math.cos(angle(e.dir - versMonde(e.s).cap)) > 0) {
+      e.vy = Math.max(e.vy, lancee.vy);
+      e.y = Math.max(e.y, lancee.h);
+      evenements.push({ type: "envol", quoi: "saut" });
+    }
     const sol = hauteurPiste(e.s, e.lat);
-    if (sol !== null && e.y <= sol && e.vy <= 0 && yAvant >= sol - 1.5) atterrir(e, sol, evenements);
+    const auDessus = solAvant !== null && yAvant >= solAvant - 0.3;
+    if (sol !== null && e.y <= sol && ((e.vy <= 0 && yAvant >= sol - 1.5) || auDessus)) atterrir(e, sol, evenements);
     else if (e.y < COURSE.vide) {
       e.chute = dt;
       evenements.push({ type: "vide" });

@@ -206,3 +206,44 @@ test("la clôture du trou arrête la voiture", async () => {
   assert.ok(decorCircuit().obstacles.some((o) => o.x === TROU.x && o.z === TROU.z && o.r === TROU.cloture));
   assert.ok(decorCircuit().arbres.every((a) => Math.hypot(a.x - TROU.x, a.z - TROU.z) > TROU.cloture + 2));
 });
+
+// Le bug « je passe à travers le tremplin » : en l'air (redescendu d'un mur
+// relevé, après une bosse), la rampe monte plus vite que la voiture.
+function enLairSurElan(dRampe, lat, vy) {
+  const g = PISTE.sauts[0];
+  const s = g.a - PISTE.rampe + dRampe;
+  const p = versMonde(s, lat);
+  const r = surPiste(p.x, p.z);
+  const sol = hauteurPiste(s, lat);
+  return { ...nouveauBolide(0), x: p.x, z: p.z, cap: p.cap, dir: p.cap, i: r.i, s: r.s, lat: r.lat, y: sol + 0.2, v: 30, vy, enLair: true, tAir: 0.3 };
+}
+
+test("en l'air sur l'élan d'un tremplin, on ne passe jamais sous la rampe : on s'y pose, puis on décolle", () => {
+  for (const [d, lat, vy] of [[10, 0, 0.5], [30, -5, 2], [45, 8, 3.5], [55, 0, 1], [62, 3, 0]]) {
+    let e = enLairSurElan(d, lat, vy);
+    const evs = [];
+    for (let k = 0; k < 60 * 6 && !evs.some((v) => v.type === "atterrissage" && e.s > PISTE.sauts[0].a); k++) {
+      const r = pasCourse(e, pilote(e, { voie: lat }), 1 / 60);
+      e = r.etat;
+      evs.push(...r.evenements);
+      const sol = hauteurPiste(e.s, e.lat);
+      if (e.enLair && sol !== null) assert.ok(e.y >= sol - 0.05, `sous la rampe à s=${e.s.toFixed(1)} (d=${d})`);
+    }
+    assert.ok(!evs.some((v) => v.type === "vide"), `tombé (d=${d}, lat=${lat})`);
+    assert.ok(evs.some((v) => v.type === "envol" && v.quoi === "saut"), `pas catapulté (d=${d})`);
+  }
+});
+
+test("redescendre d'un mur relevé juste avant la lèvre : le saut passe", () => {
+  let e = nouveauBolide(0);
+  const g = PISTE.sauts[1];
+  // Sur le mur de droite, puis retour au milieu juste avant la lèvre.
+  while (e.s < g.a - 50) e = pasCourse(e, pilote(e, { voie: e.s > g.a - 120 ? 15 : 0 }), 1 / 60).etat;
+  const evs = [];
+  for (let k = 0; k < 60 * 8 && !(e.s > g.a + g.n && !e.enLair); k++) {
+    const r = pasCourse(e, pilote(e, { voie: 0 }), 1 / 60);
+    e = r.etat;
+    evs.push(...r.evenements);
+  }
+  assert.ok(!evs.some((v) => v.type === "vide"));
+});
