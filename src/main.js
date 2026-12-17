@@ -649,8 +649,8 @@ let doigtSaut = false; // le bouton ⤴ tenu (l'avion monte tant qu'on le tient)
 const doigts = new Map(); // doigt → "gauche" | "droite"
 let appuiSaut = false;
 let appuiEjecter = false; // 🪂 ou E : un appui
-// En voiture, on accélère avec ↑ ou Z. Sur un écran tactile (dernier geste au
-// doigt), elle avance toute seule : les deux moitiés servent déjà à tourner.
+// En voiture et en jet ski, on accélère avec ↑ ou Z. Sur un écran tactile
+// (dernier geste au doigt), ils avancent seuls : les deux moitiés servent déjà à tourner.
 let tactile = window.matchMedia?.("(pointer: coarse)").matches ?? false;
 let recordBalade = 0; // le record de toujours, pour annoncer un nouveau
 let minuterieHud = null;
@@ -896,7 +896,7 @@ async function basculerAvion() {
 
 // Les commandes sont les mêmes pour tous les engins ; seuls les mots changent.
 const MOTS_PILOTAGE = {
-  jetski: { quitter: "⚓ Ponton", bouton: "⤴", boost: true, aide: "Maintiens à gauche ou à droite pour tourner · lâche face à un tremplin, tu y vas tout droit · ⤴ saut, puis figures · 🚀 boost" },
+  jetski: { quitter: "⚓ Ponton", bouton: "⤴", boost: true, aide: "↑ ou Z accélère (au doigt, il avance seul) · un côté pour tourner · lâche le guidon face à un tremplin, tu y vas tout droit · ⤴ saut, puis figures · 🚀 boost", clavier: " · ← → · Espace saut · Maj" },
   monture: { quitter: "🏠 Enclos", bouton: "⤴", aide: "Maintiens à gauche ou à droite pour tourner · les deux pour t'arrêter · ⤴ pour sauter" },
   avion: { quitter: "🏠 Village", bouton: "⤴", boost: true, ejecter: true, aide: "Il roule tout seul · ⤴ tenu : décoller, puis monter · un côté pour virer · les deux pour descendre · lâche, il se remet à plat · pose-toi bas, dans l'axe de la piste", clavier: " · ← → · ↑ ou Espace monte · ↓ descend · Maj · E éjection" },
   voiture: { quitter: "🏠 Garage", bouton: "⤴", boost: true, ejecter: true, aide: "↑ ou Z accélère (au doigt, elle avance seule) · 🚀 boost · un côté pour tourner, les deux pour freiner · glisse sur les talus · ⤴ saut et figures · 🪂 siège éjectable", clavier: " · ← → Espace · Maj · E éjection" },
@@ -1067,7 +1067,7 @@ const CLAVIER = {
   ArrowRight: "droite", d: "droite",
   ArrowDown: "frein", s: "frein",
 };
-// En voiture, ↑ et Z accélèrent ; seul Espace fait sauter.
+// En voiture et en jet ski, ↑ et Z accélèrent ; seul Espace fait sauter.
 const GAZ = ["ArrowUp", "z", "w"];
 document.addEventListener("keydown", (e) => {
   if (!monde.pilote()) return;
@@ -1078,7 +1078,7 @@ document.addEventListener("keydown", (e) => {
     if (!e.repeat) appuiEjecter = true;
   }
   else if (CLAVIER[cle]) touches[CLAVIER[cle]] = true;
-  else if (monde.pilote() === "voiture" && GAZ.includes(cle)) touches.gaz = true;
+  else if (["voiture", "jetski"].includes(monde.pilote()) && GAZ.includes(cle)) touches.gaz = true;
   else if (monde.pilote() === "avion" && [" ", ...GAZ].includes(cle)) touches.monte = true;
   else if ([" ", ...GAZ].includes(cle)) {
     if (!e.repeat) appuiSaut = true;

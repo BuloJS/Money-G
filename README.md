@@ -69,6 +69,7 @@ Deux modes :
 | + | Décor plus vivant sans rien alourdir : écume autour des îles, nuages qui dérivent, touffes d'herbe qui suivent les saisons, secousse de caméra à l'atterrissage | ✅ |
 | + | Sauts plus fun : on monte les tremplins et on décolle de la crête, combos de figures, suspension, traces de pneus, lignes de vent, sons de saut, tremplins et pilote du jet ski redessinés | ✅ |
 | + | Tremplins solides même en sautant (le jet ski ne les traverse plus), pont lissé ; points de figures et combos en grand, traînées en l'air, réception ratée qui tangue, flammes bleues au boost, vent et crissements, un troisième tremplin sur la grande droite | ✅ |
+| + | Jet ski piloté comme la voiture : ↑ ou Z accélère (il ne saute plus ni ne vrille), gaz lâchés il glisse puis s'arrête, Espace saute | ✅ |
 | + | Avion (3 000 🪙, après la découverte de l'île secrète) : décollage de l'aérodrome, vol d'arcade au-dessus des îles, aide à l'atterrissage, crash en parachute | ✅ |
 | + | Intérieurs, étape 4 : mobilier et ambiances sonores | à venir |
 

@@ -12,7 +12,8 @@ export { FIGURES, messageSaut };
 export { NIVEAU_MER, RAYON_ILE, contourIle };
 export const LIMITE = 52; // au-delà, on revient vers l'île
 export const VITESSE_MAX = 13;
-export const VITESSE_FREIN = 3.5;
+// Gaz lâché, l'eau freine : il glisse puis s'arrête (comme la voiture en roue libre).
+export const GLISSE = 2.6; // m/s²
 export const BONUS_BOOST = 7; // Maj (ou 🚀) tenue, tant que la jauge tient
 export const GRAVITE = 14;
 export const SAUT = 4.6; // petit saut au bouton
@@ -88,7 +89,7 @@ export function nouveauJetski(t = 0) {
   };
 }
 
-// Avance d'un pas de temps. `entrees` : { gauche, droite, frein, saut } ;
+// Avance d'un pas de temps. `entrees` : { gauche, droite, frein, saut, gaz, boost } ;
 // `saut` est un appui (vrai une seule image). Renvoie le nouvel état et ce
 // qui s'est passé (pour les éclaboussures, les sons et les messages).
 export function pas(s, entrees, dt, t) {
@@ -98,12 +99,22 @@ export function pas(s, entrees, dt, t) {
   tempsCombo(e, dt);
   e.guidon = suivreDoigt(e.guidon, e.enLair ? 0 : sens, dt, GUIDON);
 
-  // Moteur : il accélère tout seul ; freiner ralentit. En l'air, rien ne change.
+  // Moteur : comme la voiture, il accélère tant qu'on tient les gaz (↑ ou Z ;
+  // au doigt, il avance seul) ; lâché, l'eau le freine jusqu'à l'arrêt ;
+  // freiner ralentit franchement. En l'air, rien ne change.
   const booste = gererBoost(e, entrees.boost && !entrees.frein, dt, evenements);
   if (!e.enLair) {
-    const but = entrees.frein ? VITESSE_FREIN : VITESSE_MAX + (booste ? BONUS_BOOST : 0);
-    const rythme = but > e.v ? (booste ? 2.4 : 0.9) : 2.5;
-    e.v += (but - e.v) * Math.min(1, dt * rythme);
+    const pointe = VITESSE_MAX + (booste ? BONUS_BOOST : 0);
+    if (entrees.frein) {
+      e.v += (0 - e.v) * Math.min(1, dt * 2.5);
+    } else if (entrees.gaz || booste || e.v > pointe) {
+      const rythme = pointe > e.v ? (booste ? 2.4 : 1.1) : entrees.gaz ? 0.9 : 1.6;
+      e.v += (pointe - e.v) * Math.min(1, dt * rythme);
+      // Départ arrêté : une poussée franche, sinon l'approche douce traîne.
+      if (pointe > e.v && e.v < 3) e.v = Math.min(pointe, e.v + 4 * dt);
+    } else {
+      e.v = Math.max(0, e.v - GLISSE * dt);
+    }
     // Tourner à droite fait baisser le cap (voir l'en-tête). En l'air, les
     // côtés servent aux figures.
     const prise = 0.35 + 0.65 * Math.min(1, e.v / 6);

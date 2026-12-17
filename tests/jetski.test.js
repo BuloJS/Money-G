@@ -8,7 +8,9 @@ import { ILE_CIRCUIT, VERSION_PISTE, surIleCircuit } from "../src/core/geographi
 import { validerEtat } from "../src/core/village.js";
 import { acheterDeco } from "../src/core/achats.js";
 
-const rien = { gauche: false, droite: false, frein: false, saut: false };
+// Gaz tenus (↑ ou Z) : le pilotage normal. `lache` : on ne touche à rien.
+const rien = { gauche: false, droite: false, frein: false, saut: false, gaz: true };
+const lache = { ...rien, gaz: false };
 const DT = 1 / 60;
 
 function rouler(s, entrees, secondes, t0 = 0) {
@@ -23,7 +25,17 @@ function rouler(s, entrees, secondes, t0 = 0) {
   return { s, evenements };
 }
 
-test("jet ski : il part du ponton et accélère tout seul vers le large", () => {
+test("jet ski : sans les gaz il reste au ponton ; lâchés en route, il glisse puis s'arrête", () => {
+  const arret = rouler(nouveauJetski(), lache, 1).s;
+  assert.equal(arret.v, 0);
+  assert.ok(Math.abs(arret.z - DEPART.z) < 1e-9, "il n'a pas bougé");
+  const lance = { ...nouveauJetski(), v: 10 };
+  const un = rouler(lance, lache, 0.5).s;
+  assert.ok(un.v > 0.7 * lance.v && un.v < lance.v, `il glisse : ${un.v.toFixed(1)}`);
+  assert.equal(rouler(lance, lache, 8).s.v, 0, "puis il s'arrête");
+});
+
+test("jet ski : gaz tenus, il part du ponton et accélère vers le large", () => {
   const { s } = rouler(nouveauJetski(), rien, 1);
   assert.equal(s.x, DEPART.x);
   assert.ok(s.z > DEPART.z + 3, "il a avancé vers le sud");

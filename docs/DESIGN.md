@@ -392,10 +392,13 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
    - **Vue** : caméra en perspective derrière l'engin, qui suit les virages et monte un peu
      avec les sauts ; brume à la couleur de l'horizon ; un anneau d'eau prolonge la mer et
      quelques îlots à palmier meublent l'horizon. Le reste de l'interface est caché.
-   - **Commandes** : il accélère tout seul. Téléphone : tenir le côté gauche ou droit de
-     l'écran pour tourner, les deux à la fois pour freiner, bouton ⤴ pour sauter, bouton 🚀
-     à tenir pour le boost. Clavier : ← → (ou Q D), ↓ pour freiner, Espace pour sauter, Maj
-     pour le boost, Échap pour rentrer.
+   - **Commandes** : comme la voiture, on accélère soi-même (**↑ ou Z** tenu au clavier) ;
+     gaz lâchés, l'eau le freine (2,6 m/s²) jusqu'à l'arrêt. Au doigt, il avance seul.
+     ↑ et Z ne font jamais sauter (avant, ils lançaient un saut puis une vrille qui faisait
+     rater les tremplins). Téléphone : tenir le côté gauche ou droit de l'écran pour tourner,
+     les deux à la fois pour freiner, bouton ⤴ pour sauter, bouton 🚀 à tenir pour le boost.
+     Clavier : ← → (ou Q D), ↓ pour freiner, Espace pour sauter, Maj pour le boost, Échap
+     pour rentrer.
    - **Boost** (commun avec la voiture, `gererBoost` dans `core/figures.js`) : tant qu'on
      le tient et que la jauge a de la réserve, +7 m/s et une accélération vive. La jauge se
      vide en 2,5 s et se recharge en 6 s ; vidée, il faut 15 % pour repartir. Le bouton 🚀
