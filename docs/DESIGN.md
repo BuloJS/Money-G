@@ -901,6 +901,21 @@ seconde passent sous ~40, la finesse redescend toute seule, d'un cran à la fois
 sous celle de l'écran). Sur **téléphone**, rien ne change. `?qualite=haute` ou
 `?qualite=normale` force l'un ou l'autre (`rendu/qualite.js`).
 
+## Mes musiques
+
+Le bouton **🎵** ouvre « Mes musiques ». On y colle un **lien YouTube** (vidéo ou
+playlist : youtu.be, youtube.com, music.youtube.com) ou on choisit des **fichiers audio**
+de l'appareil. La liste (liens, fichiers, titres) reste **sur l'appareil**, dans le
+navigateur (IndexedDB) : rien ne part vers Supabase, et le jeu ne livre aucune musique.
+YouTube n'est contacté qu'au premier lien lancé, avec son **lecteur officiel**
+(youtube-nocookie). Sa vidéo reste **visible** dans une petite fenêtre de 220 × 200 px
+(règle de YouTube : pas de son sans lecteur visible) : ↔ la change de coin, ✕ arrête la
+musique. Lecture enchaînée, ⏮ ⏯ ⏭, 🔀 mélange, volume. En conduisant : **🎵 ⏭** en haut
+à droite, et au clavier **N** (suivante) et **M** (pause). Les fichiers ont aussi les
+touches de l'écran verrouillé (Media Session). Les mix YouTube automatiques (`list=RD…`)
+ne se lisent pas hors de YouTube : seule la vidéo est gardée. Code : `core/playlist.js`
+(liste, liens ; testé), `ui/musique.js`, `ui/youtube.js`.
+
 ## 9. Hors v1
 
 La colonne « Achats » de Finance, les films, un avatar en 3ᵉ personne, la météo, une version en fichier unique pour un artefact Claude, le placement

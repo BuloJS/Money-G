@@ -28,6 +28,7 @@
 <div class="rotation">
   <button id="bouton-deco" class="rond" aria-label="Boutique de déco" title="Déco">🌸</button>
   <button id="bouton-son" class="rond" aria-label="Activer le son" aria-pressed="false" title="Son">🔇</button>
+  <button id="bouton-musique" class="rond" aria-label="Mes musiques" title="Mes musiques">🎵</button>
   <button id="rot-g" class="rond" aria-label="Tourner à gauche">⟲</button>
   <button id="rot-d" class="rond" aria-label="Tourner à droite">⟳</button>
 </div>
@@ -52,6 +53,7 @@
   <div class="pilotage-haut">
     <button id="pilotage-quitter" class="bouton sortir">⚓ Ponton</button>
     <span id="pilotage-hud" class="pilotage-hud"></span>
+    <button id="pilotage-musique" class="pilotage-musique" hidden aria-label="Musique suivante" title="Musique suivante (N)">🎵 ⏭</button>
   </div>
   <p id="pilotage-msg" class="pilotage-msg" hidden></p>
   <div id="pilotage-points" class="pilotage-points" hidden aria-live="polite"><b></b><span></span></div>
@@ -155,6 +157,44 @@
     <button class="bouton principal" value="ok">Super !</button>
   </form>
 </dialog>
+
+<!-- Mes musiques : des fichiers de l'appareil, lus en fond (rien n'est envoyé). -->
+<dialog id="musique" class="musique">
+  <form method="dialog">
+    <h2>🎵 Mes musiques</h2>
+    <p class="discret">Colle un lien YouTube (vidéo ou playlist) ou choisis des fichiers audio. Ta liste reste sur cet appareil.</p>
+    <div class="musique-lien">
+      <input id="musique-url" type="url" inputmode="url" placeholder="https://youtu.be/…" aria-label="Lien YouTube" autocomplete="off">
+      <button type="button" id="musique-coller" class="bouton principal">Ajouter</button>
+    </div>
+    <p id="musique-titre" class="musique-titre">Aucune musique</p>
+    <div class="musique-commandes">
+      <button type="button" id="musique-prec" class="rond" aria-label="Précédente">⏮</button>
+      <button type="button" id="musique-lire" class="rond grand" aria-label="Lecture">▶️</button>
+      <button type="button" id="musique-suiv" class="rond" aria-label="Suivante">⏭</button>
+      <button type="button" id="musique-melange" class="rond" aria-label="Mélanger" aria-pressed="false">🔀</button>
+    </div>
+    <label class="musique-volume">🔈 <input id="musique-volume" type="range" min="0" max="1" step="0.05" aria-label="Volume de la musique"> 🔊</label>
+    <ol id="musique-liste" class="musique-liste"></ol>
+    <p id="musique-note" class="discret" hidden></p>
+    <input id="musique-fichiers" type="file" accept="audio/*,.mp3,.m4a,.aac,.ogg,.opus,.wav,.flac" multiple hidden>
+    <div class="musique-bas">
+      <button type="button" id="musique-ajouter" class="bouton">📁 Mes fichiers</button>
+      <button class="bouton" value="ok">Fermer</button>
+    </div>
+    <p class="discret petit clavier-seul">Au clavier : N suivante · M pause</p>
+  </form>
+</dialog>
+
+<!-- La vidéo YouTube en cours, visible dans un coin (règle de YouTube). -->
+<div id="lecteur-yt" class="lecteur-yt" hidden>
+  <div class="lecteur-yt-barre">
+    <span id="lecteur-yt-titre">YouTube</span>
+    <button type="button" id="lecteur-yt-coin" aria-label="Changer de coin" title="Changer de coin">↔</button>
+    <button type="button" id="lecteur-yt-fermer" aria-label="Arrêter la musique" title="Arrêter">✕</button>
+  </div>
+  <div class="lecteur-yt-video"><div id="lecteur-yt-hote"></div></div>
+</div>
 
 <div id="bulle" class="bulle" hidden></div>
 

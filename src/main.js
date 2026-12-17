@@ -33,6 +33,7 @@ import { titreDe, panneauAvion, panneauBatiment, panneauCartes, panneauCircuit, 
 import { ENGINS, chrono, noterCircuit, noterSecret } from "./core/voiture.js";
 import { solSous } from "./core/parachute.js";
 import { noterVol } from "./core/avion.js";
+import { creerMusique } from "./ui/musique.js";
 import { activerSon, ambianceVehicule, clic, envol, jingle, moteurAvion, moteurJetski, notesCombo, plouf, preparerSon, reception, regimeAvion, regimeJetski, regimeVoiture, sonActif } from "./ui/son.js";
 import { afficherCarte, fermerCarte } from "./ui/carte.js";
 import { euros, eurosPrecis, mesure, nombre, mois as libelleMois } from "./ui/format.js";
@@ -1802,6 +1803,117 @@ boutonSon.addEventListener("click", () => {
   if (actif) clic();
 });
 preparerSon(majBoutonSon);
+
+// ------------------------------------------------------- mes musiques --
+// Des liens YouTube ou des fichiers de l'appareil, lus pendant qu'on joue.
+// La liste reste sur l'appareil ; aucune musique n'est livrée avec le jeu.
+const fenetreMusique = $("#musique");
+const lecteurYt = $("#lecteur-yt");
+const COINS = ["hd", "bd", "bg", "hg"];
+const CLE_COIN = "money-g:musique-coin";
+try {
+  lecteurYt.dataset.coin = COINS.includes(localStorage.getItem(CLE_COIN)) ? localStorage.getItem(CLE_COIN) : "hd";
+} catch {
+  lecteurYt.dataset.coin = "hd";
+}
+let videoFermee = false;
+const musique = creerMusique({ surChangement: majMusique, hoteVideo: $("#lecteur-yt-hote") });
+musique.charger(); // la liste gardée sur l'appareil (rien ne se lance seul)
+
+function majMusique(m) {
+  $("#musique-titre").textContent = m.titre ?? (m.morceaux.length ? "En pause" : "Aucune musique");
+  $("#musique-lire").textContent = m.joue ? "⏸" : "▶️";
+  $("#musique-lire").setAttribute("aria-label", m.joue ? "Pause" : "Lecture");
+  $("#musique-melange").setAttribute("aria-pressed", String(m.melange));
+  $("#musique-volume").value = m.volume;
+  $("#bouton-musique").classList.toggle("joue", m.joue);
+  $("#pilotage-musique").hidden = !m.morceaux.length || !(m.joue || m.video);
+  const note = m.souci ?? (m.enMemoireSeulement ? "Plus de place sur l'appareil : la liste sera oubliée en fermant le jeu." : "");
+  $("#musique-note").textContent = note;
+  $("#musique-note").hidden = !note;
+  // La vidéo YouTube reste visible tant qu'elle est le morceau en cours.
+  if (!m.video) videoFermee = false;
+  lecteurYt.hidden = !m.video || videoFermee;
+  $("#lecteur-yt-titre").textContent = m.titre ?? "YouTube";
+  const liste = $("#musique-liste");
+  liste.replaceChildren(
+    ...m.morceaux.map(({ id, titre }) => {
+      const li = document.createElement("li");
+      li.classList.toggle("courant", id === m.courant && (m.joue || m.video));
+      const lire = document.createElement("button");
+      lire.type = "button";
+      lire.className = "titre";
+      lire.textContent = `${id.startsWith("yt-") ? "▶ " : "♪ "}${titre}`;
+      lire.addEventListener("click", () => {
+        videoFermee = false;
+        musique.jouer(id);
+      });
+      const oter = document.createElement("button");
+      oter.type = "button";
+      oter.className = "oter";
+      oter.textContent = "✕";
+      oter.setAttribute("aria-label", `Enlever ${titre}`);
+      oter.addEventListener("click", () => musique.enlever(id));
+      li.append(lire, oter);
+      return li;
+    }),
+  );
+}
+
+$("#bouton-musique").addEventListener("click", async () => {
+  await musique.charger();
+  fenetreMusique.showModal();
+});
+async function collerLien() {
+  const champ = $("#musique-url");
+  if (!champ.value.trim()) return champ.focus();
+  videoFermee = false;
+  if (await musique.ajouterLien(champ.value)) champ.value = "";
+  else annoncer("🎵 Ce n'est pas un lien YouTube.");
+}
+$("#musique-coller").addEventListener("click", collerLien);
+$("#musique-url").addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  e.preventDefault();
+  collerLien();
+});
+$("#musique-ajouter").addEventListener("click", () => $("#musique-fichiers").click());
+$("#musique-fichiers").addEventListener("change", async (e) => {
+  const n = await musique.ajouterFichiers([...e.target.files]);
+  e.target.value = "";
+  if (!n) annoncer("🎵 Aucun fichier audio dans la sélection.");
+});
+$("#musique-lire").addEventListener("click", () => {
+  videoFermee = false;
+  musique.basculer();
+});
+$("#musique-suiv").addEventListener("click", () => musique.passer(1));
+$("#musique-prec").addEventListener("click", () => musique.passer(-1));
+$("#musique-melange").addEventListener("click", () => musique.melanger());
+$("#musique-volume").addEventListener("input", (e) => musique.regler(Number(e.target.value)));
+$("#pilotage-musique").addEventListener("click", () => musique.passer(1));
+$("#lecteur-yt-fermer").addEventListener("click", () => {
+  videoFermee = true;
+  musique.arreter();
+});
+$("#lecteur-yt-coin").addEventListener("click", () => {
+  const coin = COINS[(COINS.indexOf(lecteurYt.dataset.coin) + 1) % COINS.length];
+  lecteurYt.dataset.coin = coin;
+  try {
+    localStorage.setItem(CLE_COIN, coin);
+  } catch {
+    // non retenu
+  }
+});
+// Au clavier : N suivante, M pause (hors des champs de texte).
+document.addEventListener("keydown", (e) => {
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.("input, textarea")) return;
+  const cle = e.key.toLowerCase();
+  if (cle !== "n" && cle !== "m") return;
+  if (!musique.etat().morceaux.length) return;
+  if (cle === "n") musique.passer(1);
+  else musique.basculer();
+});
 
 // ------------------------------------------------------------- le maire --
 // Au premier lancement, le maire fait visiter l'île puis demande la dotation

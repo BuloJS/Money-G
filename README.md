@@ -38,6 +38,9 @@ Deux modes :
 - L'île suit l'heure réelle ; ajoute `&heure=21` à l'adresse pour voir la nuit.
 - Elle suit aussi les saisons (neige et sapin de Noël en décembre) ; `&saison=printemps`,
   `ete`, `automne`, `hiver` ou `noel` pour les voir.
+- **🎵 Mes musiques** : colle un lien YouTube (vidéo ou playlist) ou choisis des fichiers audio ;
+  ils jouent pendant que tu conduis (**N** suivante, **M** pause, ou **🎵 ⏭** en haut).
+  La vidéo YouTube reste visible dans un coin (↔ pour la déplacer). La liste reste sur l'appareil.
 - En démo, le curseur **« Le temps passe »** fait défiler cinq ans de vie fictive.
 - En démo, **« 🏁 Course entre amis »** (le drapeau 🏁 à côté des pièces, ou en haut du panneau du circuit) : une course à 4
   sous l'île, avec un code. **🔗 Partager** donne le lien `?demo&salle=CODE`, qui ouvre

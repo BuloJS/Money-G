@@ -649,3 +649,44 @@ body.parachute .pilotage-ejecter { opacity: 0.4; pointer-events: none; }
 .course .petit { font-size: 13px; opacity: 0.75; }
 .pilotage[data-engin="course"] .pilotage-msg { background: rgba(8, 12, 26, 0.9); color: #e8f7ff; border: 2px solid #22d3ee; }
 .pilotage:has(.course:not([hidden])) .pilotage-aide { display: none; }
+
+/* Mes musiques. */
+dialog.musique { width: min(92vw, 420px); }
+.musique-titre { font-weight: 800; text-align: center; margin: 10px 0 6px; min-height: 1.4em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.musique-commandes { display: flex; justify-content: center; gap: 10px; margin: 6px 0 10px; }
+.musique-commandes .rond { box-shadow: none; background: var(--papier-2); }
+.musique-commandes .rond.grand { width: 56px; height: 56px; font-size: 24px; }
+.musique-commandes [aria-pressed="true"] { background: #ffd65a; }
+.musique-volume { display: flex; align-items: center; gap: 8px; justify-content: center; margin: 4px 0 10px; }
+.musique-volume input { flex: 1; max-width: 220px; }
+.musique-liste { list-style: none; margin: 0 0 10px; padding: 0; max-height: 34vh; overflow: auto; }
+.musique-liste li { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 10px; margin: 3px 0; background: var(--papier-2); }
+.musique-liste li.courant { outline: 2px solid #ffb020; font-weight: 700; }
+.musique-liste li button.titre { flex: 1; text-align: left; background: none; border: 0; padding: 4px 0; font: inherit; color: inherit; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.musique-liste li button.oter { background: none; border: 0; font-size: 16px; cursor: pointer; opacity: 0.6; }
+.musique-bas { display: flex; gap: 8px; }
+.musique-bas .bouton { flex: 1; }
+@media (pointer: coarse) { .clavier-seul { display: none; } }
+#bouton-musique.joue { animation: musique-pulse 1.2s ease-in-out infinite; }
+@keyframes musique-pulse { 50% { transform: scale(1.08); } }
+.pilotage-musique {
+  padding: 6px 10px; border-radius: 14px; border: 0; cursor: pointer;
+  background: rgba(255, 255, 255, 0.85); font-size: 14px; font-weight: 700; box-shadow: var(--ombre);
+}
+.musique-lien { display: flex; gap: 6px; margin: 8px 0 4px; }
+.musique-lien input { flex: 1; min-width: 0; padding: 9px 10px; border-radius: 10px; border: 1px solid #c9d3dc; font: inherit; }
+.musique-lien .bouton.principal { flex: none; width: auto; padding-left: 16px; padding-right: 16px; }
+/* La petite fenêtre YouTube : au moins 200 × 200 (règle du lecteur intégré). */
+.lecteur-yt {
+  position: fixed; z-index: 60; width: 220px; border-radius: 12px; overflow: hidden;
+  background: #111; box-shadow: 0 6px 22px rgba(0, 0, 0, 0.35); color: #fff;
+}
+.lecteur-yt[data-coin="hd"] { top: max(70px, calc(env(safe-area-inset-top) + 58px)); right: 10px; }
+.lecteur-yt[data-coin="hg"] { top: max(70px, calc(env(safe-area-inset-top) + 58px)); left: 10px; }
+.lecteur-yt[data-coin="bg"] { bottom: max(150px, calc(env(safe-area-inset-bottom) + 140px)); left: 10px; }
+.lecteur-yt[data-coin="bd"] { bottom: max(150px, calc(env(safe-area-inset-bottom) + 140px)); right: 10px; }
+.lecteur-yt-barre { display: flex; align-items: center; gap: 4px; padding: 4px 6px; font-size: 12px; }
+.lecteur-yt-barre span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.85; }
+.lecteur-yt-barre button { background: rgba(255, 255, 255, 0.15); border: 0; color: #fff; border-radius: 8px; width: 28px; height: 26px; cursor: pointer; }
+.lecteur-yt-video { width: 220px; height: 200px; }
+.lecteur-yt-video iframe, .lecteur-yt-video > div { width: 100%; height: 100%; display: block; border: 0; }
