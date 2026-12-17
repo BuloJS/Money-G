@@ -785,17 +785,20 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      vide. **Deux loopings** (dans la ligne droite du départ et juste avant l'arrivée), sur
      rails : on entre côté gauche, on ressort décalé à droite, on ne tombe jamais.
      **Quatre sauts** au-dessus du vide : un tremplin rayé de 66 m catapulte la voiture
-     pour qu'elle se pose 10 m après le vide à 90 km/h (trop lent : on tombe) ; au sommet,
+     pour qu'elle se pose 10 m après le vide à 90 km/h. Un tremplin n'est **jamais un
+     trou** : arrivé de travers ou trop lent, la lèvre renvoie dans l'axe de la piste (un
+     peu de biais gardé) à 86 km/h au moins ; en l'air, on se pose sur la rampe dès qu'on
+     la croise par au-dessus. Au sommet,
      un **cerceau rose** remplit le boost. **Murs relevés** avant chaque tremplin et après
-     chaque réception (on glisse dessus), un **pont**, des **bosses** douces,
+     chaque réception (on glisse dessus), un **pont**, des **bosses** douces (on n'en décolle
+     pas, finies bien avant le premier tremplin),
      **accélérateurs** à chevrons, flèches au sol, portiques, feux de départ, arche à damier.
    - **Conduite** : la même pour tous les engins (108 km/h, 140 au boost, 148 sur un
      accélérateur) ; ↑/Z accélère, un côté tourne, les deux freinent (et font déraper à
      haute vitesse) ; 🚀 marche aussi en l'air. **En l'air**, les côtés ne tournent qu'à
      peine (viser la réception) et **⤴ = un salto** par appui (rien sur Z ou ↑) : posé
      roues en bas, il **recharge le boost** et donne un petit coup d'accélérateur ; posé
-     au milieu, on perd de l'élan (sans casse). Tombé dans le vide (par un saut trop court
-     ou par le côté) : on **repart du dernier point de passage** (chaque plateforme, tous
+     au milieu, on perd de l'élan (sans casse). Tombé dans le vide (par le côté) : on **repart du dernier point de passage** (chaque plateforme, tous
      les 100 m, toujours avant l'élan d'un saut).
    - **Seul** : contre le **fantôme** de son meilleur temps (une pose tous les 1/10 s),
      gardé dans le navigateur (`localStorage`, `money-g:souterrain`). Rien dans l'état du

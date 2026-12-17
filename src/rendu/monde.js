@@ -410,6 +410,10 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
       engins.voiture.demarrer(options.modele, depart, obstacles, options.secret, options.engin ?? "voiture");
     } else if (type === "course") {
       engins.course.demarrer(options);
+      // Toute la caverne préparée pendant le fondu : sinon le navigateur fige
+      // l'image la première fois qu'un tremplin, un cerceau ou un faisceau
+      // entre dans le champ (juste au moment de sauter).
+      moteur.compile(engins.course.scene, engins.course.camera);
     } else if (type === "avion") {
       // Il part du seuil de la piste ; le hangar est vide pendant le vol.
       archipel.userData.garerAvion(false);

@@ -114,7 +114,9 @@ const SAUTS = [[760, 48, 14.4], [1700, 62, 21.6], [2800, 80, 26], [4200, 68, 22]
   };
 });
 const PONT = { s: 3450 * ECHELLE, rampe: 11, long: 22, h: 3 };
-const BOSSES = { s: 185, long: 88, h: 0.15, onde: 22 };
+// Les bosses : douces (on ne décolle pas, même à fond sur un accélérateur), et
+// finies 40 m avant le pied du premier tremplin.
+const BOSSES = { s: 140, long: 88, h: 0.1, onde: 22 };
 // Les loopings : le premier dans la ligne droite du départ, le second juste
 // avant l'arrivée. On y entre par la gauche, on en ressort décalé à droite.
 const BOUCLES = [{ s: 125, R: 10, decal: 8 }, { s: 2262, R: 10, decal: 8 }];
@@ -332,9 +334,10 @@ function pas(e0, entrees, dt, autres, bloque, evenements) {
   if (!e.enLair) {
     // La lèvre d'un tremplin : catapulté au-dessus du vide.
     const saut = SAUTS.find((g) => sAvant <= g.a && e.s > g.a);
-    if (saut && Math.cos(angle(e.dir - versMonde(e.s).cap)) > 0) {
+    if (saut) {
       decoller(e, saut.vy, evenements, "saut");
       e.y = saut.h;
+      lancer(e, saut);
     } else {
       const sol = hauteurPiste(e.s, e.lat);
       if (sol === null) {
@@ -374,10 +377,11 @@ function pas(e0, entrees, dt, autres, bloque, evenements) {
     }
     // La lèvre d'un tremplin passée en l'air, au ras de la rampe (un petit
     // saut sur l'élan) : la catapulte marche quand même.
-    const lancee = SAUTS.find((g) => sAvant <= g.a && e.s > g.a && Math.abs(e.y - g.h) < 1.5);
-    if (lancee && Math.cos(angle(e.dir - versMonde(e.s).cap)) > 0) {
+    const lancee = SAUTS.find((g) => sAvant <= g.a && e.s > g.a && e.y > g.h - 1.5 && e.y < g.h + 4);
+    if (lancee) {
       e.vy = Math.max(e.vy, lancee.vy);
       e.y = Math.max(e.y, lancee.h);
+      lancer(e, lancee);
       evenements.push({ type: "envol", quoi: "saut" });
     }
     const sol = hauteurPiste(e.s, e.lat);
@@ -444,6 +448,18 @@ function voler(e, entrees, dt, pointe) {
   if (entrees.saut) e.saltoVise = Math.min(Math.ceil(e.salto - 1e-6) + 1, e.saltoVise + 1);
   if (e.salto < e.saltoVise) e.salto = Math.min(e.saltoVise, e.salto + dt / COURSE.dureeSalto);
   e.tangage += (Math.atan2(e.vy, Math.max(4, e.v)) * 0.6 - e.tangage) * Math.min(1, dt * 3);
+}
+
+// Un tremplin n'est jamais un trou : arrivé de travers ou trop lent, la
+// lèvre renvoie dans l'axe de la piste, assez vite pour passer le vide (on
+// garde un peu de l'angle, pour la conduite).
+export const LANCER = { vitesseMin: 24, angleMax: 0.12 };
+function lancer(e, g) {
+  const axe = versMonde(g.a).cap;
+  const ecart = Math.max(-LANCER.angleMax, Math.min(LANCER.angleMax, angle(e.dir - axe)));
+  e.dir = axe + ecart;
+  e.cap = axe + Math.max(-0.35, Math.min(0.35, angle(e.cap - axe)));
+  e.v = Math.max(Math.abs(e.v), LANCER.vitesseMin);
 }
 
 function decoller(e, vy, evenements, quoi) {

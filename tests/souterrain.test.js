@@ -88,19 +88,37 @@ test("tout le monde a les mêmes performances", () => {
   assert.ok(t.every((x) => x === t[0]));
 });
 
-test("trop lent au tremplin : on tombe dans le vide, puis on repart du dernier passage", () => {
-  // On roule doucement jusqu'au premier saut.
-  const g = PISTE.sauts[0];
+test("un tremplin n'est jamais un trou : trop lent ou de travers, la lèvre relance au-dessus du vide", () => {
+  const g = PISTE.sauts[2]; // le plus long
+  for (const [v, biais] of [[9, 0], [30, 0.8], [14, -0.9], [36, 1.2], [20, 0.5]]) {
+    const s = g.a - 3;
+    const p = versMonde(s, 2);
+    const r = surPiste(p.x, p.z);
+    let e = { ...nouveauBolide(0), x: p.x, z: p.z, i: r.i, s: r.s, lat: r.lat, y: hauteurPiste(s, 2), cap: p.cap + biais, dir: p.cap + biais, v };
+    const evs = [];
+    for (let k = 0; k < 60 * 8 && !(e.s > g.a + g.n && !e.enLair); k++) {
+      const q = pasCourse(e, RIEN, 1 / 60);
+      e = q.etat;
+      evs.push(...q.evenements);
+      if (evs.some((x) => x.type === "vide")) break;
+    }
+    assert.ok(!evs.some((x) => x.type === "vide"), `tombé (v=${v}, biais=${biais})`);
+    assert.ok(evs.some((x) => x.type === "envol" && x.quoi === "saut"));
+  }
+});
+
+test("tombé par le côté : on repart du dernier point de passage", () => {
   let e = nouveauBolide(0);
+  while (e.s < 520) e = pasCourse(e, pilote(e), 1 / 60).etat;
   const evs = [];
-  for (let k = 0; k < 60 * 120 && !evs.some((v) => v.type === "repart"); k++) {
-    const r = pasCourse(e, { ...pilote(e, { gaz: e.v < 9 }), frein: e.v > 10 && !e.enLair }, 1 / 60);
+  for (let k = 0; k < 60 * 10 && !evs.some((v) => v.type === "repart"); k++) {
+    const r = pasCourse(e, { ...RIEN, gaz: true, droite: true }, 1 / 60);
     e = r.etat;
     evs.push(...r.evenements);
   }
-  assert.ok(evs.some((v) => v.type === "vide"));
   const repart = evs.find((v) => v.type === "repart");
-  assert.ok(repart && repart.s < g.a && repart.s > g.a - 200);
+  assert.ok(evs.some((v) => v.type === "vide") && repart);
+  assert.ok(repart.s <= 520 && repart.s >= 400, `repart à ${repart.s}`);
   assert.equal(e.enLair, false);
   assert.equal(e.v, COURSE.reprise);
 });
@@ -246,4 +264,12 @@ test("redescendre d'un mur relevé juste avant la lèvre : le saut passe", () =>
     evs.push(...r.evenements);
   }
   assert.ok(!evs.some((v) => v.type === "vide"));
+});
+
+test("les bosses ne font pas décoller, même à fond, et s'arrêtent avant le premier tremplin", () => {
+  const b = PISTE.bosses;
+  assert.ok(b.s + b.long < PISTE.sauts[0].a - PISTE.rampe - 20);
+  // Accélération verticale au sommet d'une bosse, à la vitesse d'un accélérateur.
+  const k = (2 * Math.PI) / b.onde;
+  assert.ok(COURSE.pad.vitesse ** 2 * b.h * k * k < COURSE.gravite * 1.4);
 });
