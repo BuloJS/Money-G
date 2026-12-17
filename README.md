@@ -71,6 +71,7 @@ Deux modes :
 | + | Tremplins solides même en sautant (le jet ski ne les traverse plus), pont lissé ; points de figures et combos en grand, traînées en l'air, réception ratée qui tangue, flammes bleues au boost, vent et crissements, un troisième tremplin sur la grande droite | ✅ |
 | + | Jet ski piloté comme la voiture : ↑ ou Z accélère (il ne saute plus ni ne vrille), gaz lâchés il glisse puis s'arrête, Espace saute | ✅ |
 | + | Tremplins sans téléportation (on ne monte que par le pied, on tombe de leurs bords), réception dans une pente qui relance, physique en petits pas fixes (mêmes sauts à toute fréquence d'image) | ✅ |
+| + | Véhicules plus beaux : voiture aux courbes douces avec vraies vitres, jantes à cinq branches et calandre ; jet ski décoré (vague, logo, liston, tableau de bord) ; avion aux ailes profilées et à l'hélice vrillée | ✅ |
 | + | Avion (3 000 🪙, après la découverte de l'île secrète) : décollage de l'aérodrome, vol d'arcade au-dessus des îles, aide à l'atterrissage, crash en parachute | ✅ |
 | + | Intérieurs, étape 4 : mobilier et ambiances sonores | à venir |
 

@@ -483,10 +483,23 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      volume est un obstacle.
    - **Conduite** : une **petite voiture de course** d'après le modèle du garage (citadine
      verte n° 3, berline bleue n° 5, sportive rouge n° 7 à aileron, les autres à becquet),
-     façon jouet : basse et large, **ailes bombées au-dessus de grosses roues** qui débordent
-     (jantes claires à rayons), bas de caisse et lame avant noirs, bandes de course du nez à
-     la poupe et sur les flancs, numéro, phares ronds, feux stop en bandeau, **deux
-     échappements** d'où sortent les flammes du turbo, pilote casqué. Peinture, vitres,
+     façon jouet (`rendu/bolide.js`) : basse et large, **caisse aux courbes douces** (profils
+     lissés, bords très arrondis), **habitacle couleur caisse avec de vraies vitres**
+     (pare-brise, lunette, vitres latérales, montant central), **ailes évasées** au-dessus de
+     grosses roues qui débordent (**pneus au flanc arrondi, jantes argent à cinq branches,
+     étriers rouges**), bas de caisse, lame avant et diffuseur à ailettes noirs, bandes de
+     course qui épousent le capot et le toit, numéro, lignes de portes, poignées, prise d'air,
+     rétroviseurs sur pied, **calandre en nid d'abeille** cerclée de chrome, plaques
+     « MONEY·G », phares ronds cerclés de chrome avec feux de jour, feux stop en bandeau dans
+     un cadre noir, antenne, **deux échappements** d'où sortent les flammes du turbo.
+     Le **jet ski** : une vague de couleur et le logo « MG·JET » sur les flancs, un liston
+     tout autour du pont, un pare-brise fumé galbé, un tableau de bord à deux cadrans qui
+     s'éclairent la nuit, deux ouïes sur le capot, une selle bicolore à passepoil, des tapis
+     antidérapants, des rétroviseurs sur tige et des ailerons arrière. L'**avion** (pas un
+     modèle réel) : un fuselage lisse avec une bande bleu nuit et l'immatriculation
+     « MG-01 », des **ailes profilées et effilées** à bouts rouges, un empennage effilé, une
+     dérive arrondie frappée d'une étoile, une **hélice à pales vrillées** à bouts jaunes, un
+     capot chromé avec ses échappements, une verrière cerclée de chrome. Peinture, vitres,
      chromes (et ceux du jet ski et de l'avion) **reflètent un petit ciel** préfiltré une
      seule fois (`rendu/reflets.js`, éteint la nuit) : du relief sans ombres ni effets
      coûteux. `tools/apercu-vehicules.html` montre les engins (outil de dev),

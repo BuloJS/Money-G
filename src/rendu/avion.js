@@ -16,84 +16,225 @@ const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, rough
 // Les roues touchent le sol à y = 0 ; le fuselage est centré à cette hauteur.
 export const AXE_AVION = 1.05;
 
+// Un profil d'aile (corde le long de z, épaisseur en y), bord d'attaque rond.
+function profilAile(corde, epaisseur) {
+  const f = new THREE.Shape();
+  const c = corde;
+  const e = epaisseur;
+  f.moveTo(-c / 2, 0);
+  f.bezierCurveTo(-c / 2 + c * 0.25, e * 0.2, c * 0.25, e * 0.55, c / 2 - c * 0.12, e * 0.5);
+  f.quadraticCurveTo(c / 2, e * 0.45, c / 2, 0);
+  f.quadraticCurveTo(c / 2, -e * 0.4, c / 2 - c * 0.12, -e * 0.42);
+  f.bezierCurveTo(c * 0.25, -e * 0.45, -c / 2 + c * 0.25, -e * 0.12, -c / 2, 0);
+  return f;
+}
+
+// Une aile effilée : le profil extrudé sur l'envergure (vers +x), la corde
+// et l'épaisseur diminuant vers le bout, le bord d'attaque en flèche légère.
+function aileEffilee(envergure, cordeRacine, cordeBout, epaisseur, fleche = 0.1) {
+  const geo = new THREE.ExtrudeGeometry(profilAile(1, 1), { depth: envergure, bevelEnabled: false, steps: 6, curveSegments: 8 });
+  // Le profil est dans (x, y) : x deviendra z (la corde), z deviendra x (l'envergure).
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const t = p.getZ(i) / envergure;
+    const corde = cordeRacine + (cordeBout - cordeRacine) * t;
+    const ep = epaisseur * (1 - 0.45 * t);
+    // bord de fuite fixe à l'arrière de la racine, flèche au bord d'attaque
+    p.setXYZ(i, p.getZ(i), p.getY(i) * ep, -p.getX(i) * corde - fleche * t);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function toileAvion(l, h, dessiner) {
+  const c = document.createElement("canvas");
+  c.width = l;
+  c.height = h;
+  dessiner(c.getContext("2d"), l, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 // Le nez vers +z, l'aile gauche (du pilote) vers +x.
 export function construireAvion() {
   const g = new THREE.Group();
-  const rouge = refleter(mat(0xd8392f, { roughness: 0.3, metalness: 0.15 }), 0.9);
-  const blanc = refleter(mat(0xf6f4ee, { roughness: 0.35 }), 0.6);
-  const gris = refleter(mat(0xc9ccd1, { roughness: 0.25, metalness: 0.8 }), 1.1);
+  const rouge = refleter(mat(0xd8392f, { roughness: 0.26, metalness: 0.18 }), 1);
+  const blanc = refleter(mat(0xf6f4ee, { roughness: 0.32 }), 0.7);
+  const gris = refleter(mat(0xc9ccd1, { roughness: 0.22, metalness: 0.85 }), 1.2);
   const noir = mat(0x1d2025, { roughness: 0.8 });
-  const verre = refleter(mat(0x9fd4ee, { roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.45 }), 1.2);
+  const bleuNuit = refleter(mat(0x1f3a63, { roughness: 0.3, metalness: 0.15 }), 0.8);
+  const verre = refleter(mat(0x9fd4ee, { roughness: 0.04, metalness: 0.3, transparent: true, opacity: 0.42 }), 1.3);
 
   // Le fuselage : un profil tourné, rond devant, effilé vers la queue.
-  const profil = [[0, -2.15], [0.12, -2.1], [0.22, -1.4], [0.36, -0.4], [0.44, 0.5], [0.45, 1.2], [0.42, 1.75], [0, 1.78]]
+  const profil = [[0, -2.15], [0.1, -2.12], [0.2, -1.6], [0.3, -0.9], [0.4, -0.1], [0.45, 0.6], [0.455, 1.2], [0.43, 1.6], [0.4, 1.78], [0, 1.8]]
     .map(([r, z]) => new THREE.Vector2(r, z));
-  const geoFuselage = new THREE.LatheGeometry(profil, 18).rotateX(Math.PI / 2);
+  const geoFuselage = new THREE.LatheGeometry(new THREE.SplineCurve(profil).getPoints(40), 32).rotateX(Math.PI / 2);
   geoFuselage.scale(1, 0.92, 1);
   const fuselage = new THREE.Mesh(geoFuselage, rouge);
-  // Une bande blanche autour du fuselage, et le capot moteur gris.
-  const bande = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.37, 0.28, 18).rotateX(Math.PI / 2), blanc);
-  bande.position.z = -0.55;
-  bande.scale.set(1.02, 0.94, 1);
-  const capot = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.44, 0.5, 18).rotateX(Math.PI / 2), gris);
+  // Une bande bleu nuit et un liseré blanc le long des flancs (un ruban
+  // posé sur le fuselage, du capot à la queue), et l'immatriculation.
+  const flancs = new THREE.Mesh(new THREE.LatheGeometry(new THREE.SplineCurve(profil.map((v) => new THREE.Vector2(v.x * 1.012, v.y))).getPoints(40), 32, Math.PI * 0.39, Math.PI * 0.22).rotateX(Math.PI / 2), bleuNuit);
+  flancs.scale.set(1, 0.92, 1);
+  const flancs2 = flancs.clone();
+  flancs2.rotation.z = Math.PI;
+  flancs2.scale.set(1, 0.92, 1);
+  for (const m of [flancs, flancs2]) m.geometry = m.geometry.clone();
+  g.add(fuselage, flancs, flancs2);
+  const immat = new THREE.MeshStandardMaterial({
+    map: toileAvion(256, 64, (c, l, h) => {
+      c.font = "bold 44px system-ui, sans-serif";
+      c.textAlign = "center";
+      c.textBaseline = "middle";
+      c.fillStyle = "#ffffff";
+      c.fillText("MG-01", l / 2, h / 2 + 2);
+    }),
+    transparent: true, roughness: 0.4, side: THREE.DoubleSide,
+  });
+  for (const sx of [-1, 1]) {
+    const texte = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.2), immat);
+    texte.position.set(sx * 0.355, 0.1, -1.05);
+    texte.rotation.y = sx * Math.PI / 2;
+    g.add(texte);
+  }
+  // Le capot moteur chromé, ses échappements, et la casserole rouge.
+  const capot = new THREE.Mesh(new THREE.CylinderGeometry(0.41, 0.45, 0.5, 32, 1, true).rotateX(Math.PI / 2), gris);
   capot.position.z = 1.55;
-  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.36, 14).rotateX(Math.PI / 2), rouge);
-  cone.position.z = 1.98;
-  g.add(fuselage, bande, capot, cone);
+  const levre = new THREE.Mesh(new THREE.TorusGeometry(0.41, 0.03, 8, 32), gris);
+  levre.position.z = 1.8;
+  const cone = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(0.17, 0), new THREE.Vector2(0.15, 0.12), new THREE.Vector2(0.09, 0.27), new THREE.Vector2(0, 0.36)], 20).rotateX(Math.PI / 2), rouge);
+  cone.position.z = 1.84;
+  g.add(capot, levre, cone);
+  for (const sx of [-1, 1]) {
+    for (const k of [0, 1]) {
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.16, 8).rotateX(Math.PI / 2 - 0.4), noir);
+      pot.position.set(sx * 0.42, -0.12 - k * 0.1, 1.38);
+      g.add(pot);
+    }
+  }
+  // Une bande blanche autour du fuselage, derrière la verrière.
+  const bande = new THREE.Mesh(new THREE.CylinderGeometry(0.405, 0.375, 0.22, 32, 1, true).rotateX(Math.PI / 2), blanc);
+  bande.position.z = -0.5;
+  bande.scale.set(1.02, 0.94, 1);
+  g.add(bande);
 
-  // L'hélice : deux pales, et un disque flou quand elle tourne vite.
+  // L'hélice : deux pales vrillées et effilées, et un disque flou quand elle tourne vite.
   const helice = new THREE.Group();
-  helice.position.z = 1.86;
-  for (const s of [-1, 1]) {
-    const pale = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.85, 0.04), noir);
-    pale.position.y = s * 0.45;
-    pale.rotation.y = s * 0.25;
+  helice.position.z = 1.88;
+  const formePale = new THREE.Shape();
+  formePale.moveTo(-0.05, 0.08);
+  formePale.quadraticCurveTo(-0.075, 0.45, -0.04, 0.86);
+  formePale.quadraticCurveTo(0, 0.92, 0.04, 0.86);
+  formePale.quadraticCurveTo(0.065, 0.45, 0.05, 0.08);
+  formePale.closePath();
+  const geoPale = new THREE.ExtrudeGeometry(formePale, { depth: 0.025, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 1, curveSegments: 6 });
+  geoPale.translate(0, 0, -0.0125);
+  {
+    const p = geoPale.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i);
+      const a = 0.5 - y * 0.35; // vrillée : plus inclinée au pied
+      const x = p.getX(i);
+      const z = p.getZ(i);
+      p.setXYZ(i, x * Math.cos(a) - z * Math.sin(a), y, x * Math.sin(a) + z * Math.cos(a));
+    }
+    geoPale.computeVertexNormals();
+  }
+  const boutPale = mat(0xf2c94c, { roughness: 0.5 });
+  for (const s of [0, Math.PI]) {
+    const pale = new THREE.Mesh(geoPale, noir);
+    pale.rotation.z = s;
+    const bout = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.07, 0.03), boutPale);
+    bout.position.y = 0.83;
+    pale.add(bout);
     helice.add(pale);
   }
   const flou = new THREE.Mesh(
-    new THREE.CircleGeometry(0.92, 24),
+    new THREE.CircleGeometry(0.92, 32),
     new THREE.MeshBasicMaterial({ color: 0x2a2d33, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }),
   );
-  flou.position.z = 1.87;
+  flou.position.z = 1.9;
   g.add(helice, flou);
 
-  // Les ailes, basses, un peu relevées vers les bouts, blanches à bouts rouges.
+  // Les ailes, basses, profilées et effilées, un peu relevées vers les bouts,
+  // blanches à bouts rouges, ailerons dessinés.
   const ailes = [];
+  const geoAile = aileEffilee(2.9, 1.15, 0.75, 0.16, 0.12);
+  const geoBout = new THREE.SphereGeometry(0.5, 14, 8);
   for (const s of [-1, 1]) {
     const aile = new THREE.Group();
-    aile.position.set(s * 0.3, -0.28, 0.35);
+    aile.position.set(s * 0.3, -0.28, 0.35 + 0.57);
     aile.rotation.z = s * 0.07;
-    const plan = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.09, 1.05), blanc);
-    plan.position.x = s * 1.45;
-    const bout = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.1, 1.06), rouge);
-    bout.position.x = s * 2.68;
-    aile.add(plan, bout);
+    const plan = new THREE.Mesh(geoAile, blanc);
+    plan.scale.x = s;
+    if (s < 0) plan.material = blanc.clone(), (plan.material.side = THREE.DoubleSide);
+    const bout = new THREE.Mesh(geoBout, rouge);
+    bout.scale.set(0.22, 0.09, 0.74);
+    bout.position.set(s * 2.9, 0, -0.12);
+    // L'aileron : un trait gris le long du bord de fuite, vers le bout.
+    const aileron = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.01, 0.13), gris);
+    aileron.position.set(s * 1.95, 0.03, -0.42);
+    const bandeRouge = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.01, 0.62), rouge);
+    bandeRouge.position.set(s * 2.5, 0.035, -0.12);
+    aile.add(plan, bout, aileron, bandeRouge);
     g.add(aile);
     ailes.push(aile);
   }
-  // L'empennage : le plan horizontal et la dérive rouge.
-  const stab = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.06, 0.55), blanc);
-  stab.position.set(0, 0.05, -1.85);
+  // L'empennage : le plan horizontal effilé et la dérive rouge arrondie.
+  for (const s of [-1, 1]) {
+    const stab = new THREE.Mesh(aileEffilee(1.05, 0.6, 0.38, 0.07, 0.08), blanc);
+    stab.scale.x = s;
+    if (s < 0) stab.material = blanc.clone(), (stab.material.side = THREE.DoubleSide);
+    stab.position.set(0, 0.05, -1.55);
+    g.add(stab);
+  }
   const formeDerive = new THREE.Shape();
   formeDerive.moveTo(0, 0);
-  formeDerive.lineTo(0.75, 0);
-  formeDerive.lineTo(0.55, 0.8);
-  formeDerive.lineTo(0.15, 0.8);
-  formeDerive.closePath();
-  const derive = new THREE.Mesh(new THREE.ExtrudeGeometry(formeDerive, { depth: 0.06, bevelEnabled: false }), rouge);
+  formeDerive.lineTo(0.85, 0);
+  formeDerive.quadraticCurveTo(0.5, 0.35, 0.42, 0.82);
+  formeDerive.quadraticCurveTo(0.3, 0.92, 0.12, 0.84);
+  formeDerive.quadraticCurveTo(0.05, 0.4, 0, 0);
+  const derive = new THREE.Mesh(new THREE.ExtrudeGeometry(formeDerive, { depth: 0.04, bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.02, bevelSegments: 2, curveSegments: 10 }), rouge);
   derive.rotation.y = Math.PI / 2;
-  derive.position.set(0.03, 0.1, -1.4);
-  g.add(stab, derive);
+  derive.position.set(0.02, 0.12, -1.3);
+  // Une étoile blanche (le logo de l'île) sur la dérive, des deux côtés.
+  const etoile = new THREE.MeshStandardMaterial({
+    map: toileAvion(64, 64, (c) => {
+      c.fillStyle = "#fff";
+      c.beginPath();
+      for (let k = 0; k < 10; k++) {
+        const r = k % 2 ? 12 : 28;
+        const a = -Math.PI / 2 + (k * Math.PI) / 5;
+        c.lineTo(32 + Math.cos(a) * r, 34 + Math.sin(a) * r);
+      }
+      c.fill();
+    }),
+    transparent: true, roughness: 0.4, side: THREE.DoubleSide,
+  });
+  for (const sx of [-1, 1]) {
+    const e = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.32), etoile);
+    e.position.set(sx * 0.065, 0.5, -1.72);
+    e.rotation.y = sx * Math.PI / 2;
+    g.add(e);
+  }
+  g.add(derive);
 
-  // La verrière et le pilote casqué.
-  const verriere = new THREE.Mesh(new THREE.SphereGeometry(0.36, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), verre);
+  // La verrière (cadre chromé) et le pilote casqué.
+  const verriere = new THREE.Mesh(new THREE.SphereGeometry(0.36, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), verre);
   verriere.scale.set(0.95, 0.9, 1.6);
   verriere.position.set(0, 0.32, 0.25);
-  const casque = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), mat(0xf2c94c, { roughness: 0.4 }));
+  const cadre = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.022, 6, 24, Math.PI), gris);
+  cadre.scale.set(0.95, 0.9, 1);
+  cadre.position.set(0, 0.32, 0.3);
+  const cadreLong = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.018, 6, 24, Math.PI), gris);
+  cadreLong.rotation.y = Math.PI / 2;
+  cadreLong.scale.set(1.6, 0.9, 1);
+  cadreLong.position.set(0, 0.32, 0.25);
+  const casque = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 12), mat(0xf2c94c, { roughness: 0.35 }));
   casque.position.set(0, 0.5, 0.15);
   const visiere = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.06, 0.06), noir);
   visiere.position.set(0, 0.52, 0.28);
-  g.add(verriere, casque, visiere);
+  g.add(verriere, cadre, cadreLong, casque, visiere);
 
   // Le train : deux jambes sous les ailes, et la roulette de queue.
   const geoRoue = new THREE.CylinderGeometry(0.22, 0.22, 0.14, 14).rotateZ(Math.PI / 2);

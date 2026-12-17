@@ -50,6 +50,66 @@ function geometrieCoque() {
   return geo;
 }
 
+const lisse = (color, roughness = 0.5) => new THREE.MeshStandardMaterial({ color, roughness });
+const blancLisse = new THREE.MeshStandardMaterial({ color: 0xf7f7f2, roughness: 0.35, side: THREE.DoubleSide });
+
+// Une forme plate dans le plan (z, y), posée contre un flanc en x.
+function plaque(points, x) {
+  const geo = new THREE.ShapeGeometry(new THREE.Shape(points.map(([z, y]) => new THREE.Vector2(z, y))));
+  geo.rotateY(-Math.PI / 2);
+  geo.translate(x, 0, 0);
+  return geo;
+}
+
+// Le contour de la coque vu de dessus, poussé vers l'extérieur de `d` : [x, z].
+function contourDecale(d) {
+  const pts = contourCoque().getPoints(40).map((p) => [p.x, p.y]);
+  if (Math.hypot(pts[0][0] - pts.at(-1)[0], pts[0][1] - pts.at(-1)[1]) < 1e-6) pts.pop();
+  return pts.map(([x, z], i) => {
+    const [xa, za] = pts[(i - 1 + pts.length) % pts.length];
+    const [xb, zb] = pts[(i + 1) % pts.length];
+    let nx = zb - za;
+    let nz = -(xb - xa);
+    const n = Math.hypot(nx, nz) || 1;
+    nx /= n;
+    nz /= n;
+    // Vers l'extérieur : du même côté que le point, vu du centre.
+    if (nx * x + nz * (z - 0.05) < 0) {
+      nx = -nx;
+      nz = -nz;
+    }
+    return [x + nx * d, z + nz * d];
+  });
+}
+
+function toileJet(l, h, dessiner) {
+  const c = document.createElement("canvas");
+  c.width = l;
+  c.height = h;
+  dessiner(c.getContext("2d"), l, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+let tapisT = null;
+const textureTapis = () => (tapisT ??= toileJet(32, 128, (c, l, h) => {
+  c.fillStyle = "#202329";
+  c.fillRect(0, 0, l, h);
+  c.fillStyle = "#3a3f48";
+  for (let y = 2; y < h; y += 6) c.fillRect(2, y, l - 4, 2);
+}));
+let logoT = null;
+const textureLogo = () => (logoT ??= toileJet(128, 40, (c, l, h) => {
+  c.font = "italic bold 30px system-ui, sans-serif";
+  c.textAlign = "center";
+  c.textBaseline = "middle";
+  c.lineWidth = 5;
+  c.strokeStyle = "#1b1d22";
+  c.strokeText("MG·JET", l / 2, h / 2 + 1);
+  c.fillStyle = "#ffffff";
+  c.fillText("MG·JET", l / 2, h / 2 + 1);
+}));
+
 export function construireJetski({ pilote = false, couleur = PEINTURE } = {}) {
   const g = new THREE.Group();
   const peinture = refleter(new THREE.MeshStandardMaterial({ color: couleur, roughness: 0.3, metalness: 0.15 }), 0.9);
@@ -63,17 +123,44 @@ export function construireJetski({ pilote = false, couleur = PEINTURE } = {}) {
   const capot = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), peinture);
   capot.scale.set(1.15, 0.6, 1.5);
   capot.position.set(0, 0.44, 0.55);
+  // Pare-brise fumé, galbé (un morceau de cylindre incliné).
   const parebrise = new THREE.Mesh(
-    new THREE.BoxGeometry(0.42, 0.14, 0.03),
-    refleter(new THREE.MeshStandardMaterial({ color: 0x1f3442, roughness: 0.1, metalness: 0.5, transparent: true, opacity: 0.8 }), 1.2),
+    new THREE.CylinderGeometry(0.34, 0.34, 0.17, 18, 1, true, -0.62, 1.24),
+    refleter(new THREE.MeshStandardMaterial({ color: 0x1f3442, roughness: 0.08, metalness: 0.5, transparent: true, opacity: 0.78, side: THREE.DoubleSide }), 1.3),
   );
-  parebrise.position.set(0, 0.66, 0.36);
-  parebrise.rotation.x = -0.6;
-  // Selle longue et rembourrée.
-  const selle = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.62, 4, 10), sombre);
+  parebrise.position.set(0, 0.66, 0.06);
+  parebrise.rotation.x = -0.55;
+  // Tableau de bord : un bloc sombre, deux cadrans qui s'éclairent la nuit.
+  const tableau = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.06, 0.1), lisse(0x1b1e24, 0.5));
+  tableau.position.set(0, 0.67, 0.27);
+  tableau.rotation.x = -0.5;
+  const cadran = new THREE.MeshStandardMaterial({ color: 0x9fe8ff, emissive: 0x58d6ff, emissiveIntensity: 0.5 });
+  for (const s of [-1, 1]) {
+    const c = new THREE.Mesh(new THREE.CircleGeometry(0.03, 14), cadran);
+    c.position.set(s * 0.06, 0.705, 0.285);
+    c.rotation.x = -0.5 - Math.PI / 2 + Math.PI / 2 - 1.07;
+    g.add(c);
+  }
+  // Deux ouïes sur le capot.
+  for (const s of [-1, 1]) {
+    const ouie = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.02, 0.16), lisse(0x15181d, 0.8));
+    ouie.position.set(s * 0.15, 0.6, 0.62);
+    ouie.rotation.x = 0.25;
+    g.add(ouie);
+  }
+  // Selle longue et rembourrée, deux tons, liseré clair.
+  const selle = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.62, 6, 14), lisse(0x1d2026, 0.75));
   selle.rotation.x = Math.PI / 2;
   selle.scale.set(1.15, 1, 0.75);
   selle.position.set(0, 0.6, -0.35);
+  const bandeSelle = new THREE.Mesh(new THREE.CapsuleGeometry(0.152, 0.3, 6, 14), peinture);
+  bandeSelle.rotation.x = Math.PI / 2;
+  bandeSelle.scale.set(1.16, 1, 0.76);
+  bandeSelle.position.set(0, 0.6, -0.44);
+  const passepoil = new THREE.Mesh(new THREE.TorusGeometry(0.155, 0.012, 6, 20), lisse(0xd9dde2, 0.4));
+  passepoil.scale.set(1.15, 0.75, 1);
+  passepoil.position.set(0, 0.6, -0.04);
+  g.add(tableau, bandeSelle, passepoil);
   // Colonne, guidon chromé et poignées.
   const colonne = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.3, 8), sombre);
   colonne.position.set(0, 0.7, 0.2);
@@ -87,23 +174,42 @@ export function construireJetski({ pilote = false, couleur = PEINTURE } = {}) {
     poignee.position.set(s * 0.3, 0.84, 0.15);
     g.add(poignee);
   }
-  // Flancs : une large bande de couleur qui remonte vers le nez, un liseré
-  // blanc, un bourrelet sombre en bas ; tapis noirs de chaque côté de la selle.
-  for (const s of [-1, 1]) {
-    const bande = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.1, 1.15), peinture);
-    bande.position.set(s * 0.495, 0.27, -0.35);
-    bande.rotation.x = -0.05;
-    const lisere = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.025, 1.15), blanc);
-    lisere.position.set(s * 0.5, 0.35, -0.33);
-    lisere.rotation.x = -0.05;
-    const bourrelet = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 1.1), sombre);
-    bourrelet.position.set(s * 0.485, 0.19, -0.4);
-    const tapis = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.02, 0.75), sombre);
-    tapis.position.set(s * 0.29, 0.49, -0.42);
-    const retro = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.05, 0.02), sombre);
-    retro.position.set(s * 0.24, 0.95, 0.2);
-    g.add(bande, lisere, bourrelet, tapis, retro);
+  // Flancs : une vague de couleur qui remonte vers le nez, un liseré blanc,
+  // le logo ; tapis antidérapants de chaque côté de la selle.
+  const vague = [];
+  for (let k = 0; k <= 24; k++) {
+    const t = k / 24;
+    vague.push([-0.98 + t * 1.12, 0.16 + 0.05 * t + 0.035 * Math.sin(t * Math.PI * 1.5)]);
   }
+  const forme = (bas, haut) => [...vague.map(([z, y]) => [z, y + bas]), ...vague.slice().reverse().map(([z, y]) => [z, y + haut + 0.05 * (z + 0.98)])];
+  const tapisMat = new THREE.MeshStandardMaterial({ map: textureTapis(), roughness: 0.95 });
+  const logo = new THREE.MeshStandardMaterial({ map: textureLogo(), transparent: true, roughness: 0.4, side: THREE.DoubleSide });
+  const peintureFlanc = refleter(peinture.clone(), 0.9);
+  peintureFlanc.side = THREE.DoubleSide;
+  for (const s of [-1, 1]) {
+    const x = s * 0.503;
+    const bande = new THREE.Mesh(plaque(forme(0.02, 0.09), x), peintureFlanc);
+    const lisere = new THREE.Mesh(plaque(forme(0.11, 0.125), x), blancLisse);
+    const sigle = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.085), logo);
+    sigle.position.set(x + s * 0.002, 0.25, -0.3);
+    sigle.rotation.y = s * Math.PI / 2;
+    const tapis = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.02, 0.75), tapisMat);
+    tapis.position.set(s * 0.29, 0.49, -0.42);
+    // Rétroviseur sur une tige.
+    const tige = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.14, 5), sombre);
+    tige.position.set(s * 0.2, 0.86, 0.24);
+    tige.rotation.z = s * 0.6;
+    const retro = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), lisse(0x1b1e24, 0.4));
+    retro.scale.set(1.4, 0.8, 0.5);
+    retro.position.set(s * 0.26, 0.92, 0.24);
+    // Aileron de stabilité à l'arrière, sous la ligne de flottaison.
+    const aileron = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.06, 0.26), sombre);
+    aileron.position.set(s * 0.47, 0.12, -0.86);
+    g.add(bande, lisere, sigle, tapis, tige, retro, aileron);
+  }
+  // Le liston : un jonc sombre tout autour du pont.
+  const liston = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(contourDecale(0.052).map(([x, z]) => new THREE.Vector3(x, 0.385, z)), true), 120, 0.022, 6, true), lisse(0x2a2e35, 0.5));
+  g.add(liston);
   // À l'arrière : la tuyère du jet et une poignée chromée.
   const tuyere = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.14, 12).rotateX(Math.PI / 2), sombre);
   tuyere.position.set(0, 0.17, -1.08);
