@@ -18,6 +18,7 @@ import {
 import { classement } from "../core/souterrain.js";
 import { creerCombat } from "./combat.js";
 import { creerDecorZones } from "./decorSouterrain.js";
+import { SURFACE, creerPlafond } from "./plafondSouterrain.js";
 import { construireBolide, ROUE } from "./bolide.js";
 import { construireEngin } from "./engins.js";
 import { creerParticules } from "./jetski.js";
@@ -440,8 +441,9 @@ function construireCaverne() {
     const c = (hasard() < 0.5 ? -1 : 1) * (40 + hasard() * 120);
     const q = versMonde(s, c);
     const r = 4 + hasard() * 9;
-    const pilier = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.8, r, 200, 7), roche);
-    pilier.position.set(q.x, 20, q.z);
+    // Du fond du vide jusqu'à la surface de la mer.
+    const pilier = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.8, r, SURFACE + 80, 7), roche);
+    pilier.position.set(q.x, (SURFACE - 80) / 2, q.z);
     pilier.rotation.y = hasard() * 3;
     g.add(pilier);
     const anneau = new THREE.Mesh(new THREE.TorusGeometry(r * 0.92, 0.25, 6, 7), bande);
@@ -467,8 +469,11 @@ function construireCaverne() {
   // Le décor des coins vides : tunnel néon, drones, cascades, planète.
   const zones = creerDecorZones();
   g.add(zones);
+  // Le plafond : la mer vue d'en dessous, le dessous des îles, le puits.
+  const plafond = creerPlafond();
+  g.add(plafond);
 
-  g.userData = { feux, cerceaux, chevrons, tubes, zones };
+  g.userData = { feux, cerceaux, chevrons, tubes, zones, plafond };
   return g;
 }
 
@@ -961,6 +966,7 @@ export function creerCourse() {
       for (const tu of decor.userData.tubes) tu.offset.x = -(t * 0.6) % 1;
       for (const c of decor.userData.cerceaux) c.material.color.setHSL(0.86, 1, 0.55 + 0.15 * Math.sin(t * 6));
       decor.userData.zones.userData.animer(t, dt, camera);
+      decor.userData.plafond.userData.animer(t, dt, camera);
     }
     rendu.animer(dt, t, combat, armes, moiId);
     cadrer(dt);

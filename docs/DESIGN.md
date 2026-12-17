@@ -810,6 +810,16 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      (pour inviter à y monter) et des **cascades de lumière** qui tombent dans le vide ;
      au loin, une **grosse planète à anneau** et sa lune, toujours à la même place dans le
      ciel (`rendu/decorSouterrain.js`).
+   - **Le plafond : sous la mer.** À 200 m au-dessus de la piste, la **surface de la mer
+     vue d'en dessous** (claire, plus vive juste au-dessus de soi, des reflets qui
+     ondulent), une coupole bleutée qui plonge dans le noir du vide à l'horizon, des
+     **rayons de soleil** qui descendent. On y voit **le dessous de nos îles**, à leur
+     vraie place et agrandies ×4 : masses de roche moussue qui pendent, stalactites,
+     liseré de sable ; l'île du circuit est juste au-dessus du départ, le village droit
+     devant, l'île secrète à côté. Du dessous de l'île du circuit descend **le puits**
+     (un tube de lumière, des anneaux qui tombent) par où l'on est arrivé. Des bancs de
+     poissons tournent sous la surface ; les piliers de roche montent du vide jusqu'à
+     elle ; la planète se lève sur l'horizon néon (`rendu/plafondSouterrain.js`).
    - **Conduite** : la même pour tous les engins (108 km/h, 140 au boost, 148 sur un
      accélérateur) ; ↑/Z accélère, un côté tourne, les deux freinent (et font déraper à
      haute vitesse) ; 🚀 marche aussi en l'air. **En l'air**, les côtés ne tournent qu'à

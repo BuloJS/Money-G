@@ -5,7 +5,8 @@
 //   des vagues et des drones qui balaient la piste de leur projecteur ;
 // - dans la grande ligne droite, des flèches qui courent sur les murs (pour
 //   inviter à monter dessus) et des cascades de lumière de part et d'autre ;
-// - dans le vide, une grosse planète à anneau et sa lune, toujours au loin.
+// - dans le vide, une grosse planète à anneau et sa lune, qui se lève sur
+//   l'horizon néon, toujours au loin.
 
 import * as THREE from "three";
 import { PISTE, hautMur, hauteurBanc, profil, versMonde } from "../core/souterrain.js";
@@ -330,9 +331,10 @@ export function creerDecorZones() {
     planete.renderOrder = -1;
   }
   g.add(planete);
-  // Elle reste à la même place dans le ciel, quoi qu'on fasse (comme les
-  // étoiles), devant le départ, un peu à gauche, au-dessus de l'horizon.
-  const direction = new THREE.Vector3(-0.62, 0.3, 0.72).normalize().multiplyScalar(900);
+  // Elle reste à la même place, quoi qu'on fasse (comme les étoiles), devant
+  // le départ, un peu à gauche, posée sur l'horizon néon du vide (la mer est
+  // au-dessus) : on en voit le haut se lever derrière la grille.
+  const direction = new THREE.Vector3(-0.62, 0.06, 0.72).normalize().multiplyScalar(900);
   const suivre = (camera) => planete.position.copy(camera.position).add(direction);
   animations.push((t) => {
     planete.userData.boule.rotation.y = t * 0.02;
