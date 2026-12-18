@@ -395,6 +395,27 @@ test("⤴ au sol : un saut bien haut, sans salto possible (pas de boost gratuit)
   assert.ok(e.boost <= boost + 0.05);
 });
 
+test("⤴ sur un mur relevé, au boost : le bond part quand même, et l'on ne passe pas par-dessus le mur", () => {
+  const DEMI = COURSE.largeur / 2;
+  const RIEN = { gaz: true, frein: false, gauche: false, droite: false, boost: true, saut: false };
+  for (const c of [-1, 1]) {
+    for (const d of [1, 4, 7]) {
+      const lat = c * (DEMI + d);
+      const q = versMonde(250, lat);
+      const r = surPiste(q.x, q.z);
+      let e = { ...nouveauBolide("voiture"), x: q.x, z: q.z, y: hauteurPiste(250, lat), cap: q.cap, dir: q.cap, v: 32, i: r.i, s: r.s, lat: r.lat, boucle: null, tSol: 1 };
+      const res = pasCourse(e, { ...RIEN, saut: true }, 1 / 60);
+      e = res.etat;
+      assert.ok(res.evenements.some((v) => v.type === "envol" && v.quoi === "bond"), `lat ${lat}`);
+      for (let k = 0; k < 180 && e.enLair; k++) {
+        e = pasCourse(e, RIEN, 1 / 60).etat;
+        assert.ok(Math.abs(e.lat) <= DEMI + PISTE.banc.large, `sorti à lat ${e.lat}`);
+      }
+      assert.ok(!e.enLair && e.chute === 0, `lat ${lat} : chute ${e.chute}`);
+    }
+  }
+});
+
 test("un bond juste avant la lèvre : la catapulte lance quand même, et le salto revient", () => {
   const g = PISTE.sauts[0];
   const s0 = g.a - 6;

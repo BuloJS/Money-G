@@ -516,7 +516,7 @@ function pas(e0, entrees0, dt, autres, bloque, evenements) {
     // (Au bout du méga-saut, qui porte loin, le filet est plus large.)
     const finSaut = SAUTS.find((g) => e.s > g.a + g.n && e.s < g.a + g.n + 70);
     const dedans = Math.abs(latAvant) < bord + 1 || (finSaut && Math.abs(e.lat) < bord + (finSaut.mega ? 18 : 9));
-    // (Lancé par un geyser, bien plus haut que les murs : une vitre retient.)
+    // (Lancé par un geyser, ou d'un bond depuis le mur : une vitre retient.)
     if (Math.abs(e.lat) > bord && dedans && (e.y < profil(e.s) + hautMur() || e.geyser)) {
       const signe = Math.sign(e.lat);
       const p = versMonde(e.s, signe * bord);
@@ -593,9 +593,16 @@ function pas(e0, entrees0, dt, autres, bloque, evenements) {
         evenements.push({ type: "passage" });
       }
     }
-    // ⤴ au sol : un saut (au milieu de la piste, pas sur un mur relevé).
-    if (!e.enLair && entrees.saut && !e.boucle && !e.tube && e.tSol > 0.15 && Math.abs(e.lat) < DEMI - 0.5) {
+    // ⤴ au sol : un saut, partout, même sur un mur relevé (à fond, au boost,
+    // on y monte souvent dans les virages). Depuis le mur, le bond repart un
+    // peu vers le milieu, et une vitre retient au-dessus du mur.
+    if (!e.enLair && entrees.saut && !e.boucle && !e.tube && e.tSol > 0.15) {
       decoller(e, COURSE.bond, evenements, "bond");
+      if (Math.abs(e.lat) >= DEMI - 0.5) {
+        e.geyser = true;
+        e.dir = angle(e.dir + Math.sign(e.lat) * 0.1);
+        e.cap = angle(e.cap + Math.sign(e.lat) * 0.1);
+      }
     }
   } else {
     e.vy -= G * dt;
