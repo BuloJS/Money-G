@@ -239,5 +239,5 @@ export function creerCombat(scene) {
     balles.vider();
   }
 
-  return { animer, exploser, tracer, fumer, mitrailler, vider };
+  return { animer, exploser, tracer, fumer, mitrailler, modeleTir, vider };
 }

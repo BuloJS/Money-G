@@ -59,3 +59,19 @@ test("les messages des armes : un tir vérifié, signé par son auteur", async (
   assert.equal(lireMessage("go", { id: "abcdef12", partie: 2, joueurs: [] }).armes, true);
   assert.equal(lireMessage("go", { id: "abcdef12", partie: 2, joueurs: [], armes: false }).armes, false);
 });
+
+test("les messages du vol libre : position sur l'île, missile signé, avion abattu, revanche", () => {
+  const pos = lireMessage("pos", { id: "abcdef1234", x: 10, y: 40, z: -5, ile: 1, phase: "parachute", tire: 1, para: { x: 1, y: 2, z: 3, cap: 0.5, ouvert: 1, autre: "x" } });
+  assert.equal(pos.ile, true);
+  assert.equal(pos.phase, "parachute");
+  assert.deepEqual(pos.para, { x: 1, y: 2, z: 3, cap: 0.5, ouvert: true });
+  assert.equal(lireMessage("pos", { id: "abcdef1234", phase: "<script>" }).phase, "vol");
+  assert.equal(lireMessage("pos", { id: "abcdef1234" }).ile, false);
+  const tir = lireMessage("tirvol", { id: "abcdef1234", pid: "abcdef1234-3", x: 1, y: 2, z: 3, vx: 70, vy: 1e9, vz: 0 });
+  assert.equal(tir.pid, "abcdef1234-3");
+  assert.equal(tir.vy, 0);
+  assert.equal(lireMessage("tirvol", { id: "abcdef1234", pid: "zzzzzz9999-3" }), null, "signé par son auteur");
+  assert.deepEqual(lireMessage("boumvol", { id: "abcdef1234", pid: "zzzzzz9999-3", par: "zzzzzz9999", partie: 2 }), { id: "abcdef1234", partie: 2, pid: "zzzzzz9999-3", par: "zzzzzz9999" });
+  assert.equal(lireMessage("boumvol", { id: "abcdef1234", par: "??" }).par, null);
+  assert.equal(lireMessage("revanche", { id: "abcdef1234", dans: 99 }).dans, 10);
+});

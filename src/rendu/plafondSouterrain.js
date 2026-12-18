@@ -221,7 +221,7 @@ export function creerPlafond() {
   const C = PISTE.cheminee;
   const bas = C.bas - 14;
   const H = C.haut + 8 - bas;
-  const R = C.rayon + 4;
+  const R = C.paroi + 0.6;
   const lave = toile(4, 128, (x, l, h) => {
     const d = x.createLinearGradient(0, 0, 0, h);
     d.addColorStop(0, "rgba(255,210,90,0.75)");
@@ -236,6 +236,36 @@ export function creerPlafond() {
   );
   puits.position.set(C.x, bas + H / 2, C.z);
   g.add(puits);
+  // La paroi, vue de l'intérieur : de la roche sombre veinée de lave (opaque :
+  // dans le puits, on ne voit que lui).
+  const veines = toile(256, 256, (x, l, h) => {
+    x.fillStyle = "#2a1512";
+    x.fillRect(0, 0, l, h);
+    for (let k = 0; k < 700; k++) {
+      const v = 30 + hasard() * 40;
+      x.fillStyle = `rgba(${v + 20},${v * 0.5},${v * 0.4},0.6)`;
+      x.fillRect(hasard() * l, hasard() * h, 3, 3);
+    }
+    x.lineWidth = 3;
+    for (let k = 0; k < 14; k++) {
+      x.strokeStyle = `rgba(255,${110 + hasard() * 80},40,${0.5 + hasard() * 0.4})`;
+      x.beginPath();
+      let px = hasard() * l;
+      let py = 0;
+      x.moveTo(px, py);
+      while (py < h) {
+        px += (hasard() - 0.5) * 26;
+        py += 10 + hasard() * 20;
+        x.lineTo(px, py);
+      }
+      x.stroke();
+    }
+  });
+  veines.wrapS = veines.wrapT = THREE.RepeatWrapping;
+  veines.repeat.set(4, H / 30);
+  const paroi = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.4, R + 0.4, H, 32, 1, true), new THREE.MeshBasicMaterial({ map: veines, side: THREE.BackSide, fog: false }));
+  paroi.position.copy(puits.position);
+  g.add(paroi);
   // La roche autour : un cône renversé qui pend sous l'île, ouvert en bas.
   const cone = new THREE.Mesh(
     new THREE.CylinderGeometry(R + 26, R + 2, H * 0.55, 14, 1, true),

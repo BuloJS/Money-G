@@ -326,7 +326,8 @@ export function pasCombat(c, voitures, dt, t) {
 // les tirs des autres, reçus avec leur position, touchent nos bolides).
 // Renvoie les événements : { type: "arme" } quand un missile est prêt,
 // { type: "boum", arme: "canon", touches } quand une rafale fait vriller.
-export const enAvion = (e) => !!e?.avion && e.fini === null;
+// (Pas dans la cheminée : on y grimpe, on ne s'y bat pas.)
+export const enAvion = (e) => !!e?.avion && !e.cheminee && e.fini === null;
 export function dansLaMire(tireur, cible) {
   const C = REGLES.canon;
   const d = cible.s - tireur.s;
@@ -400,6 +401,14 @@ export function nouveauRobot(id, hasard = Math.random) {
 
 // Les commandes d'un robot (et s'il tire). `joueur` : l'état du joueur.
 export function piloteRobot(r, e, joueur, voitures, t, dt, hasard = Math.random) {
+  // Dans la cheminée : il tourne autour du puits pour éviter le prochain rocher.
+  if (e.cheminee) {
+    const C = PISTE.cheminee;
+    const a = e.cheminee.a;
+    const r2 = C.rochers.find((o) => o.y > e.y && o.y < e.y + 14 && Math.abs(angle(a - o.a)) < o.large + 0.3);
+    const d = r2 ? angle(a - r2.a) : 0;
+    return { gaz: false, frein: false, monte: false, saut: false, arme: false, boost: e.boost > 0.3 && hasard() < 0.5, gauche: !!r2 && d < 0, droite: !!r2 && d >= 0 };
+  }
   if (t > r.prochain) {
     r.voie = (hasard() - 0.5) * 16;
     r.prochain = t + 1.5 + hasard() * 3;

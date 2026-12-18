@@ -11,7 +11,7 @@
 // unités en mètres et secondes ; cap 0 vers +z, la droite vers -x (comme la
 // voiture de l'île).
 
-import { volcan } from "./dessous.js";
+import { SURFACE, volcan } from "./dessous.js";
 
 export const ECHELLE = 0.44;
 const VOLCAN = volcan();
@@ -217,11 +217,19 @@ export function hauteurVol(s) {
 const ANNEAUX = [[60, 0, 0], [200, -6, 0], [300, 5, -3], [380, -5, 3], [470, 0, -2], [560, 6, 4], [700, -6, 0], [800, 4, -4], [930, -2, 3], [1030, 3, 0]]
   .filter(([d]) => VOL.debut + d < T.L - 40)
   .map(([d, lat, dy]) => ({ s: VOL.debut + d, lat, dy, y: hauteurVol(VOL.debut + d) + dy }));
-// L'arrivée : la bouche de la cheminée du volcan, au bout du couloir.
-// Passée la ligne, l'avion tourne dans la cheminée ; ⤴ tenu pour y monter
-// (lâché, il monte doucement) ; en haut, on ressort du cratère, sur l'île.
-const ARRIVEE = T.L - 20;
-const CHEMINEE = { ...versMonde(T.L), bas: hauteurVol(T.L), haut: VOLCAN.bas, rayon: 7, monte: 22, flotte: 2.5 };
+// Au bout du couloir, la bouche de la cheminée du volcan : un puits
+// vertical qui monte à travers la roche de l'île. L'avion y grimpe tout seul,
+// le nez vers le ciel ; ← → le font tourner autour du puits, pour éviter les
+// rochers en saillie (touché : il vrille et ralentit). Des anneaux donnent
+// le boost. L'arrivée : la sortie du cratère, tout en haut.
+const ENTREE = T.L - 20;
+const ARRIVEE = ENTREE; // (la ligne dessinée au sol : la course finit en haut du puits)
+const CHEMINEE = (() => {
+  const C = { ...versMonde(T.L), bas: hauteurVol(T.L), haut: SURFACE - 8, rayon: 5, paroi: 9, monte: 11, boost: 6, elan: 7, tour: 1.7, ralenti: 2 };
+  C.rochers = [[15, 0.3], [27, 2.6], [39, 4.9], [51, 1.2], [63, 3.6], [75, 5.8]].map(([d, a]) => ({ y: C.bas + d, a, large: 0.85 }));
+  C.anneaux = [[21, 4.4], [45, 3], [69, 1]].map(([d, a]) => ({ y: C.bas + d, a, large: 0.5 }));
+  return C;
+})();
 
 // Les points de passage : chaque début de plateforme et tous les 100 m.
 const PASSAGES = (() => {
@@ -236,7 +244,7 @@ export const PISTE = {
   ...T, largeur: COURSE.largeur, sauts: SAUTS, pont: PONT, bosses: BOSSES, ondes: ONDES, boucles: BOUCLES,
   pads: PADS, banc: BANC, depart: DEPART, arrivee: ARRIVEE, passages: PASSAGES, rampe: RAMPE,
   relais: RELAIS, vagues: VAGUES, geysers: GEYSERS, secret: SECRET, bouees: BOUEES,
-  vol: VOL, transfo: TRANSFO, anneaux: ANNEAUX, cheminee: CHEMINEE, volcan: VOLCAN,
+  vol: VOL, transfo: TRANSFO, anneaux: ANNEAUX, cheminee: CHEMINEE, volcan: VOLCAN, entree: ENTREE,
 };
 
 export function surPlateforme(s) {
@@ -457,7 +465,7 @@ function pas(e0, entrees0, dt, autres, bloque, evenements) {
   e.pad = Math.max(0, e.pad - dt);
 
   // La manche en avion (et la cheminée du volcan, après l'arrivée).
-  if (e.avion) return e.cheminee ? cheminer(e, entrees, dt, evenements) : piloter(e, entrees, dt, autres, evenements);
+  if (e.avion) return e.cheminee ? grimper(e, entrees, dt, evenements) : piloter(e, entrees, dt, autres, evenements);
 
   if (e.chute > 0) {
     // Tombé dans le vide : un instant de chute, puis on repart du dernier passage.
@@ -775,39 +783,70 @@ function piloter(e, entrees, dt, autres, evenements) {
       evenements.push({ type: "anneau" });
     }
   }
-  // L'arrivée : la bouche de la cheminée (sur toute la largeur du couloir).
-  if (e.fini === null && sAvant < ARRIVEE && e.s >= ARRIVEE) {
-    e.fini = e.temps;
-    evenements.push({ type: "arrivee", temps: e.temps });
+  // La bouche de la cheminée (sur toute la largeur du couloir) : on y entre.
+  if (sAvant < ENTREE && e.s >= ENTREE) {
     const a = Math.atan2(e.z - CHEMINEE.z, e.x - CHEMINEE.x);
-    e.cheminee = { a, r: Math.max(CHEMINEE.rayon, Math.hypot(e.x - CHEMINEE.x, e.z - CHEMINEE.z)) };
+    e.cheminee = { a, r: Math.hypot(e.x - CHEMINEE.x, e.z - CHEMINEE.z) };
+    e.vy = Math.max(e.vy, 4);
+    evenements.push({ type: "cheminee" });
   }
   return e;
 }
 
-// Dans la cheminée du volcan : l'avion tourne en spirale ; ⤴ tenu, il monte
-// vite (lâché, il monte doucement). En haut, on ressort du cratère.
-function cheminer(e, entrees, dt, evenements) {
+// Dans la cheminée du volcan : l'avion grimpe tout seul le long de la paroi,
+// le dos tourné vers l'axe du puits ; un côté pour tourner autour.
+function grimper(e, entrees, dt, evenements) {
   const C = CHEMINEE;
   const ch = { ...e.cheminee };
-  ch.r += (C.rayon - ch.r) * Math.min(1, dt * 1.5);
-  ch.a += ((e.v * 0.45) / Math.max(4, ch.r)) * dt;
-  e.v += (VOL.vitesse * 0.6 - e.v) * Math.min(1, dt);
-  const ax = e.x;
-  const az = e.z;
+  ch.r += (C.rayon - ch.r) * Math.min(1, dt * 2.5);
+  const sens = entrees.gauche && entrees.droite ? 0 : (entrees.droite ? 1 : 0) - (entrees.gauche ? 1 : 0);
+  ch.a = angle(ch.a + sens * C.tour * dt); // (→ : vers la droite de l'image)
+  const cible = e.touche > 0 ? C.ralenti : C.monte + (e.booste ? C.boost : 0) + (e.pad > 0 ? C.elan : 0);
+  e.vy += (cible - e.vy) * Math.min(1, dt * 3);
+  const yAvant = e.y;
+  e.y += e.vy * dt;
   e.x = C.x + Math.cos(ch.a) * ch.r;
   e.z = C.z + Math.sin(ch.a) * ch.r;
-  e.cap = e.dir = Math.atan2(e.x - ax, e.z - az);
-  e.vy = entrees.monte ? C.monte : C.flotte;
-  e.y += e.vy * dt;
-  e.tangage += (0.35 - e.tangage) * Math.min(1, dt * 3);
-  e.roulis += (0.55 - e.roulis) * Math.min(1, dt * 3);
+  // Le nez vers le ciel, le ventre vers la paroi.
+  e.cap = e.dir = Math.atan2(Math.cos(ch.a), Math.sin(ch.a));
+  e.tangage += (1.25 - e.tangage) * Math.min(1, dt * 3);
+  e.roulis += (sens * 0.45 - e.roulis) * Math.min(1, dt * 4);
+  e.v = e.vy;
+  e.tAir += dt;
   e.cheminee = ch;
-  if (!e.sortie && e.y >= C.haut) {
-    e.sortie = true;
-    evenements.push({ type: "sortie" });
+  const passe = (o) => yAvant < o.y && e.y >= o.y && Math.abs(angle(ch.a - o.a)) < o.large;
+  for (const r of C.rochers) {
+    if (passe(r)) {
+      e.touche = 0.8;
+      e.vy = C.ralenti;
+      evenements.push({ type: "rocher" });
+    }
+  }
+  for (const g of C.anneaux) {
+    if (passe(g)) {
+      e.boost = 1;
+      e.pad = VOL.elan;
+      evenements.push({ type: "anneau" });
+    }
+  }
+  // L'arrivée : la sortie du cratère.
+  if (e.fini === null && e.y >= C.haut) {
+    e.fini = e.temps;
+    evenements.push({ type: "arrivee", temps: e.temps });
   }
   return e;
+}
+
+// Le temps qu'il reste à peu près jusqu'à l'arrivée (pour classer ceux qui
+// courent encore quand on a quitté la caverne : les robots).
+export function tempsRestant(e) {
+  if (e.fini !== null) return 0;
+  const C = CHEMINEE;
+  const puits = (y) => Math.max(0, C.haut - y) / C.monte;
+  if (e.cheminee) return puits(e.y);
+  const s = e.s ?? 0;
+  const vol = puits(C.bas) + Math.max(0, ENTREE - Math.max(s, VOL.debut)) / VOL.vitesse;
+  return vol + Math.max(0, VOL.debut - s) / 30;
 }
 
 function rouler(e, entrees, dt, pointe, evenements) {

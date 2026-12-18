@@ -968,13 +968,35 @@ prolongent la courbe sans toucher aux anciens segments.
 
   Les parois font rebondir : on ne tombe jamais. 10 **anneaux dorés** donnent le
   boost plein et un élan. À l'écran, des coins néon tous les 60 m dessinent le couloir.
-- **Arrivée : la cheminée du volcan** (repère figé des îles vues d'en dessous,
-  `core/dessous.js`). Passé la ligne (un cadre à damier), l'avion tourne en spirale
-  dans une colonne de lave (`cheminer`). Il monte vite avec ⤴, doucement sinon. En
-  haut, sous un seul fondu, il **jaillit du cratère** de l'île secrète, déjà en vol
-  (`sortieCratere`, `nouvelAvion({ vol: true })`), et l'on vole librement. L'ancien
-  tube « ⬆ SURFACE » est retiré. Les records repartent de zéro
-  (`money-g:souterrain-4`).
+- **La cheminée verticale** (repère figé des îles vues d'en dessous,
+  `core/dessous.js`). Au bout du couloir (`PISTE.entree`), l'avion se cabre et monte
+  seul, nez en l'air, le long d'une colonne de lave de 5 m de rayon (`grimper`), en
+  8 s environ. ← → le font tourner autour du puits pour éviter 6 corniches de roche :
+  en toucher une fait vriller et ralentit. 3 anneaux dorés donnent un élan. La caméra
+  regarde vers le haut, le disque du jour grandit.
+- **L'arrivée : la sortie du cratère.** Le temps s'arrête en haut de la cheminée.
+  Sans carte de fin ni coupure : un éclair de soleil (`relayer(…, { eclair: true })`,
+  140 ms) et l'avion **jaillit du cratère** de l'île secrète, déjà en vol
+  (`sortieCratere`, `nouvelAvion({ vol: true })`). On garde les commandes. Les records
+  repartent de zéro (`money-g:souterrain-4`).
+- **Le vol libre après la course.** On vole tant qu'on veut au-dessus des îles.
+  - Entre amis, chacun voit les avions des autres sortis du volcan, à leur couleur,
+    avec leur nom, sans collision (positions « pos » avec `ile`, 8 par seconde).
+  - Les tirs restent actifs (`core/combatVol.js`) : un missile toutes les 5 s (F, clic
+    gauche ou bouton rouge), et les mitrailleuses qui tirent seules sur l'avion dans
+    le nez (90 m, cône de 8°). Un missile à 4 m, ou 0,7 s dans la ligne de tir,
+    **abat** : on s'éjecte, l'avion vide pique. Messages `tirvol` et `boumvol`.
+  - Crash, éjection ou atterrissage en parachute : on **repart de la piste de
+    décollage** (`relancerVol`), sans quitter la partie. Seul « 🏠 Village » la quitte.
+  - Un petit classement repliable, en haut à droite, se complète à mesure que les
+    autres sortent. En Bagarre, les robots pas encore arrivés reçoivent un temps
+    estimé (`tempsRestant`) et disparaissent. On y choisit l'engin de la revanche.
+  - **Revanche** : seul l'hôte a le bouton. Il annonce « Revanche dans 5… » à tous
+    (message `revanche`), puis tout le monde redescend au départ (le seul fondu) et le
+    compte à rebours démarre. Les autres peuvent continuer de voler jusque-là. Seul,
+    on est son propre hôte : « Rejouer » ou changer de mode.
+  - Venu par un lien de course (sans village), on vole aussi au-dessus de l'île de
+    démo.
 - **Armes de l'avion** (Bagarre, ou entre amis avec armes ; `armerAvions`). Les armes
   du sol restent au sol.
   - Un **missile non guidé** à l'infini : le premier 2 s après la transformation,

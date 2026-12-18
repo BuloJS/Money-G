@@ -72,9 +72,10 @@ export function pasAvion(s, entrees, dt, obstacles = []) {
   const evenements = [];
   e.t += dt;
   if (e.phase === "fini") return { etat: e, evenements };
-  // Le siège éjectable (🪂, ou E), en vol.
-  if (e.phase === "vol" && entrees.ejecter) {
-    crash(e, "ejection", evenements);
+  // Le siège éjectable (🪂, ou E), en vol ; ou abattu en vol libre (un
+  // missile, une rafale) : on s'éjecte aussi.
+  if (e.phase === "vol" && (entrees.ejecter || entrees.abattu)) {
+    crash(e, entrees.abattu ? "abattu" : "ejection", evenements);
     return { etat: e, evenements };
   }
   if (e.phase === "parachute") {
@@ -270,7 +271,8 @@ function crash(e, raison, evenements) {
   e.parachute = nouveauParachute({ x: e.x, y: Math.max(e.y, solSous(e.x, e.z)), z: e.z, cap: e.cap, v: e.v });
   // L'avion vide : éjecté en vol, il plane en piquant jusqu'au sol (ou la mer).
   const sol = solSous(e.x, e.z);
-  e.epave = { x: e.x, y: e.y, z: e.z, cap: e.cap, v: raison === "ejection" ? e.v : 0, vy: 0, pose: raison !== "ejection" || e.y <= sol + 0.1, eau: false };
+  const enVol = raison === "ejection" || raison === "abattu";
+  e.epave = { x: e.x, y: e.y, z: e.z, cap: e.cap, v: enVol ? e.v : 0, vy: 0, pose: !enVol || e.y <= sol + 0.1, eau: false };
   e.aide = false;
   evenements.push({ type: "crash", raison });
 }

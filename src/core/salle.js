@@ -25,6 +25,7 @@ export function nettoyerPseudo(p) {
   return propre || "Pilote";
 }
 
+const PHASES_VOL = ["sol", "vol", "parachute", "fini"];
 const nombre = (x, defaut = 0, borne = 1e5) => (Number.isFinite(x) && Math.abs(x) < borne ? x : defaut);
 const identifiant = (x) => (typeof x === "string" && /^[a-z0-9]{6,16}$/.test(x) ? x : null);
 
@@ -45,6 +46,11 @@ export function lireMessage(evenement, m) {
       salto: nombre(m.salto, 0, 100), volant: Math.max(-1, Math.min(1, nombre(m.volant))), v: nombre(m.v, 0, 200),
       vx: nombre(m.vx, 0, 200), vz: nombre(m.vz, 0, 200), enLair: !!m.enLair, boucle: !!m.boucle, s: nombre(m.s),
       lat: nombre(m.lat, 0, 1000), roulis: nombre(m.roulis, 0, 100), vrille: nombre(m.vrille, 0, 1000), bouclier: m.bouclier ? 1 : 0, fini: m.fini === null || m.fini === undefined ? null : nombre(m.fini, null), partie: nombre(m.partie, 0, 1e6),
+      // Sorti du volcan : en vol libre au-dessus des îles.
+      ile: !!m.ile, phase: PHASES_VOL.includes(m.phase) ? m.phase : "vol", tire: !!m.tire,
+      para: m.para && typeof m.para === "object"
+        ? { x: nombre(m.para.x), y: nombre(m.para.y), z: nombre(m.para.z), cap: nombre(m.para.cap, 0, 100), ouvert: !!m.para.ouvert }
+        : null,
     };
   }
   if (evenement === "go") {
@@ -66,6 +72,20 @@ export function lireMessage(evenement, m) {
     const cle = typeof m.pid === "string" && /^[a-z0-9]{6,16}-[0-9]{1,6}$/.test(m.pid) ? m.pid : null;
     return cle ? { id, partie: nombre(m.partie, 0, 1e6), pid: cle } : null;
   }
+  // En vol libre : un missile tiré, un avion abattu (par qui, quel missile),
+  // la revanche annoncée par l'hôte.
+  if (evenement === "tirvol") {
+    if (!pid) return null;
+    return {
+      id, partie: nombre(m.partie, 0, 1e6), pid, x: nombre(m.x), y: nombre(m.y), z: nombre(m.z),
+      vx: nombre(m.vx, 0, 300), vy: nombre(m.vy, 0, 300), vz: nombre(m.vz, 0, 300),
+    };
+  }
+  if (evenement === "boumvol") {
+    const cle = typeof m.pid === "string" && /^[a-z0-9]{6,16}-[0-9]{1,6}$/.test(m.pid) ? m.pid : null;
+    return { id, partie: nombre(m.partie, 0, 1e6), pid: cle, par: identifiant(m.par) };
+  }
+  if (evenement === "revanche") return { id, partie: nombre(m.partie, 0, 1e6), dans: Math.max(0, Math.min(10, nombre(m.dans, 5))) };
   if (evenement === "bye") return { id };
   return null;
 }

@@ -11,6 +11,8 @@ import { solSous } from "../core/parachute.js";
 import { creerParticules } from "./jetski.js";
 import { construireParachutiste } from "./parachute.js";
 import { refleter } from "./reflets.js";
+import { creerCombat } from "./combat.js";
+import { armerVol, axeAvion, centreAvion, dansLeViseur, enVolLibre, nouveauCombatVol, pasTirsVol, ajouterTirVol, retirerTirVol } from "../core/combatVol.js";
 
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.5, ...extra });
 // Les roues touchent le sol à y = 0 ; le fuselage est centré à cette hauteur.
@@ -293,6 +295,44 @@ export function construireAvion() {
   return g;
 }
 
+// Repeindre la carlingue (rouge à l'origine) d'une autre couleur.
+export function teindreAvion(avion, couleur) {
+  const faits = new Map();
+  avion.traverse((o) => {
+    if (!o.isMesh || !o.material?.color || o.material.color.getHex() !== 0xd8392f) return;
+    if (!faits.has(o.material)) {
+      const m = o.material.clone();
+      m.color.set(couleur);
+      faits.set(o.material, m);
+    }
+    o.material = faits.get(o.material);
+  });
+  return avion;
+}
+
+// Le nom d'un ami, au-dessus de son avion.
+function etiquetteNom(texte, couleur) {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 64;
+  const x = c.getContext("2d");
+  x.font = "bold 34px system-ui, sans-serif";
+  x.textAlign = "center";
+  x.textBaseline = "middle";
+  x.fillStyle = "rgba(5,7,15,0.7)";
+  const w = Math.min(252, x.measureText(texte).width + 28);
+  x.fillRect((256 - w) / 2, 8, w, 48);
+  x.fillStyle = couleur;
+  x.fillText(texte, 128, 33);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthWrite: false, transparent: true }));
+  s.scale.set(4.8, 1.2, 1);
+  return s;
+}
+
+const versAngle = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
+
 // ------------------------------------------------------------------ vol --
 
 const nuageK = (k) => (0.4 + k) * (1 - k);
@@ -339,6 +379,159 @@ export function creerVol(scene) {
   const parachutiste = construireParachutiste(0xd23b32);
   parachutiste.visible = false;
   groupe.add(parachutiste);
+
+  // Le vol libre partagé, après la course : les avions des amis (un nom
+  // au-dessus), les missiles, les rafales, les explosions.
+  const effets = creerCombat(scene);
+  const autres = new Map(); // id → { groupe, corps, para, nom, cible, age, rafale }
+  let combat = null;
+  let idMoi = "moi";
+  let rafale = 0;
+  const missiles = new Map(); // pid → Group
+  const groupeTirs = new THREE.Group();
+  groupe.add(groupeTirs);
+
+  function nouvelAutre(id, nom, couleur) {
+    const g = new THREE.Group();
+    const c = new THREE.Group();
+    c.rotation.order = "YXZ";
+    const a = teindreAvion(construireAvion(), couleur);
+    c.add(a);
+    const para = construireParachutiste(new THREE.Color(couleur).getHex());
+    para.visible = false;
+    const etiquette = etiquetteNom(nom, couleur);
+    g.add(c, para, etiquette);
+    groupe.add(g);
+    return { id, groupe: g, corps: c, avion: a, para, etiquette, cible: null, age: 0, rafale: 0, premier: true };
+  }
+
+  // `liste` : [{ id, nom, couleur, x, y, z, cap, tangage, roulis, v, phase, tire, para }]
+  function majAutres(liste) {
+    const vus = new Set();
+    for (const o of liste) {
+      vus.add(o.id);
+      let a = autres.get(o.id);
+      if (!a) {
+        a = nouvelAutre(o.id, o.nom ?? "?", o.couleur ?? "#ffffff");
+        autres.set(o.id, a);
+      }
+      if (!a.cible || o.x !== a.cible.x || o.z !== a.cible.z || o.y !== a.cible.y) a.age = 0;
+      a.cible = o;
+    }
+    for (const [id, a] of autres) {
+      if (vus.has(id)) continue;
+      groupe.remove(a.groupe);
+      autres.delete(id);
+    }
+  }
+
+  function animerAutres(dt) {
+    for (const a of autres.values()) {
+      const o = a.cible;
+      a.age = Math.min(0.4, a.age + dt);
+      const p = o.para;
+      a.para.visible = !!p;
+      a.corps.visible = !p;
+      if (p) {
+        a.para.position.set(p.x, p.y, p.z);
+        a.para.rotation.y = p.cap;
+        a.para.userData.ouvrir(p.ouvert ? 1 : 0);
+        a.etiquette.position.set(p.x, p.y + 4.5, p.z);
+        a.premier = true;
+        continue;
+      }
+      // Entre deux nouvelles (8 par seconde), il file droit devant.
+      const f = axeAvion(o);
+      const v = o.phase === "vol" || o.phase === "sol" ? o.v ?? 0 : 0;
+      const x = o.x + f.x * v * a.age;
+      const y = o.y + f.y * v * a.age;
+      const z = o.z + f.z * v * a.age;
+      const k = a.premier ? 1 : Math.min(1, dt * 10);
+      a.premier = false;
+      const c = a.corps;
+      c.position.x += (x - c.position.x) * k;
+      c.position.y += (y + AXE_AVION - c.position.y) * k;
+      c.position.z += (z - c.position.z) * k;
+      c.rotation.y = versAngle(c.rotation.y, o.cap, k);
+      c.rotation.x += (-(o.tangage ?? 0) - c.rotation.x) * k;
+      c.rotation.z += ((o.roulis ?? 0) - c.rotation.z) * k;
+      a.avion.userData.tourner(8 + v * 2.2, dt);
+      a.etiquette.position.set(c.position.x, c.position.y + 2.6, c.position.z);
+      // Ses rafales : des balles traçantes droit devant lui.
+      a.rafale -= dt;
+      if (o.tire && o.phase === "vol" && a.rafale <= 0) {
+        a.rafale = 0.06;
+        const d = { x: c.position.x, y: c.position.y, z: c.position.z };
+        effets.mitrailler(d, { x: d.x + f.x * 80, y: d.y + f.y * 80, z: d.z + f.z * 80 });
+      }
+    }
+  }
+
+  // Notre carlingue aux couleurs du joueur (en course entre amis) ; null : rouge.
+  const carlingues = [];
+  avion.traverse((o) => {
+    if (o.isMesh && o.material?.color?.getHex() === 0xd8392f) carlingues.push({ o, origine: o.material });
+  });
+  const teintes = new Map();
+  function teinter(couleur = null) {
+    for (const c of carlingues) {
+      if (!couleur) {
+        c.o.material = c.origine;
+        continue;
+      }
+      const cle = `${couleur}:${c.origine.uuid}`;
+      if (!teintes.has(cle)) {
+        const m = c.origine.clone();
+        m.color.set(couleur);
+        teintes.set(cle, m);
+      }
+      c.o.material = teintes.get(cle);
+    }
+  }
+
+  // Les armes, en vol libre (`actif`), pour notre avion `id`.
+  function armer(actif, id = "moi") {
+    combat = actif ? nouveauCombatVol() : null;
+    idMoi = id;
+    if (!actif) {
+      for (const m of missiles.values()) groupeTirs.remove(m);
+      missiles.clear();
+      effets.vider();
+      majAutres([]);
+    }
+  }
+  function recevoirTir(tir) {
+    if (combat) ajouterTirVol(combat, tir);
+  }
+  // Un ami abattu (par n'importe qui) : son avion explose.
+  function abattuAutre(id, pid) {
+    if (combat && pid) retirerTirVol(combat, pid);
+    const a = autres.get(id);
+    if (a && a.corps.visible) effets.exploser(a.corps.position.x, a.corps.position.y, a.corps.position.z, 1.4);
+  }
+
+  function animerTirs(dt, t) {
+    const vus = new Set();
+    for (const p of combat?.proj ?? []) {
+      vus.add(p.pid);
+      let m = missiles.get(p.pid);
+      if (!m) {
+        m = effets.modeleTir("missile");
+        m.scale.setScalar(1.6);
+        missiles.set(p.pid, m);
+        groupeTirs.add(m);
+      }
+      m.position.set(p.x, p.y, p.z);
+      m.lookAt(p.x + p.vx, p.y + p.vy, p.z + p.vz);
+      if (Math.random() < 0.7) fumee.lancer({ x: p.x, y: p.y, z: p.z, vy: 0.3, vie: 0.7, taille: 0.8, echelle: nuageK });
+    }
+    for (const [pid, m] of missiles) {
+      if (vus.has(pid)) continue;
+      groupeTirs.remove(m);
+      missiles.delete(pid);
+    }
+    effets.animer(dt, t, null, true, null);
+  }
 
   const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 700);
   const vise = new THREE.Vector3();
@@ -402,13 +595,44 @@ export function creerVol(scene) {
     const bilan = s ? { poses: s.poses, plusLong: s.plusLong } : null;
     s = null;
     groupe.visible = false;
+    armer(false);
+    teinter(null);
     return bilan;
   }
 
   function animer(dt, t, entrees, nuit, obstacles) {
     if (!s) return [];
+    // Les armes du vol libre : le missile au bouton, les mitrailleuses seules.
+    const evCombat = [];
+    if (combat) {
+      const vus = [...autres.values()].filter((a) => a.cible && !a.cible.para).map((a) => ({ ...a.cible, id: a.id }));
+      const r1 = armerVol(combat, s, idMoi, vus, dt, !!entrees.arme);
+      const tous = [...r1.ev, ...pasTirsVol(combat, s, idMoi, dt)];
+      let abattu = false;
+      for (const ev of tous) {
+        if (ev.type === "abattu") {
+          if (abattu) continue;
+          abattu = true;
+          effets.exploser(s.x, s.y + AXE_AVION, s.z, 1.4);
+        }
+        if (ev.type === "boum") effets.exploser(ev.x, ev.y, ev.z, 1.1);
+        evCombat.push({ ...ev, type: `vol-${ev.type}`, tir: ev.type === "tir" ? r1.tir : undefined });
+      }
+      if (abattu) entrees = { ...entrees, abattu: true };
+      // Nos rafales, vers celui qu'on a dans le nez.
+      rafale -= dt;
+      if (combat.tire && rafale <= 0) {
+        rafale = 0.06;
+        const vise = vus.find((o) => enVolLibre(o) && dansLeViseur(s, o));
+        const cible = vise ? centreAvion(vise) : null;
+        const p = centreAvion(s);
+        const f = axeAvion(s);
+        effets.mitrailler(p, cible ?? { x: p.x + f.x * 80, y: p.y + f.y * 80, z: p.z + f.z * 80 });
+      }
+    }
     const r = pasAvion(s, entrees, dt, obstacles);
     s = r.etat;
+    r.evenements.push(...evCombat);
     for (const ev of r.evenements) {
       if (ev.type === "crash") {
         // Un nuage de fumée et des flammes, l'avion disparaît.
@@ -515,6 +739,8 @@ export function creerVol(scene) {
     trainees.animer(dt, () => {});
     poussiere.animer(dt, bouger);
 
+    animerAutres(dt);
+    animerTirs(dt, t);
     cadrer(dt);
     // Le vent file autour de l'écran en vol rapide, surtout au boost.
     const vent = s.phase === "vol" && !s.parachute ? Math.max(0, Math.min(1, (s.v - 22) / 10)) * 0.4 + (s.booste ? 0.5 : 0) : 0;
@@ -529,5 +755,8 @@ export function creerVol(scene) {
     camera.updateProjectionMatrix();
   }
 
-  return { camera, demarrer, arreter, animer, redimensionner, etat: () => s };
+  return {
+    camera, demarrer, arreter, animer, redimensionner, etat: () => s,
+    armer, teinter, majAutres, recevoirTir, abattuAutre, combat: () => combat,
+  };
 }

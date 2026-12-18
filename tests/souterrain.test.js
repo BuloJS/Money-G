@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   COURSE, PISTE, classement, enregistrer, hautMur, hauteurPiste, hauteurVol, jet, lireFantome, nouveauBolide, nouveauFantome, pasCourse, profil,
-  surPiste, vague, versMonde,
+  surPiste, tempsRestant, vague, versMonde,
 } from "../src/core/souterrain.js";
 
 const RIEN = { gaz: false, frein: false, gauche: false, droite: false, boost: false, saut: false };
@@ -102,13 +102,13 @@ test("un pilote sage finit la course sans tomber : loopings, relais, sept sauts,
 });
 
 test("avec le boost tenu, on va plus vite", () => {
-  const lent = courir(nouveauBolide(0), 60 * 150).e.fini;
-  const vite = courir(nouveauBolide(0), 60 * 150, () => ({ boost: true })).e.fini;
+  const lent = courir(nouveauBolide(0), 60 * 200).e.fini;
+  const vite = courir(nouveauBolide(0), 60 * 200, () => ({ boost: true })).e.fini;
   assert.ok(vite < lent - 1, `${vite} vs ${lent}`);
 });
 
 test("tout le monde a les mêmes performances", () => {
-  const t = ["voiture", "moto", "scooter", "kart"].map((engin) => courir(nouveauBolide(0, engin), 60 * 150).e.fini);
+  const t = ["voiture", "moto", "scooter", "kart"].map((engin) => courir(nouveauBolide(0, engin), 60 * 200).e.fini);
   assert.ok(t.every((x) => x === t[0]));
 });
 
@@ -437,23 +437,71 @@ test("un bond juste avant la lèvre : la catapulte lance quand même, et le salt
   assert.ok(e.saltoVise > 0);
 });
 
-test("la cheminée du volcan : passée l'arrivée, l'avion y tourne ; ⤴ tenu, il monte et ressort (une fois)", () => {
+test("la cheminée du volcan : on y grimpe à la verticale ; l'arrivée, c'est la sortie du cratère, tout en haut", () => {
   const C = PISTE.cheminee;
-  let e = avionA(PISTE.arrivee - 40);
+  let e = avionA(PISTE.entree - 40);
   const vus = [];
-  for (let k = 0; k < 60 * 20 && !e.sortie; k++) {
-    const o = pasCourse(e, { ...RIEN, monte: !!e.cheminee }, 1 / 60);
+  let entre = null;
+  for (let k = 0; k < 60 * 30 && e.fini === null; k++) {
+    // (Il tourne autour du puits pour éviter les rochers : ici, il ne fait rien.)
+    const o = pasCourse(e, RIEN, 1 / 60);
     e = o.etat;
     vus.push(...o.evenements.map((x) => x.type));
-    if (e.cheminee) assert.ok(Math.hypot(e.x - C.x, e.z - C.z) < 45);
+    if (e.cheminee && entre === null) entre = e.temps;
+    if (e.cheminee) assert.ok(Math.hypot(e.x - C.x, e.z - C.z) < C.paroi + 30);
   }
+  assert.equal(vus.filter((t) => t === "cheminee").length, 1);
   assert.equal(vus.filter((t) => t === "arrivee").length, 1);
-  assert.equal(vus.filter((t) => t === "sortie").length, 1);
-  assert.ok(e.y >= C.haut);
-  // Sans ⤴ : il tourne et monte doucement, sans ressortir tout de suite.
-  let f = avionA(PISTE.arrivee - 10);
-  for (let k = 0; k < 60 * 6; k++) f = pasCourse(f, RIEN, 1 / 60).etat;
-  assert.ok(f.cheminee && !f.sortie);
+  assert.ok(e.y >= C.haut && e.fini !== null);
+  const montee = e.fini - entre;
+  assert.ok(montee > 5 && montee < 16, `montée ${montee}`);
+  // Le long de la paroi, à 5 m de l'axe, le nez vers le ciel.
+  assert.ok(Math.abs(Math.hypot(e.x - C.x, e.z - C.z) - C.rayon) < 0.3);
+  assert.ok(e.tangage > 1);
+});
+
+// Un avion dans la cheminée, à l'angle `a`, à la hauteur `y`.
+function grimpeur(a, y) {
+  const C = PISTE.cheminee;
+  return { ...avionA(PISTE.entree), x: C.x + Math.cos(a) * C.rayon, z: C.z + Math.sin(a) * C.rayon, y, vy: C.monte, cheminee: { a, r: C.rayon } };
+}
+function monter(e, metres, entrees = RIEN) {
+  const evs = [];
+  const y0 = e.y;
+  for (let k = 0; k < 60 * 20 && e.y < y0 + metres; k++) {
+    const o = pasCourse(e, entrees, 1 / 60);
+    e = o.etat;
+    evs.push(...o.evenements.map((x) => x.type));
+  }
+  return { e, evs };
+}
+
+test("dans la cheminée : un rocher fait vriller et ralentit ; tourner autour du puits l'évite ; un anneau donne le boost", () => {
+  const C = PISTE.cheminee;
+  const r = C.rochers[0];
+  const contre = monter(grimpeur(r.a, r.y - 3), 4);
+  assert.ok(contre.evs.includes("rocher") && contre.e.touche > 0);
+  const lent = monter(grimpeur(r.a, r.y - 3), 10);
+  const libre = monter(grimpeur(r.a + Math.PI, r.y - 3), 10);
+  assert.ok(!libre.evs.includes("rocher"));
+  assert.ok(lent.e.temps > libre.e.temps + 0.4, "le rocher coûte du temps");
+  // Tourner (un côté tenu) l'éloigne du rocher.
+  const tourne = monter(grimpeur(r.a + r.large + 0.05, r.y - 8), 9, { ...RIEN, droite: true });
+  assert.ok(!tourne.evs.includes("rocher"));
+  // L'anneau.
+  const g = C.anneaux[0];
+  const an = monter({ ...grimpeur(g.a, g.y - 2), boost: 0 }, 3);
+  assert.ok(an.evs.includes("anneau") && an.e.boost === 1 && an.e.pad > 0);
+  // Au boost, on monte plus vite.
+  const sans = monter(grimpeur(0.5, C.haut - 30), 25);
+  const avec = monter(grimpeur(0.5, C.haut - 30), 25, { ...RIEN, boost: true });
+  assert.ok(avec.e.temps < sans.e.temps - 0.3);
+});
+
+test("le temps qui reste, pour classer ceux qui courent encore : il diminue en avançant, nul à l'arrivée", () => {
+  const t = [nouveauBolide(0), jetSki(200), avionA(PISTE.vol.debut + 100), grimpeur(0, PISTE.cheminee.bas + 10)].map(tempsRestant);
+  for (let k = 1; k < t.length; k++) assert.ok(t[k] < t[k - 1], t.join(" "));
+  assert.equal(tempsRestant({ ...nouveauBolide(0), fini: 99 }), 0);
 });
 
 // ------------------------------------------------------------ le canal --
@@ -627,10 +675,11 @@ test("en avion : on ne sort jamais du couloir, quoi qu'on fasse ; ⤴ monte, ↓
   const V = PISTE.vol;
   for (const ent of [{ droite: true }, { gauche: true }, { droite: true, monte: true }, { gauche: true, frein: true }, {}]) {
     let e = avionA(V.debut + 5);
-    for (let k = 0; k < 60 * 40 && e.fini === null; k++) {
+    for (let k = 0; k < 60 * 70 && e.fini === null; k++) {
       e = pasCourse(e, { ...RIEN, ...ent }, 1 / 60).etat;
       assert.ok(Math.abs(e.lat) <= V.demiLarge + 0.01, `lat ${e.lat}`);
-      if (!e.cheminee) assert.ok(Math.abs(e.y - hauteurVol(e.s) - e.dy) < 1e-6 && Math.abs(e.dy) <= V.demiHaut + 1e-9);
+      if (e.cheminee) continue;
+      assert.ok(Math.abs(e.y - hauteurVol(e.s) - e.dy) < 1e-6 && Math.abs(e.dy) <= V.demiHaut + 1e-9);
       assert.ok(e.v >= V.vitesse * 0.5);
     }
     assert.ok(e.fini !== null, `pas arrivé (${JSON.stringify(ent)}) : s=${e.s.toFixed(0)}`);

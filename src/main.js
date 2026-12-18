@@ -18,7 +18,7 @@ import { completerEtat, detecterReussites, historique, nouvelleQuete, quetesEnCo
 import { declarerProjet, marquerAcquise, projetDe, statutDe, suiviProjet, supprimerProjet } from "./core/sci.js";
 import { creerMonde } from "./rendu/monde.js";
 import { COULEURS_JOUEURS } from "./rendu/souterrain.js";
-import { classement } from "./core/souterrain.js";
+import { classement, tempsRestant } from "./core/souterrain.js";
 import { ARMES, REGLES } from "./core/armes.js";
 import { ENGINS_COURSE, MAX_JOUEURS, codeValide, lireCode, lireMessage, nettoyerPseudo, nouveauCode, nouvelId, salle } from "./core/salle.js";
 import { ouvrirCanal } from "./reseau/course.js";
@@ -73,6 +73,10 @@ if (DEMO) {
     bagarre: () => ({ robots: monde.course.robots(), armes: monde.course.armes(), tirs: monde.course.tirs() }),
     // (Les états des robots eux-mêmes, pour les placer pendant un essai.)
     robotsEtats: () => monde.course.etatsRobots(),
+    // Le vol libre après la course (et de faux avions d'amis, pour essayer).
+    volLibre: () => volLibre && { mode: volLibre.mode, temps: volLibre.temps, compte: volLibre.compte, lignes: lignesVolLibre().map((l) => [l.nom, l.droite]), engin: monde.pilote(), combat: monde.vol.combat() && { proj: monde.vol.combat().proj.length, pret: monde.vol.combat().pret, tire: monde.vol.combat().tire } },
+    autresVol: (liste) => monde.vol.majAutres(liste),
+    tirVol: (tir) => monde.vol.recevoirTir(tir),
     amis: () => amis && { partie: amis.partie, enCourse: amis.enCourse, joueurs: amis.joueurs, positions: [...amis.positions.keys()], presents: [...amis.presents.keys()], moi: amis.moi.id, vus: monde.course.vus() },
     essai: async (type, options = {}) => {
       const surEvenement = { voiture: surEvenementVoiture, avion: surEvenementAvion, jetski: surEvenementBalade }[type];
@@ -746,8 +750,11 @@ function majHud() {
     ambianceVehicule({ vent: s.phase === "vol" ? Math.min(0.6, s.v / 60) + (s.booste ? 0.2 : 0) : 0 });
     const kmh = `${Math.round(s.v * 6)} km/h`;
     const poses = s.poses > 0 ? ` · 🛬 ${s.poses}` : "";
+    const c = volLibre ? monde.vol.combat() : null;
+    const armes = c ? ` · 🚀 ${c.pret ? "prêt" : `${Math.ceil(c.recharge)} s`}${c.surchauffe ? " · 🔫 🔥" : c.tire ? " · 🔫 ●" : ""}` : "";
+    majArmeVol(c, s);
     $("#pilotage-hud").textContent = s.phase === "vol"
-      ? `✈️ ${kmh} · ↥ ${Math.max(0, Math.round(s.y - solSous(s.x, s.z)))} m · ⏱ ${chrono(s.tVol)}${poses}`
+      ? `✈️ ${kmh} · ↥ ${Math.max(0, Math.round(s.y - solSous(s.x, s.z)))} m${c ? armes : ` · ⏱ ${chrono(s.tVol)}${poses}`}`
       : `✈️ ${kmh} · au sol${poses}`;
     return;
   }
@@ -798,6 +805,24 @@ function majHud() {
 
 // Le bouton de l'arme : l'icône de celle qu'on tient (et les coups de nitro).
 let armeMontree = null;
+// En vol libre : le missile, prêt ou en recharge.
+function majArmeVol(c, s) {
+  const b = $("#pilotage-arme");
+  b.hidden = !c || s.phase !== "vol";
+  if (b.hidden) return;
+  const cle = `vol:${c.pret}`;
+  if (cle === armeMontree) return;
+  armeMontree = cle;
+  b.querySelector("span").textContent = "🚀";
+  b.querySelector("small").textContent = "";
+  b.classList.toggle("vide", !c.pret);
+  b.setAttribute("aria-label", c.pret ? "Tirer un missile" : "Missile en recharge");
+  if (c.pret) {
+    b.classList.remove("pret");
+    void b.offsetWidth;
+    b.classList.add("pret");
+  }
+}
 function majArme(s) {
   const b = $("#pilotage-arme");
   b.hidden = !monde.course.armes();
@@ -942,18 +967,40 @@ function surEvenementAvion(e) {
     jingle();
   } else if (e.type === "relance") clic();
   else if (e.type === "limite") annoncer("↩️ Trop loin des îles : demi-tour");
+  else if (e.type === "crash" && e.raison === "abattu") plouf(0.8);
   else if (e.type === "crash") {
     const pourquoi = { eau: "dans l'eau", relief: "contre le relief", batiment: "contre un bâtiment", dur: "atterrissage trop dur" }[e.raison] ?? "";
     if (e.raison === "ejection") annoncer("🪂 Siège éjectable ! L'avion pique, toi tu planes · vise une île");
     else annoncer(`💥 Crash ${pourquoi} ! Éjection 🪂 · tourne pour viser une île`);
     plouf(1.2);
   } else if (e.type === "voile") clic();
-  else if (e.type === "fin") {
+  else if (e.type === "fin" && volLibre) {
+    // En vol libre, on ne rentre pas au village : on repart de la piste.
+    annoncer(e.ile ? "🪂 Posé · retour sur la piste ✈️" : "💦 Plouf ! Retour sur la piste ✈️");
+    plouf(e.ile ? 0.3 : 1.4);
+    setTimeout(() => {
+      if (volLibre && monde.pilote() === "avion") monde.relancerVol();
+    }, 1500);
+  } else if (e.type === "fin") {
     annoncer(e.ile ? "🪂 Posé · fin du vol, l'avion retourne au hangar" : "💦 Plouf ! Fin du vol, retour au village");
     plouf(e.ile ? 0.3 : 1.4);
     setTimeout(quitterBalade, 1800);
   } else if (e.type === "boost") clic();
   else if (e.type === "choc") plouf(0.3);
+  else if (e.type === "vol-arme") {
+    if (!volLibre?.missileVu) annoncer(`🚀 Missile prêt ! ${tactile ? "Bouton rouge" : "F ou clic gauche"} pour tirer`);
+    if (volLibre) volLibre.missileVu = true;
+    clic();
+  } else if (e.type === "vol-tir") {
+    envol(0.4);
+    if (amis && volLibre?.mode === "amis") amis.canal.envoyer("tirvol", { id: amis.moi.id, partie: amis.partie, ...e.tir });
+  } else if (e.type === "vol-surchauffe") annoncer("🔥 Mitrailleuses en surchauffe : 5 s pour refroidir");
+  else if (e.type === "vol-abattu") {
+    const nom = e.par && amis?.presents.get(e.par)?.nom;
+    annoncer(`💥 Abattu${nom ? ` par ${nom}` : ""} ! Éjection 🪂 · posé, tu repars de la piste`);
+    reception(1);
+    if (amis && volLibre?.mode === "amis") amis.canal.envoyer("boumvol", { id: amis.moi.id, partie: amis.partie, pid: e.pid ?? null, par: e.par ?? null });
+  }
 }
 
 async function voler({ remplacer = false } = {}) {
@@ -981,11 +1028,17 @@ const MOTS_PILOTAGE = {
   jetski: { quitter: "⚓ Ponton", bouton: "⤴", boost: true, aide: "↑ ou Z accélère (au doigt, il avance seul) · un côté pour tourner · lâche le guidon face à un tremplin, tu y vas tout droit · ⤴ saut, puis figures · 🚀 boost", clavier: " · ← → · Espace saut · Maj" },
   monture: { quitter: "🏠 Enclos", bouton: "⤴", aide: "Maintiens à gauche ou à droite pour tourner · les deux pour t'arrêter · ⤴ pour sauter" },
   avion: { quitter: "🏠 Village", bouton: "⤴", boost: true, ejecter: true, aide: "Il roule tout seul · ⤴ tenu : décoller, puis monter · un côté pour virer · les deux pour descendre · lâche, il se remet à plat · pose-toi bas, dans l'axe de la piste", clavier: " · ← → · ↑ ou Espace monte · ↓ descend · Maj · E éjection" },
-  course: { quitter: "⬆️ Surface", bouton: "⤴", boost: true, aide: "↑ ou Z accélère (au doigt, il avance seul) · un côté pour tourner, les deux pour freiner et déraper · 🚀 boost, même en l'air · ⤴ au sol = un saut ; en l'air = un salto : réussi, il recharge le boost · dans un tube, tiens un côté pour en faire le tour · au portail 🌊, tu passes en jet ski : vagues à prendre à fond, geysers, slalom, méga-saut, et un passage secret dans la cascade · l'anneau de feu 🔥 te change en avion : un côté pour virer, ⤴ monte, ↓ descend, les anneaux dorés rechargent le boost · l'arrivée : la cheminée du volcan, ⤴ pour y monter · en bagarre, les caisses donnent une arme (bouton rouge) ; en avion, missile toutes les 5 s et mitrailleuses automatiques", clavier: " · ← → · Espace salto / monte · ↓ descend · Maj boost · clic gauche ou E : arme" },
+  course: { quitter: "⬆️ Surface", bouton: "⤴", boost: true, aide: "↑ ou Z accélère (au doigt, il avance seul) · un côté pour tourner, les deux pour freiner et déraper · 🚀 boost, même en l'air · ⤴ au sol = un saut ; en l'air = un salto : réussi, il recharge le boost · dans un tube, tiens un côté pour en faire le tour · au portail 🌊, tu passes en jet ski : vagues à prendre à fond, geysers, slalom, méga-saut, et un passage secret dans la cascade · l'anneau de feu 🔥 te change en avion : un côté pour virer, ⤴ monte, ↓ descend, les anneaux dorés rechargent le boost · l'arrivée : en haut de la cheminée du volcan (← → pour tourner autour des rochers) ; tu en jaillis en vol libre au-dessus des îles · en bagarre, les caisses donnent une arme (bouton rouge) ; en avion, missile toutes les 5 s et mitrailleuses automatiques", clavier: " · ← → · Espace salto / monte · ↓ descend · Maj boost · clic gauche ou E : arme" },
   voiture: { quitter: "🏠 Garage", bouton: "⤴", boost: true, ejecter: true, aide: "↑ ou Z accélère (au doigt, elle avance seule) · 🚀 boost · un côté pour tourner, les deux pour freiner · glisse sur les talus · ⤴ saut et figures · 🪂 siège éjectable", clavier: " · ← → Espace · Maj · E éjection" },
 };
-function montrerPilotage(type, { remplacer = false } = {}) {
-  const mots = MOTS_PILOTAGE[type];
+// Après la course, au-dessus des îles : le vol libre, avec les armes.
+const MOTS_VOL_LIBRE = {
+  quitter: "🏠 Village", bouton: "⤴", boost: true, ejecter: true,
+  aide: "Vol libre · ⤴ tenu monte · un côté pour virer · les deux pour descendre · 🚀 missile (bouton rouge) ; les mitrailleuses tirent seules sur l'avion dans ton nez · abattu, tu t'éjectes : posé, tu repars de la piste",
+  clavier: " · ← → · Espace monte · ↓ descend · Maj · F ou clic : missile · E éjection",
+};
+function montrerPilotage(type, { remplacer = false, mots: autresMots = null } = {}) {
+  const mots = autresMots ?? MOTS_PILOTAGE[type];
   document.body.classList.add("pilote");
   $("#pilotage").hidden = false;
   $("#pilotage").dataset.engin = type;
@@ -1115,27 +1168,236 @@ async function tomberDansLeTrou() {
   await allerSousTerre({ engin, modele: modeleConduit, remplacer: true });
 }
 
-// Au bout de la course, la cheminée du volcan : on en jaillit en avion, par
-// le cratère de l'île secrète, en vol libre au-dessus des îles. (Venu par un
-// lien de course, sans village : retour à la surface.)
-async function sortirDuVolcan() {
-  if (monde.pilote() !== "course" || sortieBalade) return;
-  if (!etat) {
-    quitterBalade();
-    return;
+// Au sommet de la cheminée, la ligne d'arrivée : on jaillit du cratère de
+// l'île secrète, sans coupure (un éclair de soleil), en vol libre au-dessus
+// des îles. Le temps compte ; le classement se complète en vol.
+function arriverAuSommet(temps) {
+  if (monde.pilote() !== "course" || volLibre) return;
+  jingle();
+  let mode = "seul";
+  let lignes = null;
+  let note = "";
+  if (amis) {
+    mode = "amis";
+    amis.fini = temps;
+  } else if (course?.mode === "bagarre") {
+    mode = "bagarre";
+    lignes = classementBagarre(temps);
+  } else if (course) {
+    mode = "chrono";
+    note = noterChrono(temps);
   }
+  volLibre = { mode, temps, lignes, note, replie: false, signature: null, compte: 0, minuterieRevanche: null, missileVu: false };
+  sortirDuVolcan(temps);
+}
+
+// Contre-la-montre : le meilleur temps devient le fantôme.
+function noterChrono(temps) {
+  const record = course.record;
+  const meilleur = !record || temps < record.temps;
+  if (meilleur) {
+    const nouveau = { temps, poses: monde.course.poses(), engin: course.engin, date: new Date().toISOString().slice(0, 10) };
+    try {
+      localStorage.setItem(CLE_FANTOME, JSON.stringify(nouveau));
+    } catch {
+      // Pas de place : tant pis pour le fantôme.
+    }
+    course.record = nouveau;
+  }
+  if (meilleur) return record ? `🏆 Nouveau record ! (avant : ${chrono(record.temps)})` : "🏆 Premier temps : ton fantôme t'attendra";
+  return `🏆 Record : ${chrono(record.temps)} (+${chrono(temps - record.temps).replace(/^0:/, "")})`;
+}
+
+// En bagarre, les robots pas encore arrivés : leur temps estimé (ils
+// disparaissent avec la caverne).
+function classementBagarre(temps) {
+  const etats = monde.course.etatsRobots();
+  const tous = [
+    { id: "moi", nom: "Toi", fini: temps, rang: 2, engin: course.engin },
+    ...monde.course.robots().map((r, k) => {
+      const estime = r.fini === null;
+      return { ...r, nom: `🤖 ${r.nom}`, fini: estime ? temps + tempsRestant(etats[k]) : r.fini, estime };
+    }),
+  ];
+  return classement(tous).map((j, k) => ({ ...j, place: k + 1, droite: `${j.estime ? "≈ " : ""}${chrono(j.fini)}` }));
+}
+
+async function sortirDuVolcan(temps) {
   envol(1);
   clearInterval(minuterieHud);
   clearInterval(minuterieBagarre);
   cacherCarteCourse();
-  quitterSalle();
-  recordVol = validerJeux(etat.jeux).avion.plusLong;
-  const bilan = await monde.relayer("avion", { depart: sortieCratere(), commandes: lireCommandes, surEvenement: surEvenementAvion });
-  if (!bilan) return;
-  course = null;
+  moteurJetski(false);
+  recordVol = validerJeux(etat?.jeux).avion.plusLong;
+  await monde.relayer("avion", { depart: sortieCratere(), eclair: true, commandes: lireCommandes, surEvenement: surEvenementAvion });
+  if (monde.pilote() !== "avion") {
+    volLibre = null;
+    return;
+  }
+  monde.vol.armer(true, amis?.moi.id ?? "moi");
+  if (amis) monde.vol.teinter(COULEURS_JOUEURS[Math.max(0, amis.joueurs.indexOf(amis.moi.id))]);
   moteurAvion(true);
-  montrerPilotage("avion", { remplacer: true });
-  notifier(bilan.temps !== null ? `🌋 Sorti du volcan ! · ⏱ ${chrono(bilan.temps)}` : "🌋 Sorti du volcan !");
+  montrerPilotage("avion", { remplacer: true, mots: MOTS_VOL_LIBRE });
+  montrerVolLibre();
+  annoncer(`🌋 Sorti du volcan ! ⏱ ${chrono(temps)} · vol libre`);
+}
+
+// ---------------------------------------------------- vol libre --
+// Un petit classement repliable, qui se complète à mesure que les autres
+// sortent du volcan ; l'engin de la revanche ; l'hôte (seul, on l'est) peut
+// relancer, sans obliger personne : sinon on vole tant qu'on veut.
+let volLibre = null;
+let minuterieVolLibre = null;
+
+function montrerVolLibre() {
+  $("#vol-libre").hidden = false;
+  clearInterval(minuterieVolLibre);
+  minuterieVolLibre = setInterval(majVolLibre, 500);
+  majVolLibre();
+}
+function fermerVolLibre() {
+  clearInterval(minuterieVolLibre);
+  if (volLibre) clearInterval(volLibre.minuterieRevanche);
+  $("#vol-libre").hidden = true;
+  volLibre = null;
+}
+const estHote = () => !amis || salle(amis.presents).hote === amis.moi.id;
+
+function lignesVolLibre() {
+  if (volLibre.mode === "amis" && amis) {
+    const { joueurs } = salle(amis.presents);
+    const noms = new Map(joueurs.map((j) => [j.id, j]));
+    const tous = amis.joueurs.map((id) => {
+      const p = id === amis.moi.id ? { s: 0, fini: amis.fini } : amis.positions.get(id) ?? { s: 0, fini: null };
+      const j = noms.get(id);
+      return { id, s: p.s, fini: p.fini, nom: j?.nom ?? "Parti", engin: j?.engin, rang: amis.joueurs.indexOf(id) };
+    });
+    return classement(tous).map((j, k) => ({ ...j, place: k + 1, droite: j.fini !== null ? chrono(j.fini) : noms.has(j.id) ? "en course…" : "parti" }));
+  }
+  return volLibre.lignes ?? [{ id: "moi", nom: "Toi", fini: volLibre.temps, rang: 0, engin: course?.engin, place: 1, droite: chrono(volLibre.temps) }];
+}
+
+function majVolLibre() {
+  if (!volLibre || monde.pilote() !== "avion") return;
+  const hote = estHote();
+  const lignes = lignesVolLibre();
+  const engin = amis ? enginAmis : course?.engin;
+  const signature = JSON.stringify([lignes.map((l) => [l.id, l.droite]), hote, volLibre.replie, volLibre.compte, engin]);
+  if (signature === volLibre.signature) return;
+  volLibre.signature = signature;
+  const moiId = amis ? amis.moi.id : "moi";
+  const place = lignes.findIndex((l) => l.id === moiId) + 1;
+  const titre = volLibre.mode === "chrono" || volLibre.mode === "seul"
+    ? `🏁 ${chrono(volLibre.temps)}`
+    : place === 1 ? `🏆 1er · ${chrono(volLibre.temps)}` : `🏁 ${place}e · ${chrono(volLibre.temps)}`;
+  const panneau = $("#vol-libre");
+  const entete = document.createElement("button");
+  entete.type = "button";
+  entete.className = "entete";
+  entete.setAttribute("aria-expanded", String(!volLibre.replie));
+  entete.textContent = `${titre} ${volLibre.replie ? "▸" : "▾"}`;
+  entete.addEventListener("click", () => {
+    volLibre.replie = !volLibre.replie;
+    majVolLibre();
+  });
+  const enfants = [entete];
+  if (!volLibre.replie) {
+    if (volLibre.note) enfants.push(poserTexte(document.createElement("p"), volLibre.note));
+    if (volLibre.mode === "amis" || volLibre.mode === "bagarre") enfants.push(listeJoueurs(lignes, moiId));
+    const choix = boutonsEngins(engin, (e) => {
+      if (amis) {
+        enginAmis = e;
+        amis.moi.engin = e;
+        const moi = amis.presents.get(amis.moi.id);
+        if (moi) moi.engin = e;
+        direSalut();
+      } else if (course) course.engin = e;
+      majVolLibre();
+    });
+    enfants.push(...champ(volLibre.mode === "amis" ? "Engin pour la revanche" : "Engin pour rejouer", choix));
+    const boutons = document.createElement("div");
+    boutons.className = "course-boutons";
+    const bouton = (texte, action) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "bouton";
+      b.textContent = texte;
+      b.addEventListener("click", action);
+      boutons.append(b);
+      return b;
+    };
+    if (volLibre.compte > 0) {
+      enfants.push(poserTexte(document.createElement("p"), `🔁 Revanche dans ${volLibre.compte}…`));
+    } else if (volLibre.mode === "amis") {
+      if (hote) bouton("🔁 Revanche", annoncerRevanche);
+      else enfants.push(poserTexte(document.createElement("p"), "L'hôte peut relancer une revanche."));
+    } else {
+      const mode = volLibre.mode === "bagarre" ? "bagarre" : "chrono";
+      bouton("🔁 Rejouer", () => rejouerSolo(mode));
+      bouton(mode === "bagarre" ? "⏱ Chrono" : "💥 Bagarre", () => rejouerSolo(mode === "bagarre" ? "chrono" : "bagarre"));
+    }
+    if (boutons.children.length) enfants.push(boutons);
+  }
+  panneau.classList.toggle("replie", volLibre.replie);
+  panneau.replaceChildren(...enfants);
+}
+
+// L'hôte annonce la revanche : 5 s, puis tout le monde redescend au départ.
+function annoncerRevanche() {
+  if (!amis || !volLibre || volLibre.compte > 0 || !estHote()) return;
+  amis.canal.envoyer("revanche", { id: amis.moi.id, partie: amis.partie, dans: 5 });
+  compterRevanche(5, true);
+}
+function compterRevanche(n, hote) {
+  if (!volLibre) return;
+  clearInterval(volLibre.minuterieRevanche);
+  volLibre.compte = n;
+  annoncer(`🔁 Revanche dans ${n}…`);
+  clic();
+  volLibre.minuterieRevanche = setInterval(() => {
+    if (!volLibre) return;
+    volLibre.compte -= 1;
+    if (volLibre.compte > 0) {
+      annoncer(`🔁 Revanche dans ${volLibre.compte}…`);
+      clic();
+      majVolLibre();
+      return;
+    }
+    clearInterval(volLibre.minuterieRevanche);
+    majVolLibre();
+    if (hote && amis) {
+      amis.enCourse = false;
+      amis.fini = null;
+      lancerPartie();
+    }
+  }, 1000);
+  majVolLibre();
+}
+
+// Retour au départ de la course (le seul fondu de l'enchaînement).
+async function revenirSousTerre() {
+  if (monde.pilote() === "course") return true;
+  if (monde.pilote() !== "avion") return false;
+  clearInterval(minuterieHud);
+  moteurAvion(false);
+  ambianceVehicule();
+  const rang = amis ? Math.max(0, amis.joueurs.indexOf(amis.moi.id)) : 0;
+  const engin = amis ? enginAmis : course?.engin ?? "voiture";
+  const modele = amis ? "sportive" : course?.modele ?? "citadine";
+  fermerVolLibre();
+  await monde.relayer("course", {
+    engin, modele, rang, couleur: COULEURS_JOUEURS[rang], fantome: null, compte: Infinity,
+    commandes: lireCommandes, surEvenement: surEvenementCourse,
+  });
+  if (monde.pilote() !== "course") return false;
+  moteurJetski(true);
+  montrerPilotage("course", { remplacer: true });
+  return true;
+}
+
+async function rejouerSolo(mode) {
+  if (!course || !(await revenirSousTerre())) return;
+  lancerSolo(mode);
 }
 
 function surEvenementCourse(e) {
@@ -1209,7 +1471,6 @@ function surEvenementCourse(e) {
     jingle();
   }
   else if (e.type === "choc") clic();
-  else if (e.type === "sortie") sortirDuVolcan();
   else if (e.type === "avion") {
     annoncer(`🔥 Anneau de feu ${chrono(e.temps)} · ✈️ Avion ! ⤴ monte, ↓ descend`);
     envol(1);
@@ -1227,73 +1488,10 @@ function surEvenementCourse(e) {
     plouf(1);
     jingle();
   }
-  else if (e.type === "arrivee") {
-    if (amis) finirCourseAmis(e.temps);
-    else finirCourse(e.temps);
-  }
+  else if (e.type === "arrivee") arriverAuSommet(e.temps);
 }
 
-function finirCourse(temps) {
-  if (course?.mode === "bagarre") {
-    finirBagarre(temps);
-    return;
-  }
-  jingle();
-  const record = course?.record;
-  const meilleur = !record || temps < record.temps;
-  if (meilleur) {
-    const poses = monde.course.poses();
-    const nouveau = { temps, poses, engin: course.engin, date: new Date().toISOString().slice(0, 10) };
-    try {
-      localStorage.setItem(CLE_FANTOME, JSON.stringify(nouveau));
-    } catch {
-      // Pas de place : tant pis pour le fantôme.
-    }
-    course.record = nouveau;
-  }
-  const ecart = record && !meilleur ? ` (+${chrono(temps - record.temps).replace(/^0:/, "")})` : "";
-  montrerCarteCourse(
-    "🏁 Arrivée !",
-    [
-      `⏱ ${chrono(temps)}${ecart}`,
-      meilleur ? (record ? `🏆 Nouveau record ! (avant : ${chrono(record.temps)})` : "🏆 Premier temps : ton fantôme t'attendra") : `🏆 Record : ${chrono(record.temps)}`,
-      ...champ("Changer d'engin", choixEnginSolo(() => {})),
-    ],
-    [{ texte: "🔁 Rejouer", action: () => lancerSolo("chrono") }, { texte: "💥 Bagarre", action: () => lancerSolo("bagarre") }, { texte: "⬆️ Surface", action: quitterBalade }],
-  );
-}
-
-// La bagarre finie : le classement avec les robots (il se complète à mesure
-// qu'ils arrivent), rejouer, changer d'engin ou de mode.
 let minuterieBagarre = null;
-function finirBagarre(temps) {
-  jingle();
-  course.fini = temps;
-  course.signature = null;
-  const maj = () => {
-    if (monde.pilote() !== "course" || course?.mode !== "bagarre" || course.fini === null) {
-      clearInterval(minuterieBagarre);
-      return;
-    }
-    const tous = [{ id: "moi", nom: "Toi", s: monde.etatPilote()?.s ?? 0, fini: course.fini, rang: 2, engin: course.engin }, ...monde.course.robots().map((r) => ({ ...r, nom: `🤖 ${r.nom}` }))];
-    const lignes = classement(tous).map((j, k) => ({ ...j, place: k + 1, droite: j.fini !== null ? chrono(j.fini) : "en course…" }));
-    const signature = JSON.stringify(lignes.map((l) => [l.id, l.droite]));
-    if (signature === course.signature) return;
-    course.signature = signature;
-    const place = lignes.findIndex((l) => l.id === "moi") + 1;
-    montrerCarteCourse(place === 1 ? "🏆 Victoire !" : `🏁 Arrivée : ${place}e`, [
-      listeJoueurs(lignes, "moi"),
-      ...champ("Changer d'engin", choixEnginSolo(() => {})),
-    ], [
-      { texte: "🔁 Rejouer", action: () => lancerSolo("bagarre") },
-      { texte: "⏱ Contre-la-montre", action: () => lancerSolo("chrono") },
-      { texte: "⬆️ Surface", action: quitterBalade },
-    ]);
-  };
-  clearInterval(minuterieBagarre);
-  minuterieBagarre = setInterval(maj, 500);
-  maj();
-}
 
 function montrerCarteCourse(titre, lignes, boutons) {
   const carte = $("#course");
@@ -1488,9 +1686,21 @@ function recevoirAmis(evenement, payload) {
     const { hote } = salle(amis.presents, maintenant);
     if (m.id === hote && m.partie > amis.partie) demarrerPartie(m.partie, m.joueurs, m.armes);
   } else if (evenement === "tir") {
-    if (amis.enCourse && m.partie === amis.partie) monde.course.recevoirTir({ ...m, auteur: m.id });
+    if (amis.enCourse && m.partie === amis.partie && monde.pilote() === "course") monde.course.recevoirTir({ ...m, auteur: m.id });
   } else if (evenement === "boum") {
-    if (amis.enCourse && m.partie === amis.partie) monde.course.retirerTir(m.pid);
+    if (amis.enCourse && m.partie === amis.partie && monde.pilote() === "course") monde.course.retirerTir(m.pid);
+  } else if (evenement === "tirvol") {
+    if (volLibre && monde.pilote() === "avion" && m.partie === amis.partie) monde.vol.recevoirTir({ ...m, auteur: m.id });
+  } else if (evenement === "boumvol") {
+    if (volLibre && monde.pilote() === "avion" && m.partie === amis.partie) {
+      monde.vol.abattuAutre(m.id, m.pid);
+      if (m.par === amis.moi.id) annoncer(`🎯 ${amis.presents.get(m.id)?.nom ?? "Touché"} abattu ! Éjection 🪂`);
+    }
+  } else if (evenement === "revanche") {
+    const { hote } = salle(amis.presents, maintenant);
+    if (m.id !== hote || m.partie !== amis.partie) return;
+    if (volLibre) compterRevanche(m.dans, false);
+    else if (monde.pilote() === "course") annoncer(`🔁 L'hôte lance la revanche dans ${m.dans} s`);
   } else if (evenement === "bye") {
     amis.presents.delete(m.id);
     amis.positions.delete(m.id);
@@ -1501,10 +1711,16 @@ function recevoirAmis(evenement, payload) {
 // Huit fois par seconde : notre position (deux fois en salle d'attente),
 // une présentation toutes les 2 s, les adversaires à l'écran.
 function tictacAmis() {
-  if (!amis || monde.pilote() !== "course") return;
+  if (!amis) return;
+  const enVol = monde.pilote() === "avion" && volLibre?.mode === "amis";
+  if (monde.pilote() !== "course" && !enVol) return;
   const maintenant = Date.now();
   if (maintenant - (amis.dernierSalut ?? 0) > 2000) direSalut();
   amis.presents.get(amis.moi.id).vu = maintenant;
+  if (enVol) {
+    tictacVolLibre(maintenant);
+    return;
+  }
   const pose = monde.course.pose();
   if (pose && (amis.enCourse || maintenant - amis.dernierEnvoi > 500)) {
     amis.canal.envoyer("pos", { id: amis.moi.id, partie: amis.partie, ...pose });
@@ -1522,13 +1738,36 @@ function tictacAmis() {
   for (const j of joueurs) {
     if (j.id === amis.moi.id || !ids.includes(j.id)) continue;
     const p = amis.positions.get(j.id);
-    if (!p) continue;
+    if (!p || p.ile) continue; // (sorti du volcan : il vole au-dessus des îles)
     const rang = amis.enCourse ? amis.joueurs.indexOf(j.id) : j.rang;
     autres.push({ ...p, nom: j.nom, engin: j.engin, modele: "sportive", couleur: COULEURS_JOUEURS[rang] ?? COULEURS_JOUEURS[0] });
   }
   monde.course.adversaires(autres);
   if (!amis.enCourse && !$("#course").hidden && amis.vueSalle) majSalle();
-  if (amis.fini !== null) majResultats();
+}
+
+// En vol libre : notre avion (et notre parachute) aux autres, les leurs ici.
+function tictacVolLibre(maintenant) {
+  const s = monde.vol.etat();
+  if (s) {
+    const p = s.parachute;
+    amis.canal.envoyer("pos", {
+      id: amis.moi.id, partie: amis.partie, ile: 1, x: s.x, y: s.y, z: s.z, cap: s.cap, tangage: s.tangage, roulis: s.roulis,
+      v: s.v, phase: s.phase, tire: !!monde.vol.combat()?.tire, s: 0, fini: amis.fini,
+      para: p ? { x: p.x, y: p.y, z: p.z, cap: p.cap, ouvert: p.ouvert } : null,
+    });
+    amis.dernierEnvoi = maintenant;
+  }
+  const { joueurs } = salle(amis.presents, maintenant);
+  const liste = [];
+  for (const j of joueurs) {
+    if (j.id === amis.moi.id || !amis.joueurs.includes(j.id)) continue;
+    const p = amis.positions.get(j.id);
+    if (!p?.ile) continue;
+    const rang = amis.joueurs.indexOf(j.id);
+    liste.push({ ...p, id: j.id, nom: j.nom, couleur: COULEURS_JOUEURS[rang] ?? COULEURS_JOUEURS[0] });
+  }
+  monde.vol.majAutres(liste);
 }
 
 // La salle d'attente : le code, les joueurs, le départ (pour l'hôte).
@@ -1599,7 +1838,7 @@ function lancerPartie() {
   demarrerPartie(partie, ids, amis.armes);
 }
 
-function demarrerPartie(partie, joueurs, avecArmes = true) {
+async function demarrerPartie(partie, joueurs, avecArmes = true) {
   if (!joueurs.includes(amis.moi.id)) {
     annoncer("👀 Course lancée sans toi : attends la suivante");
     return;
@@ -1610,6 +1849,9 @@ function demarrerPartie(partie, joueurs, avecArmes = true) {
   amis.fini = null;
   amis.vueSalle = false;
   amis.positions.clear();
+  // En vol libre : on redescend au départ (un fondu), puis le compte à rebours.
+  if (monde.pilote() === "avion" && !(await revenirSousTerre())) return;
+  if (!amis || amis.partie !== partie) return;
   const rang = joueurs.indexOf(amis.moi.id);
   cacherCarteCourse();
   armeMontree = null;
@@ -1626,51 +1868,6 @@ function placeDansCourse() {
   const tous = [{ id: amis.moi.id, s: s.s, fini: s.fini }];
   for (const id of amis.joueurs) if (id !== amis.moi.id) tous.push({ id, s: amis.positions.get(id)?.s ?? 0, fini: amis.positions.get(id)?.fini ?? null });
   return `${classement(tous).findIndex((j) => j.id === amis.moi.id) + 1}/${tous.length}`;
-}
-
-function finirCourseAmis(temps) {
-  jingle();
-  amis.fini = temps;
-  amis.signatureResultats = null;
-  majResultats();
-}
-
-// Les résultats, qui se complètent à mesure que les autres arrivent.
-function majResultats() {
-  if (!amis || amis.fini === null) return;
-  const s = monde.etatPilote();
-  const { joueurs, hote } = salle(amis.presents);
-  const noms = new Map(joueurs.map((j) => [j.id, j]));
-  const tous = amis.joueurs.map((id) => {
-    const p = id === amis.moi.id ? { s: s?.s ?? 0, fini: amis.fini } : amis.positions.get(id) ?? { s: 0, fini: null };
-    const j = noms.get(id);
-    return { id, s: p.s, fini: p.fini, nom: j?.nom ?? "Parti", engin: j?.engin, rang: amis.joueurs.indexOf(id) };
-  });
-  const lignes = classement(tous).map((j, k) => ({ ...j, place: k + 1, droite: j.fini !== null ? chrono(j.fini) : noms.has(j.id) ? "en course…" : "parti" }));
-  const signature = JSON.stringify([lignes.map((l) => [l.id, l.droite]), hote]);
-  if (signature === amis.signatureResultats) return;
-  amis.signatureResultats = signature;
-  const boutons = [{ texte: "⬆️ Surface", action: quitterBalade }];
-  if (hote === amis.moi.id) boutons.unshift({ texte: "🔁 Revanche", action: revanche });
-  const attente = document.createElement("p");
-  attente.className = "petit";
-  attente.textContent = hote === amis.moi.id ? "Tu es l'hôte : lance la revanche quand tout le monde est là." : "L'hôte peut lancer une revanche.";
-  const place = lignes.findIndex((l) => l.id === amis.moi.id) + 1;
-  const engins = boutonsEngins(enginAmis, (e) => {
-    enginAmis = e;
-    amis.moi.engin = e;
-    const moi = amis.presents.get(amis.moi.id);
-    if (moi) moi.engin = e;
-    direSalut();
-  });
-  montrerCarteCourse(place === 1 && lignes.length > 1 ? "🏆 Victoire !" : `🏁 Arrivée : ${place}${place === 1 ? "er" : "e"}`, [listeJoueurs(lignes), ...champ("Engin pour la revanche", engins), attente], boutons);
-}
-
-function revanche() {
-  if (!amis) return;
-  amis.enCourse = false;
-  amis.fini = null;
-  lancerPartie();
 }
 
 // Monter une créature de l'enclos (une des cartes qui ont la leur).
@@ -1720,6 +1917,17 @@ async function debarquer({ suite = null } = {}) {
     return;
   }
   if (type === "avion") {
+    if (volLibre) {
+      fermerVolLibre();
+      quitterSalle();
+      course = null;
+    }
+    // Venu par un lien de course (sans village) : le maire accueille au retour.
+    if (!etat) {
+      notifier("✈️ Retour à la surface");
+      if (DEMO) accueillir();
+      return;
+    }
     const nouveau = noterVol(etat, bilan, validerJeux);
     const posesTxt = bilan.poses ? `${bilan.poses} atterrissage${bilan.poses > 1 ? "s" : ""}, plus long vol ${chrono(bilan.plusLong)}` : "pas d'atterrissage";
     const resume = `✈️ Retour au village : ${posesTxt}`;
@@ -1796,7 +2004,7 @@ zone.addEventListener("pointerdown", (e) => {
   // À la souris, cliquer ne fait pas tourner (le clavier s'en charge) : au
   // circuit souterrain, le clic gauche sert l'arme (et tire au sniper).
   if (e.pointerType === "mouse") {
-    if (e.button === 0 && monde.pilote() === "course") appuiArme = true;
+    if (e.button === 0 && (monde.pilote() === "course" || (monde.pilote() === "avion" && volLibre))) appuiArme = true;
     return;
   }
   if (e.pointerType === "touch") tactile = true;
@@ -1829,7 +2037,7 @@ document.addEventListener("keydown", (e) => {
   if (cle === "Shift") touches.boost = monde.pilote() !== "monture";
   else if (cle === "e" && ["voiture", "avion"].includes(monde.pilote())) {
     if (!e.repeat) appuiEjecter = true;
-  } else if ((cle === "e" || cle === "f") && monde.pilote() === "course") {
+  } else if ((cle === "e" || cle === "f") && (monde.pilote() === "course" || (cle === "f" && monde.pilote() === "avion" && volLibre))) {
     if (!e.repeat) appuiArme = true;
   }
   else if (CLAVIER[cle]) touches[CLAVIER[cle]] = true;

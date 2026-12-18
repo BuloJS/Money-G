@@ -524,7 +524,8 @@ function construireCaverne() {
     arrivee.rotation.y = q.cap;
     const L = VOL.demiLarge + 1;
     const H = VOL.demiHaut + 1;
-    const matDamier = new THREE.MeshBasicMaterial({ map: damier, side: DB });
+    // (La bouche de la cheminée : un cadre de braise ; l'arrivée est en haut.)
+    const matDamier = neon(0xff7a2a, 1.8);
     for (const c of [-1, 1]) {
       const barre = new THREE.Mesh(new THREE.BoxGeometry(2 * L + 2, 1.4, 0.6), matDamier);
       barre.position.y = c * H;
@@ -532,7 +533,7 @@ function construireCaverne() {
       pied.position.x = c * L;
       arrivee.add(barre, pied);
     }
-    const cadre = new THREE.Mesh(new THREE.PlaneGeometry(2 * L, 2 * H), new THREE.MeshBasicMaterial({ color: 0x40ff90, transparent: true, opacity: 0.08, depthWrite: false, blending: THREE.AdditiveBlending, side: DB }));
+    const cadre = new THREE.Mesh(new THREE.PlaneGeometry(2 * L, 2 * H), new THREE.MeshBasicMaterial({ color: 0xff7a2a, transparent: true, opacity: 0.06, depthWrite: false, blending: THREE.AdditiveBlending, side: DB }));
     arrivee.add(cadre);
     g.add(arrivee);
   }
@@ -917,6 +918,49 @@ function construireCaverne() {
     g.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0x7ff0ff, transparent: true, opacity: 0.7, fog: false })));
   }
 
+  // La cheminée du volcan : des rochers en saillie (des secteurs de roche
+  // qui avancent depuis la paroi), des anneaux dorés couchés, et tout en
+  // haut la sortie du cratère : un disque de jour, cerclé d'un damier.
+  {
+    const C = PISTE.cheminee;
+    const matRocher = new THREE.MeshStandardMaterial({ color: 0x3a2520, emissive: 0x4a1606, roughness: 0.9, flatShading: true });
+    const matBraise = neon(0xff8a30, 1.6);
+    for (const r of C.rochers) {
+      const forme = new THREE.Shape();
+      const a0 = r.a - r.large;
+      const a1 = r.a + r.large;
+      const dedans = C.rayon - 2.6;
+      const dehors = C.paroi + 1;
+      forme.absarc(0, 0, dehors, a0, a1, false);
+      forme.absarc(0, 0, dedans, a1, a0, true);
+      const geo = new THREE.ExtrudeGeometry(forme, { depth: 1.6, bevelEnabled: false, curveSegments: 18 }).rotateX(Math.PI / 2);
+      const m = new THREE.Mesh(geo, matRocher);
+      m.position.set(C.x, r.y + 0.8, C.z);
+      g.add(m);
+      // Le bord qui rougeoie (on le voit venir).
+      const bord = new THREE.Mesh(new THREE.TorusGeometry(dedans, 0.12, 6, 24, 2 * r.large).rotateX(Math.PI / 2), matBraise);
+      bord.rotation.y = -a0;
+      bord.position.set(C.x, r.y + 0.8, C.z);
+      g.add(bord);
+    }
+    for (const a of C.anneaux) {
+      const m = new THREE.Mesh(new THREE.TorusGeometry(2.3, 0.25, 8, 32).rotateX(Math.PI / 2), neon(0xffc233, 2));
+      m.position.set(C.x + Math.cos(a.a) * C.rayon, a.y, C.z + Math.sin(a.a) * C.rayon);
+      g.add(m);
+      anneauxVol.push(m);
+    }
+    const jour = new THREE.Mesh(
+      new THREE.CircleGeometry(C.paroi + 0.5, 40).rotateX(Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0xf4fbff, side: DB, fog: false }),
+    );
+    jour.position.set(C.x, C.haut + 5, C.z);
+    g.add(jour);
+    const fin = new THREE.Mesh(new THREE.TorusGeometry(C.paroi, 0.7, 8, 48).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ map: damier }));
+    damier.repeat.set(6, 1);
+    fin.position.set(C.x, C.haut, C.z);
+    g.add(fin);
+  }
+
   // Le canal vivant, au chrono de la course.
   const animerCanal = (temps, embruns, ici, t) => {
     majVagues(temps, ici);
@@ -946,8 +990,11 @@ function construireCaverne() {
     if (cerceauFeu) cerceauFeu.userData.animer(t, embruns);
     for (const [k, a] of anneauxVol.entries()) {
       const f = 1 + 0.06 * Math.sin(t * 5 + k);
-      a.scale.set(f, f, 1);
-      a.rotation.z = t * 0.8 + k;
+      // (Ceux du couloir sont debout et tournent ; ceux de la cheminée, couchés.)
+      if (k < PISTE.anneaux.length) {
+        a.scale.set(f, f, 1);
+        a.rotation.z = t * 0.8 + k;
+      } else a.scale.set(f, 1, f);
     }
   };
 
@@ -1210,18 +1257,25 @@ export function creerCourse() {
     const D = s.avion ? 8.5 : moi.u.camera?.distance ?? 5;
     const H = s.avion ? 2.4 : moi.u.camera?.hauteur ?? 1.9;
     if (s.cheminee) {
-      // Dans la cheminée du volcan : la caméra au milieu, un peu dessous,
-      // regarde l'avion tourner et monter vers la lumière.
+      // Dans la cheminée du volcan : la caméra dans l'axe, sous l'avion, le
+      // regard vers le haut (la sortie) ; elle tourne avec lui autour du
+      // puits, l'avion reste en bas de l'image.
       const C = PISTE.cheminee;
-      but.set(C.x, s.y - 4, C.z);
+      const ux = Math.cos(s.cheminee.a);
+      const uz = Math.sin(s.cheminee.a);
+      but.set(C.x - ux * 2, s.y - 11, C.z - uz * 2);
       if (dt === null) camera.position.copy(but);
-      else camera.position.lerp(but, Math.min(1, dt * 3));
-      vise.set(s.x, s.y + 2, s.z);
+      else camera.position.lerp(but, Math.min(1, dt * 6));
+      vise.set(C.x + ux * 4.5, s.y + 12, C.z + uz * 4.5);
+      camera.up.set(-ux, 0, -uz);
       camera.lookAt(vise);
+      camera.fov += (fovBase + 6 - camera.fov) * Math.min(1, (dt ?? 1) * 3);
+      camera.updateProjectionMatrix();
       capCamera = s.cap;
       hauteurCam = s.y;
       return;
     }
+    camera.up.set(0, 1, 0);
     if (s.boucle) {
       // Dans un looping : la caméra passe sur le côté (à gauche, côté entrée)
       // et regarde la voiture faire le tour.

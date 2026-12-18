@@ -54,7 +54,7 @@ Deux modes :
   canal : cascade (avec un passage secret entre deux piliers), deux séries de vagues qui roulent, tube d'eau, geysers, méga-saut, slalom de bouées.
   Puis un énorme saut, et l'**anneau de feu 🔥** change chacun en **avion** : vol guidé dans la caverne (un côté pour virer, ⤴ ou Espace monte, ↓ descend), anneaux dorés.
   En bagarre, l'avion a un missile toutes les 5 s et des mitrailleuses qui tirent seules sur l'avion juste devant.
-  L'arrivée : la **cheminée du volcan**. On y monte en spirale, puis on jaillit du cratère de l'île secrète, en vol libre au-dessus des îles.
+  L'arrivée : en haut de la **cheminée du volcan**, qu'on monte à la verticale en évitant les rochers. On jaillit du cratère sans coupure, en vol libre au-dessus des îles : les amis s'y croisent et peuvent s'abattre (éjection, retour à la piste), et l'hôte peut lancer la revanche.
 
 ## Avancement
 

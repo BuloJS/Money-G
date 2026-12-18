@@ -259,10 +259,13 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
   let enTransition = false;
   let vueIle = null; // la vue de l'île à retrouver en sortant
   const attendre = (ms) => new Promise((ok) => setTimeout(ok, ms));
-  async function voiler(actif) {
+  // `eclair` : un flash de lumière au lieu du noir (on jaillit du volcan au
+  // soleil, sans coupure).
+  async function voiler(actif, eclair = false) {
     if (!fondu) return;
+    if (actif) fondu.classList.toggle("eclair", eclair);
     fondu.classList.toggle("actif", actif);
-    await attendre(260);
+    await attendre(eclair ? 140 : 260);
   }
 
   async function entrer(id, ctx) {
@@ -411,10 +414,10 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
   async function relayer(type, options) {
     if (!engin || enTransition) return null;
     enTransition = true;
-    await voiler(true);
+    await voiler(true, !!options.eclair);
     const bilan = ranger();
     installer(type, options);
-    await voiler(false);
+    await voiler(false, !!options.eclair);
     enTransition = false;
     return bilan;
   }
@@ -456,6 +459,17 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
       engins.monture.demarrer(options.carte, departEnclos(EMPLACEMENTS.cartes), obstacles);
     }
     engin = type;
+  }
+
+  // Repartir du seuil de la piste (abattu ou posé, en vol libre).
+  async function relancerVol(depart) {
+    if (engin !== "avion" || enTransition) return false;
+    enTransition = true;
+    await voiler(true);
+    engins.avion.demarrer(depart ?? departAvion());
+    await voiler(false);
+    enTransition = false;
+    return true;
   }
 
   async function debarquer() {
@@ -569,7 +583,7 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
     mettreAJour, surligner, viser, tourner: vue.tourner, zoomer: vue.zoomer, moteur,
     parler, taire, afficherDecos, afficherCartes,
     entrer, sortir, majInterieur, dedans: () => dedans,
-    piloter, relayer, debarquer, pilote: () => engin, course: engins.course, temps: () => horloge.getElapsed(), etatPilote: () => (engin ? engins[engin].etat() : null),
+    piloter, relayer, relancerVol, debarquer, pilote: () => engin, course: engins.course, vol: engins.avion, temps: () => horloge.getElapsed(), etatPilote: () => (engin ? engins[engin].etat() : null),
     habitantAuHasard: habitants.auHasard,
     regler: ciel.regler,
     saison: saisons.regler,
