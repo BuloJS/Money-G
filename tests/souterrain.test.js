@@ -721,3 +721,14 @@ test("le slalom : une porte passée recharge le boost ; une bouée fait rebondir
   assert.equal(contre.evs.filter((x) => x.type === "bouee").length, 1);
   assert.ok(contre.e.s > P[0].s + 25 && contre.e.v > 15);
 });
+
+test("la grille : 6 places distinctes, sur la piste, à 7 m et 9 m d'écart au moins", async () => {
+  const { placeDepart, hauteurPiste } = await import("../src/core/souterrain.js");
+  const { MAX_JOUEURS } = await import("../src/core/salle.js");
+  const places = Array.from({ length: MAX_JOUEURS }, (_, k) => placeDepart(k));
+  assert.equal(MAX_JOUEURS, 6);
+  for (const [k, p] of places.entries()) {
+    assert.ok(hauteurPiste(p.s, p.lat) !== null, `place ${k} sur la piste`);
+    for (const q of places.slice(k + 1)) assert.ok(Math.abs(p.s - q.s) >= 7 || Math.abs(p.lat - q.lat) >= 9);
+  }
+});

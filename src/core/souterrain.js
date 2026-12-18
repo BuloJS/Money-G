@@ -405,7 +405,7 @@ export function surPiste(x, z, indice = null) {
 // --------------------------------------------------------------- bolide --
 const angle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
-// Les places sur la grille : deux rangs de deux.
+// Les places sur la grille : trois rangs de deux (6 joueurs).
 export function placeDepart(rang = 0) {
   const s = DEPART - 7 * Math.floor(rang / 2);
   const lat = rang % 2 ? 4.5 : -4.5;

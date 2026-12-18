@@ -77,6 +77,8 @@ if (DEMO) {
     volLibre: () => volLibre && { mode: volLibre.mode, temps: volLibre.temps, compte: volLibre.compte, lignes: lignesVolLibre().map((l) => [l.nom, l.droite]), engin: monde.pilote(), combat: monde.vol.combat() && { proj: monde.vol.combat().proj.length, pret: monde.vol.combat().pret, tire: monde.vol.combat().tire } },
     autresVol: (liste) => monde.vol.majAutres(liste),
     tirVol: (tir) => monde.vol.recevoirTir(tir),
+    adversaires: (liste) => monde.course.adversaires(liste),
+    vus: () => monde.course.vus(),
     amis: () => amis && { partie: amis.partie, enCourse: amis.enCourse, joueurs: amis.joueurs, positions: [...amis.positions.keys()], presents: [...amis.presents.keys()], moi: amis.moi.id, vus: monde.course.vus() },
     essai: async (type, options = {}) => {
       const surEvenement = { voiture: surEvenementVoiture, avion: surEvenementAvion, jetski: surEvenementBalade }[type];
@@ -1513,7 +1515,7 @@ function cacherCarteCourse() {
 // ------------------------------------------------ course entre amis --
 // En démo seulement : on descend directement au circuit souterrain, on crée
 // une course (un code de 4 lettres) ou on en rejoint une. Le premier arrivé
-// est l'hôte et donne le départ ; jusqu'à 4 joueurs ; on se cogne, on peut
+// est l'hôte et donne le départ ; jusqu'à 6 joueurs ; on se cogne, on peut
 // pousser les autres dans le vide. Rien n'est enregistré nulle part.
 const CLE_PSEUDO = "money-g:pseudo";
 const PARAMS_COURSE = new URLSearchParams(location.search);

@@ -6,7 +6,7 @@
 
 import { LISTE_ARMES } from "./armes.js";
 
-export const MAX_JOUEURS = 4;
+export const MAX_JOUEURS = 6;
 export const ABSENT_APRES = 6000; // ms sans nouvelles : parti
 const LETTRES = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // ni I ni O
 export const ENGINS_COURSE = ["voiture", "moto", "scooter", "kart"];

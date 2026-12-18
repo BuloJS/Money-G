@@ -594,7 +594,7 @@ export function panneauCircuit(ctx) {
     <p class="discret">La moto, le scooter et le kart attendent au garage, gratuits.${ctx.voiture ? "" : " Ta voiture viendra s'y garer si tu la déclares (panneau de la Maison 🏠)."}</p>`;
   const amis = ctx.demo
     ? `<div class="rouler"><button class="bouton principal" data-action="course-amis">🏁 Course entre amis</button></div>
-    <p class="discret">Jusqu'à 4 joueurs dans le circuit souterrain, avec un code de 4 lettres. On ne partage que le pseudo et la position.</p>`
+    <p class="discret">Jusqu'à 6 joueurs dans le circuit souterrain, avec un code de 4 lettres. On ne partage que le pseudo et la position.</p>`
     : "";
   return `
     ${amis}

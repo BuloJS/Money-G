@@ -872,12 +872,12 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      soldes) ou « 🏁 Course entre amis », en tête du panneau du circuit, descend directement en bas. En salle d'attente, **🔗 Partager** donne le lien
      `?demo&salle=CODE` : il mène droit à la course, code rempli (le maire accueille au
      retour si c'est la première visite). Pseudo (12 signes), engin, puis **créer** (un code de
-     **4 lettres**) ou **rejoindre**. **4 joueurs** au plus ; le premier arrivé est l'hôte
+     **4 lettres**) ou **rejoindre**. **6 joueurs** au plus ; le premier arrivé est l'hôte
      et donne le départ (3, 2, 1) ; s'il part, le suivant prend la main. Places sur la
      grille et couleurs (cyan, rose, vert, orange) dans l'ordre d'arrivée. **On se
      cogne** (chocs de billard, on peut pousser l'autre dans le vide) : chacun règle son
      propre bolide contre la position des autres, prolongée à leur vitesse. Classement en
-     direct (🏁 2/4), résultats à l'arrivée, **revanche** par l'hôte. Armes **en jeu par
+     direct (🏁 2/6), résultats à l'arrivée, **revanche** par l'hôte. Armes **en jeu par
      défaut** : en salle d'attente, l'hôte peut les couper (« 💥 Armes : oui » / « 🕊️ Armes :
      non »).
    - **Réseau** : de simples messages diffusés (`broadcast` de **Supabase Realtime**, clé

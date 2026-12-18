@@ -32,21 +32,21 @@ test("un message mal formé est ignoré, les nombres fous sont remis à zéro", 
   assert.equal(s.engin, "voiture");
 });
 
-test("la salle : l'ordre d'arrivée donne l'hôte et les places ; 4 au plus ; les absents partent", () => {
+test("la salle : l'ordre d'arrivée donne l'hôte et les places ; 6 au plus ; les absents partent", () => {
   const presents = new Map();
   const t = 1_000_000;
-  ["c", "a", "e", "b", "d"].forEach((n, k) => presents.set(`joueur${n}`, { id: `joueur${n}`, depuis: [3, 1, 5, 2, 4][k], vu: t }));
+  ["c", "a", "g", "e", "b", "f", "d"].forEach((n, k) => presents.set(`joueur${n}`, { id: `joueur${n}`, depuis: [3, 1, 7, 5, 2, 6, 4][k], vu: t }));
   const s = salle(presents, t);
   assert.equal(s.joueurs.length, MAX_JOUEURS);
   assert.equal(s.hote, "joueura");
-  assert.deepEqual(s.joueurs.map((j) => j.id), ["joueura", "joueurb", "joueurc", "joueurd"]);
-  assert.deepEqual(s.joueurs.map((j) => j.rang), [0, 1, 2, 3]);
-  assert.deepEqual(s.refuses, ["joueure"]);
-  // L'hôte s'en va : le suivant prend la main, et le cinquième entre.
+  assert.deepEqual(s.joueurs.map((j) => j.id), ["joueura", "joueurb", "joueurc", "joueurd", "joueure", "joueurf"]);
+  assert.deepEqual(s.joueurs.map((j) => j.rang), [0, 1, 2, 3, 4, 5]);
+  assert.deepEqual(s.refuses, ["joueurg"]);
+  // L'hôte s'en va : le suivant prend la main, et le septième entre.
   presents.get("joueura").vu = t - ABSENT_APRES - 1;
   const s2 = salle(presents, t);
   assert.equal(s2.hote, "joueurb");
-  assert.ok(s2.joueurs.some((j) => j.id === "joueure"));
+  assert.ok(s2.joueurs.some((j) => j.id === "joueurg"));
 });
 
 test("les messages des armes : un tir vérifié, signé par son auteur", async () => {

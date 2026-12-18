@@ -26,7 +26,7 @@ import { construireEngin } from "./engins.js";
 import { construireJetski, creerParticules } from "./jetski.js";
 import { creerLignesVitesse } from "./vitesse.js";
 
-export const COULEURS_JOUEURS = ["#22d3ee", "#ff3fd8", "#9dff3a", "#ffb020"];
+export const COULEURS_JOUEURS = ["#22d3ee", "#ff3fd8", "#9dff3a", "#ffb020", "#ff4d4d", "#9b7bff"];
 const CYAN = 0x22d3ee;
 const ROSE = 0xff3fd8;
 const DEMI = PISTE.largeur / 2;
