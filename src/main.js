@@ -974,7 +974,7 @@ const MOTS_PILOTAGE = {
   jetski: { quitter: "⚓ Ponton", bouton: "⤴", boost: true, aide: "↑ ou Z accélère (au doigt, il avance seul) · un côté pour tourner · lâche le guidon face à un tremplin, tu y vas tout droit · ⤴ saut, puis figures · 🚀 boost", clavier: " · ← → · Espace saut · Maj" },
   monture: { quitter: "🏠 Enclos", bouton: "⤴", aide: "Maintiens à gauche ou à droite pour tourner · les deux pour t'arrêter · ⤴ pour sauter" },
   avion: { quitter: "🏠 Village", bouton: "⤴", boost: true, ejecter: true, aide: "Il roule tout seul · ⤴ tenu : décoller, puis monter · un côté pour virer · les deux pour descendre · lâche, il se remet à plat · pose-toi bas, dans l'axe de la piste", clavier: " · ← → · ↑ ou Espace monte · ↓ descend · Maj · E éjection" },
-  course: { quitter: "⬆️ Surface", bouton: "⤴", boost: true, aide: "↑ ou Z accélère (au doigt, il avance seul) · un côté pour tourner, les deux pour freiner et déraper · 🚀 boost, même en l'air · ⤴ au sol = un petit bond ; en l'air = un salto : réussi, il recharge le boost · dans un tube, tiens un côté pour en faire le tour · au portail 🌊, tu passes en jet ski pour le canal · en bagarre, les caisses donnent une arme (bouton rouge)", clavier: " · ← → · Espace salto · Maj boost · clic gauche ou E : arme" },
+  course: { quitter: "⬆️ Surface", bouton: "⤴", boost: true, aide: "↑ ou Z accélère (au doigt, il avance seul) · un côté pour tourner, les deux pour freiner et déraper · 🚀 boost, même en l'air · ⤴ au sol = un petit bond ; en l'air = un salto : réussi, il recharge le boost · dans un tube, tiens un côté pour en faire le tour · au portail 🌊, tu passes en jet ski : vagues à prendre à fond, geysers, méga-saut, et un passage secret dans la cascade · en bagarre, les caisses donnent une arme (bouton rouge)", clavier: " · ← → · Espace salto · Maj boost · clic gauche ou E : arme" },
   voiture: { quitter: "🏠 Garage", bouton: "⤴", boost: true, ejecter: true, aide: "↑ ou Z accélère (au doigt, elle avance seule) · 🚀 boost · un côté pour tourner, les deux pour freiner · glisse sur les talus · ⤴ saut et figures · 🪂 siège éjectable", clavier: " · ← → Espace · Maj · E éjection" },
 };
 function montrerPilotage(type, { remplacer = false } = {}) {
@@ -1035,7 +1035,7 @@ async function conduire(type = "voiture") {
 // temps (gardé dans ce navigateur) ; jamais de 🪙 ni de 🎟️.
 let modeleConduit = "citadine";
 // (« -2 » : la piste a gagné le canal du jet ski ; les anciens temps ne se comparent plus.)
-const CLE_FANTOME = "money-g:souterrain-2";
+const CLE_FANTOME = "money-g:souterrain-3";
 function recordSouterrain() {
   try {
     const r = JSON.parse(localStorage.getItem(CLE_FANTOME));
@@ -1150,6 +1150,21 @@ function surEvenementCourse(e) {
   } else if (e.type === "pad") clic();
   else if (e.type === "envol" && e.quoi === "saut") envol(0.8);
   else if (e.type === "envol" && e.quoi === "bond") envol(0.25);
+  else if (e.type === "envol" && e.quoi === "vague") plouf(0.35);
+  else if (e.type === "envol" && e.quoi === "geyser") {
+    annoncer("⛲ Geyser ! Le temps d'un double salto");
+    plouf(0.9);
+    envol(0.6);
+  } else if (e.type === "mega") annoncer("🚀 MÉGA-SAUT !");
+  else if (e.type === "passage") clic();
+  else if (e.type === "secret") {
+    annoncer("✨ Passage secret ! Lancé plus haut, plus vite");
+    jingle();
+    envol(1);
+  } else if (e.type === "pilier") {
+    annoncer("💥 Le pilier ! Passe pile entre les deux");
+    reception(1);
+  }
   else if (e.type === "atterrissage") {
     reception(Math.min(1, (e.duree ?? 0) / 2));
     if (e.saltos > 0) annoncer(`🤸 Salto${e.saltos > 1 ? ` ×${e.saltos}` : ""} · 🚀 boost`);

@@ -8,8 +8,8 @@
 
 import * as THREE from "three";
 import {
-  COURSE, PISTE, centreTube, hauteurBanc, hauteurPiste, largeurBanc, nouveauBolide, pasCourse, profil, surPiste, surPlateforme,
-  versMonde, enregistrer, lireFantome, nouveauFantome, vitesseSol,
+  COURSE, PISTE, centreTube, hauteurBanc, hauteurPiste, jet, largeurBanc, nouveauBolide, pasCourse, profil, surPiste, surPlateforme,
+  vague, versMonde, enregistrer, lireFantome, nouveauFantome, vitesseSol,
 } from "../core/souterrain.js";
 import { penche } from "../core/voiture.js";
 import {
@@ -30,6 +30,7 @@ const CYAN = 0x22d3ee;
 const ROSE = 0xff3fd8;
 const DEMI = PISTE.largeur / 2;
 const DB = THREE.DoubleSide;
+const MEGA = PISTE.sauts.find((x) => x.mega);
 const neon = (c, k = 1.6) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: DB });
 
 function toile(l, h, dessin) {
@@ -182,10 +183,23 @@ function construireCaverne() {
     const y = (s) => profil(s);
     const morceaux = [];
     let debut = p0;
+    // (L'eau, sauf la zone des vagues : elle est dessinée à part, vivante.)
+    const eau = (a, b) => {
+      const v0 = PISTE.vagues.s;
+      const v1 = v0 + PISTE.vagues.long;
+      if (b <= v0 || a >= v1) morceaux.push([a, b, matEau]);
+      else {
+        if (a < v0) morceaux.push([a, v0, matEau]);
+        if (b > v1) morceaux.push([v1, b, matEau]);
+      }
+    };
     const sol = (a, b) => {
       if (b <= R) morceaux.push([a, b, matGoudron]);
-      else if (a >= R) morceaux.push([a, b, matEau]);
-      else morceaux.push([a, R, matGoudron], [R, b, matEau]);
+      else if (a >= R) eau(a, b);
+      else {
+        morceaux.push([a, R, matGoudron]);
+        eau(R, b);
+      }
     };
     for (const sa of PISTE.sauts) {
       const r = sa.a - PISTE.rampe;
@@ -313,16 +327,18 @@ function construireCaverne() {
     const c = sa.cerceau;
     if (!c) continue;
     const q = versMonde(c.s);
-    const anneau = new THREE.Mesh(new THREE.TorusGeometry(c.r, 0.35, 10, 48), matRose);
+    // (Celui du méga-saut est doré, plus épais.)
+    const or = sa.mega;
+    const anneau = new THREE.Mesh(new THREE.TorusGeometry(c.r, or ? 0.55 : 0.35, 10, 48), or ? neon(0xffc233, 1.8) : matRose);
     anneau.position.set(q.x, c.y, q.z);
     anneau.rotation.y = q.cap;
     const voile = new THREE.Mesh(
       new THREE.CircleGeometry(c.r, 40),
-      new THREE.MeshBasicMaterial({ color: ROSE, transparent: true, opacity: 0.08, depthWrite: false, blending: THREE.AdditiveBlending, side: DB }),
+      new THREE.MeshBasicMaterial({ color: or ? 0xffc233 : ROSE, transparent: true, opacity: 0.08, depthWrite: false, blending: THREE.AdditiveBlending, side: DB }),
     );
     anneau.add(voile);
     g.add(anneau);
-    cerceaux.push(anneau);
+    if (!or) cerceaux.push(anneau);
   }
 
   // Les tubes géants : un tuyau translucide cerclé de néon qui suit la
@@ -631,7 +647,174 @@ function construireCaverne() {
   portail.add(enseigneRelais);
   g.add(portail);
 
-  g.userData = { feux, cerceaux, chevrons, tubes, zones, plafond, eaux, membrane };
+  // Les vagues qui roulent : une nappe d'eau maillée, soulevée à chaque image
+  // par la même formule que la physique (au chrono de la course).
+  const V = PISTE.vagues;
+  const NL = 14;
+  const NS = Math.ceil(V.long);
+  const bordEau = DEMI - 0.8;
+  const coord = [];
+  const posV = new Float32Array((NS + 1) * (NL + 1) * 3);
+  const colV = new Float32Array(posV.length).fill(1);
+  const uvV = [];
+  const idxV = [];
+  for (let k = 0; k <= NS; k++) {
+    const sv = V.s + (V.long * k) / NS;
+    for (let c = 0; c <= NL; c++) {
+      const lat = -bordEau + (2 * bordEau * c) / NL;
+      const q = versMonde(sv, lat);
+      const n = k * (NL + 1) + c;
+      posV.set([q.x, profil(sv) + 0.02, q.z], n * 3);
+      coord.push(sv, lat, profil(sv) + 0.02);
+      uvV.push(c / NL, sv / 18);
+      if (k < NS && c < NL) idxV.push(n, n + 1, n + NL + 1, n + 1, n + NL + 2, n + NL + 1);
+    }
+  }
+  const geoV = new THREE.BufferGeometry();
+  geoV.setAttribute("position", new THREE.BufferAttribute(posV, 3));
+  geoV.setAttribute("color", new THREE.BufferAttribute(colV, 3));
+  geoV.setAttribute("uv", new THREE.Float32BufferAttribute(uvV, 2));
+  geoV.setIndex(idxV);
+  // (Moins lumineuse par elle-même que le reste du canal : le relief se lit.)
+  const matVagues = matEau.clone();
+  matVagues.vertexColors = true;
+  matVagues.emissiveIntensity = 0.55;
+  // L'écume des crêtes brille aussi (la couleur des sommets teinte la lueur).
+  matVagues.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n  totalEmissiveRadiance *= vColor.rgb;");
+  };
+  const nappe = new THREE.Mesh(geoV, matVagues);
+  nappe.frustumCulled = false;
+  g.add(nappe);
+  const majVagues = (temps) => {
+    for (let n = 0; n < coord.length / 3; n++) {
+      const h = vague(coord[n * 3], coord[n * 3 + 1], temps);
+      posV[n * 3 + 1] = coord[n * 3 + 2] + h;
+      // La crête blanchit (l'écume).
+      const f = (h / V.h) ** 2;
+      colV[n * 3] = 1.25 + 4 * f;
+      colV[n * 3 + 1] = 1.25 + 1.8 * f;
+      colV[n * 3 + 2] = 1.25 + 0.8 * f;
+    }
+    geoV.attributes.position.needsUpdate = true;
+    geoV.attributes.color.needsUpdate = true;
+    geoV.computeVertexNormals();
+  };
+  majVagues(0);
+
+  // Les geysers : un disque qui bouillonne, puis une colonne d'eau qui
+  // jaillit (au même moment que dans la physique).
+  const jetEau = rideau.clone();
+  jetEau.needsUpdate = true;
+  jetEau.repeat.set(3, 1);
+  eaux.push(jetEau);
+  const matJet = new THREE.MeshBasicMaterial({ map: jetEau, color: 0xbff4ff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: DB, fog: false });
+  const bulles = toile(128, 128, (c, l, h) => {
+    const d = c.createRadialGradient(l / 2, h / 2, 4, l / 2, h / 2, l / 2);
+    d.addColorStop(0, "rgba(230,252,255,0.95)");
+    d.addColorStop(0.55, "rgba(120,220,255,0.55)");
+    d.addColorStop(1, "rgba(60,170,255,0)");
+    c.fillStyle = d;
+    c.fillRect(0, 0, l, h);
+    c.fillStyle = "rgba(255,255,255,0.9)";
+    for (let k = 0; k < 40; k++) {
+      c.beginPath();
+      c.arc(l / 2 + (Math.random() - 0.5) * l * 0.7, h / 2 + (Math.random() - 0.5) * h * 0.7, 1 + Math.random() * 4, 0, Math.PI * 2);
+      c.fill();
+    }
+  });
+  const geoColonne = new THREE.CylinderGeometry(0.9, 1.8, 1, 18, 1, true).translate(0, 0.5, 0);
+  const geoCouronne = new THREE.IcosahedronGeometry(1.6, 1);
+  const matCouronne = new THREE.MeshBasicMaterial({ color: 0xe6fbff, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending });
+  const geysers = PISTE.geysers.liste.map((gy) => {
+    const q = versMonde(gy.s, gy.lat);
+    const base = profil(gy.s) + 0.06;
+    const disque = new THREE.Mesh(
+      new THREE.CircleGeometry(PISTE.geysers.rayon, 28).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ map: bulles, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
+    );
+    disque.position.set(q.x, base, q.z);
+    const colonne = new THREE.Mesh(geoColonne, matJet);
+    colonne.position.set(q.x, base, q.z);
+    const couronne = new THREE.Mesh(geoCouronne, matCouronne);
+    couronne.position.set(q.x, base, q.z);
+    g.add(disque, colonne, couronne);
+    return { gy, q, base, disque, colonne, couronne };
+  });
+
+  // Le méga-saut : une grande enseigne au pied de la rampe.
+  const mega = PISTE.sauts.find((x) => x.mega);
+  const panneauMega = toile(512, 96, (c, l, h) => {
+    c.fillStyle = "rgba(40,22,0,0.9)";
+    c.fillRect(0, 0, l, h);
+    c.fillStyle = "#ffd25a";
+    c.font = "bold 58px sans-serif";
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillText("🚀 MÉGA-SAUT 🚀", l / 2, h / 2 + 3);
+  });
+  const enseigneMega = portique(mega.a - PISTE.rampe - 6, { hauteur: 10, couleur: neon(0xffc233, 2) });
+  const plaqueMega = new THREE.Mesh(new THREE.PlaneGeometry(16, 3), new THREE.MeshBasicMaterial({ map: panneauMega, side: DB }));
+  plaqueMega.position.set(0, 10.5, -0.4);
+  plaqueMega.rotation.y = Math.PI;
+  enseigneMega.add(plaqueMega);
+
+  // Le passage secret de la cascade : deux piliers de roche cerclés de néon,
+  // un linteau, un rideau d'eau entre les deux, et une lueur dorée derrière.
+  const S = PISTE.secret;
+  const yS = profil(S.s);
+  const qS = versMonde(S.s, (S.piliers[0] + S.piliers[1]) / 2);
+  const matRoche = new THREE.MeshStandardMaterial({ color: 0x2c3442, roughness: 0.85, metalness: 0.1, flatShading: true });
+  for (const l of S.piliers) {
+    const q = versMonde(S.s, l);
+    const pilier = new THREE.Mesh(new THREE.CylinderGeometry(S.rayon, S.rayon * 1.3, 8, 8), matRoche);
+    pilier.position.set(q.x, yS + 4, q.z);
+    g.add(pilier);
+    for (const hy of [1.2, 4, 6.8]) {
+      const bague = new THREE.Mesh(new THREE.TorusGeometry(S.rayon * 1.25, 0.08, 6, 20).rotateX(Math.PI / 2), matNeon);
+      bague.position.set(q.x, yS + hy, q.z);
+      g.add(bague);
+    }
+  }
+  const largeS = S.piliers[1] - S.piliers[0];
+  const linteau = new THREE.Mesh(new THREE.BoxGeometry(largeS + 1.6, 0.9, 1.4), matRoche);
+  linteau.position.set(qS.x, yS + 8.2, qS.z);
+  linteau.rotation.y = qS.cap;
+  g.add(linteau);
+  const rideauSecret = new THREE.Mesh(new THREE.PlaneGeometry(largeS - 2 * S.rayon, 7.8), matRideau);
+  rideauSecret.position.set(qS.x, yS + 3.9, qS.z);
+  rideauSecret.rotation.y = qS.cap;
+  g.add(rideauSecret);
+  const lueur = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.12, 8, 28), neon(0xffc233, 2));
+  const qL = versMonde(S.s + 4, (S.piliers[0] + S.piliers[1]) / 2);
+  lueur.position.set(qL.x, profil(S.s + 4) + 2.2, qL.z);
+  lueur.rotation.y = qL.cap;
+  g.add(lueur);
+
+  // Le canal vivant, au chrono de la course.
+  const animerCanal = (temps, embruns) => {
+    majVagues(temps);
+    for (const x of geysers) {
+      const p = jet(x.gy, temps);
+      const alerte = p === 0 && jet(x.gy, temps + 0.6) > 0;
+      const h = p > 0 ? 10 * Math.min(1, p * 5) * (p > 0.8 ? (1 - p) / 0.2 : 1) : alerte ? 0.9 : 0.25;
+      x.colonne.scale.set(1, Math.max(0.05, h), 1);
+      x.couronne.position.y = x.base + h;
+      x.couronne.scale.setScalar(0.4 + Math.min(1, h / 6));
+      x.disque.material.opacity = alerte ? 0.6 + 0.4 * Math.sin(temps * 40) : p > 0 ? 1 : 0.55 + 0.1 * Math.sin(temps * 6 + x.gy.phase);
+      x.disque.scale.setScalar(alerte ? 1.15 : 1);
+      if (p > 0.1 && p < 0.85 && embruns && Math.random() < 0.7) {
+        const a = Math.random() * Math.PI * 2;
+        embruns.lancer({
+          x: x.q.x, y: x.base + h, z: x.q.z, vx: Math.cos(a) * 3, vz: Math.sin(a) * 3, vy: 1 + Math.random() * 3,
+          vie: 0.8, taille: 1.4, echelle: (k2) => 1 - k2,
+        });
+      }
+    }
+    lueur.rotation.z = temps * 2;
+  };
+
+  g.userData = { feux, cerceaux, chevrons, tubes, zones, plafond, eaux, membrane, animerCanal };
   return g;
 }
 
@@ -819,6 +1002,8 @@ export function creerCourse() {
   let capCamera = 0;
   let hauteurCam = 0;
   let secousse = 0;
+  let cine = 0; // au méga-saut, la caméra prend du recul et passe sur le côté
+  let ralenti = 1;
 
   let s = null; // notre bolide (core)
   let moi = null; // son modèle
@@ -906,10 +1091,10 @@ export function creerCourse() {
     capCamera += Math.atan2(Math.sin(cible - capCamera), Math.cos(cible - capCamera)) * k;
     const fx = Math.sin(capCamera);
     const fz = Math.cos(capCamera);
-    const recul = D + (s.enLair ? Math.min(2.5, s.tAir * 1.5) : 0) + Math.max(0, s.v - 25) * 0.05;
+    const recul = D + (s.enLair ? Math.min(2.5, s.tAir * 1.5) : 0) + Math.max(0, s.v - 25) * 0.05 + 7 * cine;
     const y = s.chute > 0 ? Math.max(s.y, -4) : s.y;
     hauteurCam = dt === null ? y : hauteurCam + (y - hauteurCam) * Math.min(1, dt * (s.enLair ? 2.5 : 8));
-    but.set(s.x - fx * recul, hauteurCam + H + (s.enLair ? 1 : 0), s.z - fz * recul);
+    but.set(s.x - fx * recul - fz * 7 * cine, hauteurCam + H + (s.enLair ? 1 : 0) + 2.5 * cine, s.z - fz * recul + fx * 7 * cine);
     if (dt === null) camera.position.copy(but);
     else camera.position.lerp(but, Math.min(1, dt * 7));
     const loin = 4 + Math.max(0, s.v) * 0.14;
@@ -978,6 +1163,8 @@ export function creerCourse() {
     flammes.vider();
     etincelles.vider();
     embruns.vider();
+    cine = 0;
+    ralenti = 1;
     capCamera = s.cap;
     moi.poser(s, 0);
     cadrer(null);
@@ -1048,8 +1235,16 @@ export function creerCourse() {
     return autres;
   }
 
-  function animer(dt, t, entrees) {
+  function animer(dt0, t, entrees) {
     if (!s) return [];
+    // Le méga-saut : un léger ralenti au sommet, la caméra sur le côté (le
+    // ralenti, seul ou contre les robots ; pas entre amis, pour rester à leur
+    // rythme). Le chrono compte le temps de jeu : il n'y gagne rien.
+    const enMega = s.enLair && !s.tube && s.chute === 0 && s.s > MEGA.a - 5 && s.s < MEGA.a + MEGA.n + 60;
+    cine += ((enMega ? 1 : 0) - cine) * Math.min(1, dt0 * 2.5);
+    const lent = enMega && adversaires.size === 0 && s.tAir > 0.4 && s.tAir < 2.4 ? 0.5 : 1;
+    ralenti += (lent - ralenti) * Math.min(1, dt0 * 4);
+    const dt = dt0 * ralenti;
     const evenements = [];
     // Le compte à rebours : 3, 2, 1, partez.
     if (compte > 0) {
@@ -1213,10 +1408,12 @@ export function creerCourse() {
     if (decor) {
       decor.userData.chevrons.offset.y = (t * 2) % 1;
       for (const tu of decor.userData.tubes) tu.offset.x = -(t * 0.6) % 1;
-      const [vg, ec, rd] = decor.userData.eaux;
+      const [vg, ec, rd, je] = decor.userData.eaux;
       vg.offset.y = -(t * 0.55) % 1;
       ec.offset.y = -(t * 0.9) % 1;
       rd.offset.y = (t * 1.4) % 1;
+      je.offset.y = -(t * 2.2) % 1; // les geysers montent
+      decor.userData.animerCanal(s.temps, embruns);
       decor.userData.membrane.material.opacity = 0.75 + 0.25 * Math.sin(t * 5);
       for (const c of decor.userData.cerceaux) c.material.color.setHSL(0.86, 1, 0.55 + 0.15 * Math.sin(t * 6));
       decor.userData.zones.userData.animer(t, dt, camera);

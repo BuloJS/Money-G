@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  COURSE, PISTE, classement, enregistrer, hautMur, hauteurPiste, lireFantome, nouveauBolide, nouveauFantome, pasCourse, profil,
-  surPiste, versMonde,
+  COURSE, PISTE, classement, enregistrer, hautMur, hauteurPiste, jet, lireFantome, nouveauBolide, nouveauFantome, pasCourse, profil,
+  surPiste, vague, versMonde,
 } from "../src/core/souterrain.js";
 
 const RIEN = { gaz: false, frein: false, gauche: false, droite: false, boost: false, saut: false };
@@ -28,10 +28,11 @@ function courir(e, n, choix = () => ({}), dt = 1 / 60) {
 
 test("le tracé : 2,3 km en voiture, le relais, puis le canal du jet ski ; l'arrivée avant la fin", () => {
   assert.ok(PISTE.relais > 2200 && PISTE.relais < 2400);
-  assert.ok(PISTE.arrivee - PISTE.relais > 700 && PISTE.arrivee - PISTE.relais < 1000, "une trentaine de secondes de jet ski");
+  assert.ok(PISTE.arrivee - PISTE.relais > 700 && PISTE.arrivee - PISTE.relais < 1100, "une trentaine de secondes de jet ski");
   assert.ok(PISTE.arrivee < PISTE.L && PISTE.arrivee > PISTE.L - 60);
-  assert.equal(PISTE.sauts.length, 6);
-  assert.equal(PISTE.sauts.filter((g) => g.eau).length, 2);
+  assert.equal(PISTE.sauts.length, 7);
+  assert.equal(PISTE.sauts.filter((g) => g.eau).length, 3);
+  assert.equal(PISTE.sauts.filter((g) => g.mega).length, 1);
   assert.ok(PISTE.sauts.filter((g) => g.eau).every((g) => g.a > PISTE.relais + 150));
   assert.equal(PISTE.boucles.length, 2);
 });
@@ -74,14 +75,14 @@ test("le compte à rebours bloque le bolide", () => {
   assert.ok(pasCourse(e, { ...RIEN, gaz: true }, 1).etat.v > 5);
 });
 
-test("un pilote sage finit la course sans tomber, par les loopings, le relais et les six sauts", () => {
+test("un pilote sage finit la course sans tomber, par les loopings, le relais et les sept sauts", () => {
   const { e, evenements } = courir(nouveauBolide(0), 60 * 150);
   const types = evenements.map((v) => v.type);
   assert.ok(e.fini !== null, `pas fini : s=${e.s.toFixed(0)}`);
   assert.equal(types.filter((t) => t === "vide").length, 0);
   assert.equal(types.filter((t) => t === "boucle").length, 2);
   assert.equal(types.filter((t) => t === "boucle-fin").length, 2);
-  assert.equal(evenements.filter((v) => v.type === "envol" && v.quoi === "saut").length, 6);
+  assert.equal(evenements.filter((v) => v.type === "envol" && v.quoi === "saut").length, 7);
   assert.equal(types.filter((t) => t === "tube").length, 3);
   assert.equal(types.filter((t) => t === "relais").length, 1);
   // Environ une minute et quart en voiture, puis une trentaine de secondes en jet ski.
@@ -416,4 +417,123 @@ test("au bout de la piste, le tube de sortie : on y entre en roulant (une fois)"
   }
   assert.equal(vus.filter((t) => t === "sortie").length, 1);
   assert.ok(PISTE.sortie.s > PISTE.arrivee + 20, "après la ligne d'arrivée");
+});
+
+// ------------------------------------------------------------ le canal --
+// Un jet ski posé dans le canal à `s` (après le relais), sur la voie `lat`.
+function jetSki(s, lat = 0, v = 30, temps = 60) {
+  const p = versMonde(s, lat);
+  const r = surPiste(p.x, p.z);
+  return { ...nouveauBolide(0), x: p.x, z: p.z, y: hauteurPiste(s, lat, temps), cap: p.cap, dir: p.cap, v, i: r.i, s: r.s, lat: r.lat, temps, relais: temps - 1, tSol: 1 };
+}
+// Rouler (voie tenue) jusqu'à `fin` ; rend l'état, les événements et le temps.
+function filer(e, fin, voie = () => 0, entrees = {}) {
+  const evs = [];
+  for (let k = 0; k < 60 * 60 && e.s < fin; k++) {
+    const r = pasCourse(e, { ...pilote(e, { voie: voie(e) }), ...entrees }, 1 / 60);
+    if (e.enLair && !r.etat.enLair) evs.push({ type: "pose", tAir: e.tAir });
+    e = r.etat;
+    evs.push(...r.evenements);
+  }
+  return { e, evs };
+}
+
+test("les vagues du canal roulent vers l'avant, s'effacent vers les rives, et rien ailleurs", () => {
+  const V = PISTE.vagues;
+  const DEMI = PISTE.largeur / 2;
+  // La crête la plus haute au milieu de la zone, à t = 0 puis 1 s plus tard.
+  const crete = (t) => {
+    let meilleur = V.s;
+    for (let s = V.s + 30; s < V.s + 74; s += 0.1) if (vague(s, 0, t) > vague(meilleur, 0, t)) meilleur = s;
+    return meilleur;
+  };
+  const a = crete(0);
+  const b = crete(0.5);
+  assert.ok(Math.abs(b - a - V.vitesse * 0.5) < 1, `${a} → ${b}`);
+  assert.ok(vague(a, 0, 0) > 1);
+  assert.equal(vague(a, DEMI - 0.5, 0), 0);
+  assert.equal(vague(V.s - 5, 0, 0), 0);
+  assert.equal(vague(V.s + V.long + 5, 0, 0), 0);
+  // Sans le temps, la piste reste plate (le décor) ; avec, elle ondule.
+  assert.equal(hauteurPiste(a, 0), profil(a));
+  assert.ok(hauteurPiste(a, 0, 0) > profil(a) + 1);
+});
+
+test("les vagues : prises à fond, les crêtes lancent (assez pour un salto) et rechargent le boost", () => {
+  const V = PISTE.vagues;
+  for (const temps of [60, 61.3, 62.1]) {
+    const { e, evs } = filer({ ...jetSki(V.s - 20, 0, 30, temps), boost: 0 }, V.s + V.long + 5);
+    const vagues = evs.filter((x) => x.type === "envol" && x.quoi === "vague");
+    assert.ok(vagues.length >= 1, `aucune vague (t=${temps})`);
+    assert.ok(evs.some((x) => x.type === "pose" && x.tAir > COURSE.dureeSalto), `vols trop courts (t=${temps})`);
+    assert.ok(!evs.some((x) => x.type === "vide" || x.type === "rate"));
+    assert.ok(e.boost > 0.1);
+  }
+});
+
+test("les geysers : en plein jet, ils envoient très haut ; au repos, rien", () => {
+  const { liste, cycle, jet: duree } = PISTE.geysers;
+  assert.equal(liste.length, 3);
+  for (const g of liste) {
+    // Le jet : un moment du cycle où il jaillit, un autre où il dort.
+    let enJet = null;
+    let calme = null;
+    for (let t = 60; t < 60 + cycle; t += 0.05) {
+      if (jet(g, t) > 0.3 && enJet === null) enJet = t;
+      if (jet(g, t) === 0 && calme === null) calme = t;
+    }
+    assert.ok(duree < cycle && enJet !== null && calme !== null);
+    const haut = filer(jetSki(g.s - 1, g.lat, 20, enJet), g.s + 90);
+    assert.ok(haut.evs.some((x) => x.type === "envol" && x.quoi === "geyser"), "pas lancé");
+    assert.ok(haut.evs.some((x) => x.type === "pose" && x.tAir > 1.8));
+    assert.ok(!haut.evs.some((x) => x.type === "vide"));
+    const bas = filer(jetSki(g.s - 1, g.lat, 20, calme), g.s + 4);
+    assert.ok(!bas.evs.some((x) => x.type === "envol" && x.quoi === "geyser"));
+  }
+});
+
+test("le passage secret de la cascade : entre les piliers, on part plus haut et plus vite ; un pilier fait vriller", () => {
+  const S = PISTE.secret;
+  const g = PISTE.sauts[S.k];
+  const depart = S.s - 60;
+  const fin = PISTE.vagues.s + PISTE.vagues.long + 20;
+  const centre = filer(jetSki(depart, 0), fin);
+  const voie = (lat) => (e) => (e.s < g.a ? lat : 0);
+  const secret = filer(jetSki(depart, 0), fin, voie(7.8));
+  assert.ok(secret.evs.some((x) => x.type === "passage"));
+  assert.ok(secret.evs.some((x) => x.type === "secret"));
+  assert.ok(!secret.evs.some((x) => x.type === "vide"));
+  assert.ok(!centre.evs.some((x) => x.type === "secret"));
+  assert.ok(secret.e.temps < centre.e.temps - 0.6, `secret ${secret.e.temps.toFixed(2)} vs ${centre.e.temps.toFixed(2)}`);
+  // Sur un pilier : la vrille (et pas de passage secret).
+  const pilier = filer(jetSki(depart, 0), g.a + g.n + 30, voie(S.piliers[0]));
+  assert.ok(pilier.evs.some((x) => x.type === "pilier"));
+  assert.ok(!pilier.evs.some((x) => x.type === "secret" || x.type === "vide"));
+});
+
+test("le méga-saut final : plus de 3 s en l'air, on se pose avant l'arrivée, même à fond", () => {
+  const g = PISTE.sauts.find((x) => x.mega);
+  assert.ok(g.cerceau.y > 20, `sommet ${g.cerceau.y}`);
+  for (const [v, boost] of [[24, false], [30, false], [41, true]]) {
+    const { evs } = filer(jetSki(g.a - 30, 0, v), PISTE.arrivee + 2, () => 0, { boost });
+    const vol = evs.find((x) => x.type === "pose");
+    assert.ok(vol && vol.tAir > 3, `vol ${vol?.tAir} (v=${v})`);
+    assert.ok(!evs.some((x) => x.type === "vide"), `tombé (v=${v})`);
+    assert.ok(evs.some((x) => x.type === "arrivee"));
+    assert.ok(evs.findIndex((x) => x.type === "pose") < evs.findIndex((x) => x.type === "arrivee"), "posé après la ligne");
+  }
+});
+
+test("décalé sur un tremplin, dans un virage : le sol ne fait pas de marches (pas de faux décollages)", () => {
+  for (const lat of [-6, 6, 8]) {
+    let e = nouveauBolide(0);
+    const bosses = [];
+    for (let k = 0; k < 60 * 60 && e.s < PISTE.sauts[2].a; k++) {
+      const r = pasCourse(e, pilote(e, { voie: e.s > 100 ? lat : 0 }), 1 / 60);
+      e = r.etat;
+      for (const x of r.evenements) if (x.type === "envol" && x.quoi === "bosse") bosses.push(Math.round(e.s));
+    }
+    // Seul le haut du pont fait décoller.
+    assert.ok(bosses.every((s) => Math.abs(s - PISTE.pont.s) < 30), `voie ${lat} : ${bosses.join(" ")}`);
+  }
 });

@@ -897,9 +897,10 @@ La course souterraine se court en deux manches. La ligne d'arrivée de la voitur
 (2,3 km) devient le **portail du relais** : un grand arc d'eau lumineuse « 🌊 RELAIS
 JET SKI ». En le traversant, chaque bolide se transforme en jet ski, dans une bulle
 d'eau et une gerbe d'embruns. Le chrono continue, et la jauge de boost se remplit.
-Suit le **canal** (839 m, une trentaine de secondes) : une eau bleu néon qui coule,
+Suit le **canal** (973 m, une trentaine de secondes) : une eau bleu néon qui coule,
 des rives d'écume, une **cascade** au-dessus du vide (rampe de toboggan, cerceau),
-de la houle, un **tube d'eau** géant, puis la vraie ligne d'arrivée. Sur l'eau, ça
+des **vagues qui roulent**, un **tube d'eau** géant, des **geysers**, le **méga-saut**
+final, puis la vraie ligne d'arrivée. Sur l'eau, ça
 glisse un peu plus (adhérence 5,5 au lieu de 8). Le jet ski danse sur les vaguelettes
 et lève le nez à fond.
 
@@ -909,9 +910,42 @@ partie voiture n'a pas bougé). Chacun passe en jet ski quand il atteint le rela
 Deux rangées de caisses d'armes flottent dans le canal. Les records repartent de zéro
 (nouvelle clé `money-g:souterrain-2`). L'arrivée, le relais et le tube de sortie
 comptent désormais sur toute la largeur, murs relevés compris : avant, passer la
-ligne sur un mur ne comptait pas. Code : `PISTE.relais`, `PISTE.houle`, les sauts
+ligne sur un mur ne comptait pas. Code : `PISTE.relais`, les sauts
 `eau: true` (`core/souterrain.js`) ; jet ski, éclat et embruns dans
 `rendu/souterrain.js`.
+
+### Le canal vivant
+
+Tout ce qui bouge dans le canal suit le **chrono de la course** (`e.temps`) : tous les
+joueurs partent ensemble, donc chacun voit les mêmes vagues et les mêmes geysers, sans
+rien envoyer de plus sur le réseau.
+
+- **Vagues qui roulent** (104 m, entre la cascade et le tube d'eau) : des crêtes de
+  1,9 m tous les 34 m, qui avancent à 8 m/s et s'effacent vers les rives
+  (`vague(s, lat, t)`). `hauteurPiste(s, lat, t)` les ajoute au sol ; sans `t`, la
+  piste reste plate (le décor). Passer une crête au-dessus de 15 m/s lance en l'air
+  (7,5 m/s à pleine hauteur, environ 1 s de vol, assez pour un salto) et rend 12 % de
+  boost. À l'écran, une nappe maillée soulevée à chaque image par la même formule,
+  dont les crêtes s'éclaircissent.
+- **Geysers** (3, après le tube d'eau) : 3 s de cycle, 1,1 s de jet, décalés d'une
+  seconde (`jet(g, t)`). Pendant le jet, passer dessus lance à 15 m/s (8 m de haut,
+  2 s de vol : un double salto) et rend 20 % de boost. Pendant ce vol, une vitre
+  invisible retient au-dessus des murs : on ne sort pas du canal en braquant. Le
+  disque bouillonne plus fort 0,6 s avant le jet.
+- **Méga-saut** final : rampe de 14 m, vide de 72 m, sommet à 26 m, plus de 3 s de
+  vol, cerceau doré. La caméra prend du recul et passe sur le côté. Seul ou contre les
+  robots, un léger ralenti (×0,5) au sommet ; le chrono compte le temps de jeu, il n'y
+  gagne rien. Entre amis, pas de ralenti. Le filet du bout de saut est plus large. La
+  piste est prolongée d'un point (celui que la courbe prolongeait) pour avoir la
+  place : les records repartent de zéro (`money-g:souterrain-3`).
+- **Passage secret** de la cascade : à droite de la rampe, deux piliers de roche et un
+  rideau d'eau, avec une lueur dorée derrière. Passer entre les piliers (voie 5,6 à
+  10) donne, à la lèvre, 15 m/s de montée et 41 m/s d'élan qui dure un peu une fois
+  posé : environ 1 s de gagnée. Toucher un pilier fait vriller (0,8 s).
+
+Au passage, la position sur la piste (`surPiste`) est devenue continue entre deux
+échantillons. Avant, décalé sur un tremplin dans un virage, le sol faisait de
+petites marches, et l'on « décollait » sans vol tous les 5 m.
 
 ## Remonter du circuit souterrain en roulant
 

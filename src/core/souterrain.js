@@ -15,7 +15,9 @@ export const ECHELLE = 0.44;
 const CTRL = [[0, -150], [0, 200], [0, 550], [70, 900], [230, 1180], [450, 1380], [600, 1650], [560, 1980], [380, 2250], [150, 2480], [-60, 2720], [-80, 2980], [120, 3180], [340, 3330], [450, 3600], [400, 3920], [250, 4200], [30, 4400],
   // Le canal du jet ski, après le relais. Le premier point est celui que la
   // courbe prolongeait déjà : la partie voiture ne change pas d'un millimètre.
-  [-190, 4600], [-330, 4880], [-360, 5200], [-260, 5520], [-60, 5780], [150, 6000]];
+  [-190, 4600], [-330, 4880], [-360, 5200], [-260, 5520], [-60, 5780], [150, 6000],
+  // La ligne droite du méga-saut final (le point que la courbe prolongeait).
+  [360, 6220]];
 const FIN_VOITURE = 17; // le dernier point de la partie voiture
 
 export const COURSE = {
@@ -120,16 +122,18 @@ export const TUBE = { rayon: 8, entree: 2, fondu: 8, tour: 4.6, rappel: 1.5, rec
 const RELAIS = T.bornes[FIN_VOITURE] - 44;
 const SAUTS = [
   ...[[760, 48, 14.4], [1700, 62, 21.6, true], [2800, 80, 26], [4200, 68, 22, true]].map(([u, n, h, tube]) => ({ a: u * ECHELLE, n, h: h * ECHELLE, tube })),
-  // Le canal : une cascade au-dessus du vide, puis un tube d'eau.
+  // Le canal : une cascade au-dessus du vide, un tube d'eau, puis le
+  // méga-saut final (plus de 3 s de vol, à 26 m de haut).
   { a: RELAIS + 250, n: 44, h: 6, eau: true },
   { a: RELAIS + 560, n: 60, h: 9.5, tube: true, eau: true },
-].map(({ a, n, h: haut, tube, eau = false }) => {
+  { a: RELAIS + 800, n: 72, h: 14, eau: true, mega: true },
+].map(({ a, n, h: haut, tube, eau = false, mega = false }) => {
   const t = (n + 10) / COURSE.vitesseRef;
   const vy = ((G * t * t) / 2 - haut) / t;
   const tSommet = vy / G;
   return {
-    a, n, h: haut, vy, eau,
-    cerceau: tube ? null : { s: a + COURSE.vitesseRef * tSommet, y: haut + (vy * vy) / (2 * G), r: 5.5 },
+    a, n, h: haut, vy, eau, mega,
+    cerceau: tube ? null : { s: a + COURSE.vitesseRef * tSommet, y: haut + (vy * vy) / (2 * G), r: mega ? 7 : 5.5 },
     tube: tube ? { s0: a + TUBE.entree, s1: a + n - TUBE.entree, R: TUBE.rayon } : null,
   };
 });
@@ -140,8 +144,21 @@ const BOSSES = { s: 140, long: 88, h: 0.1, onde: 22 };
 // La route ondulée, après la réception du 2e saut : de longues vagues douces
 // (on les sent, on n'en décolle pas), finies avant l'élan du 3e saut.
 const ONDES = { s: 850, long: 240, h: 0.55, onde: 60 };
-// La houle du canal, entre la cascade et le tube d'eau.
-const HOULE = { s: RELAIS + 322, long: 80, h: 0.4, onde: 40 };
+// Les vagues du canal, entre la cascade et le tube d'eau : de vraies
+// vagues qui roulent vers l'avant (au chrono de la course, les mêmes pour
+// tout le monde). Prise à fond, une crête lance en l'air (assez pour un
+// salto) et recharge un peu le boost.
+const VAGUES = { s: RELAIS + 300, long: 104, h: 1.9, onde: 34, large: 12, vitesse: 8, saut: 7.5, boost: 0.12 };
+// Les geysers, après le tube d'eau : chacun jaillit à son tour (3 s de
+// cycle, 1,1 s de jet). Passer dessus pendant le jet envoie très haut.
+const GEYSERS = {
+  cycle: 3, jet: 1.1, rayon: 3, vy: 15, boost: 0.2,
+  liste: [[655, -5, 0], [675, 4, 1], [695, 0, 2]].map(([d, lat, phase]) => ({ s: RELAIS + d, lat, phase })),
+};
+// Le passage secret de la cascade : à droite de la rampe, une fente entre
+// deux piliers, derrière un rideau d'eau. Passée sans toucher les piliers,
+// la lèvre lance plus haut et plus vite (on survole une partie des vagues).
+const SECRET = { k: 4, s: RELAIS + 250 - 20, piliers: [5.6, 10], rayon: 0.6, demiLarge: 0.55, vy: 15, vitesse: 41, elan: 3.6, touche: 0.8 };
 // Les loopings : le premier dans la ligne droite du départ, le second juste
 // avant l'arrivée. On y entre par la gauche, on en ressort décalé à droite.
 const BOUCLES = [{ s: 125, R: 10, decal: 8 }, { s: 2262, R: 10, decal: 8 }];
@@ -166,7 +183,7 @@ const PASSAGES = (() => {
 export const PISTE = {
   ...T, largeur: COURSE.largeur, sauts: SAUTS, pont: PONT, bosses: BOSSES, ondes: ONDES, boucles: BOUCLES,
   pads: PADS, banc: BANC, depart: DEPART, arrivee: ARRIVEE, passages: PASSAGES, rampe: RAMPE, sortie: SORTIE,
-  relais: RELAIS, houle: HOULE,
+  relais: RELAIS, vagues: VAGUES, geysers: GEYSERS, secret: SECRET,
 };
 
 export function surPlateforme(s) {
@@ -186,8 +203,34 @@ export function profil(s) {
   if (s >= p.s - p.rampe && s < p.s) h = (p.h * (s - p.s + p.rampe)) / p.rampe;
   else if (s >= p.s && s <= p.s + p.long) h = p.h;
   else if (s > p.s + p.long && s <= p.s + p.long + p.rampe) h = p.h * (1 - (s - p.s - p.long) / p.rampe);
-  for (const b of [BOSSES, ONDES, HOULE]) if (s >= b.s && s <= b.s + b.long) h += b.h * (1 - Math.cos((2 * Math.PI * (s - b.s)) / b.onde));
+  for (const b of [BOSSES, ONDES]) if (s >= b.s && s <= b.s + b.long) h += b.h * (1 - Math.cos((2 * Math.PI * (s - b.s)) / b.onde));
   return h;
+}
+
+// La hauteur des vagues du canal à (s, lat), au temps de course `t` (elles
+// s'effacent vers les rives).
+export function vague(s, lat, t) {
+  const c = crete(s, lat, t);
+  if (!c || Math.abs(c.d) >= VAGUES.large / 2) return 0;
+  const k = Math.cos((Math.PI * c.d) / VAGUES.large);
+  return c.haut * k * k;
+}
+// La crête la plus proche : `d` l'écart (négatif avant la crête), `haut` sa hauteur ici.
+function crete(s, lat, t) {
+  const V = VAGUES;
+  const u = s - V.s;
+  const a = Math.abs(lat);
+  if (u <= 0 || u >= V.long || a >= DEMI - 0.8) return null;
+  const d = ((((u - V.vitesse * t) % V.onde) + V.onde) % V.onde) - V.onde / 2;
+  const k = Math.min(1, (DEMI - 0.8 - a) / 2.2);
+  return { d, haut: V.h * Math.sin((Math.PI * u) / V.long) * k * k * (3 - 2 * k) };
+}
+
+// Un geyser jaillit-il au temps `t` ? (0 au repos ; de 0 à 1 pendant le jet.)
+export function jet(g, t) {
+  const C = GEYSERS.cycle;
+  const p = ((((t + g.phase) % C) + C) % C) - (C - GEYSERS.jet);
+  return p > 0 ? p / GEYSERS.jet : 0;
 }
 
 // La largeur des murs relevés à `s` (0 au-dessus du vide).
@@ -203,10 +246,11 @@ export const hauteurBanc = (d) => {
 };
 
 // La hauteur du sol de la piste en (s, lat), ou null au-dessus du vide.
-export function hauteurPiste(s, lat) {
+// Avec le temps de course `t`, les vagues du canal en plus.
+export function hauteurPiste(s, lat, t = null) {
   if (!surPlateforme(s)) return null;
   const a = Math.abs(lat);
-  if (a <= DEMI) return profil(s);
+  if (a <= DEMI) return profil(s) + (t === null ? 0 : vague(s, lat, t));
   const b = largeurBanc(s);
   if (a > DEMI + b) return null;
   return profil(s) + hauteurBanc(a - DEMI);
@@ -267,10 +311,32 @@ export function surPiste(x, z, indice = null) {
   } else {
     for (let i = Math.max(0, indice - 40); i <= Math.min(T.N, indice + 40); i++) essayer(i);
   }
+  // Entre deux échantillons, la tangente tourne en douceur : on cherche le
+  // point du segment dont la normale passe par (x, z). L'abscisse reste
+  // continue dans les virages, même loin du milieu (sinon, décalé sur un
+  // tremplin, le sol ferait de petites marches).
   const i = meilleur;
-  const dx = x - T.PX[i];
-  const dz = z - T.PZ[i];
-  return { i, s: i * T.DS + dx * T.TX[i] + dz * T.TZ[i], lat: -dx * T.TZ[i] + dz * T.TX[i] };
+  let j = (x - T.PX[i]) * T.TX[i] + (z - T.PZ[i]) * T.TZ[i] >= 0 ? i : i - 1;
+  j = Math.max(0, Math.min(T.N - 1, j));
+  const ax = T.PX[j];
+  const az = T.PZ[j];
+  const bx = T.PX[j + 1] - ax;
+  const bz = T.PZ[j + 1] - az;
+  const px = x - ax;
+  const pz = z - az;
+  let f = (px * bx + pz * bz) / (bx * bx + bz * bz);
+  let tx = T.TX[j];
+  let tz = T.TZ[j];
+  for (let k = 0; k < 3; k++) {
+    const g = Math.max(-0.5, Math.min(1.5, f));
+    tx = T.TX[j] + (T.TX[j + 1] - T.TX[j]) * g;
+    tz = T.TZ[j] + (T.TZ[j + 1] - T.TZ[j]) * g;
+    f = (px * tx + pz * tz) / (bx * tx + bz * tz);
+  }
+  const l = Math.hypot(tx, tz);
+  const dx = px - f * bx;
+  const dz = pz - f * bz;
+  return { i, s: (j + f) * T.DS, lat: (-dx * tz + dz * tx) / l };
 }
 
 // --------------------------------------------------------------- bolide --
@@ -295,7 +361,7 @@ function poser(e, s, lat, v) {
   return {
     ...e, x: p.x, z: p.z, y: hauteurPiste(s, lat) ?? 0, cap: p.cap, dir: p.cap, v, vy: 0, volant: 0,
     enLair: false, tAir: 0, chute: 0, boucle: null, tube: null, roulis: 0, pad: 0, touche: 0, vrille: 0, pousse: 0, booste: false, glisse: 0,
-    i: r.i, s: r.s, lat: r.lat, salto: 0, saltoVise: 0, tangage: 0,
+    i: r.i, s: r.s, lat: r.lat, salto: 0, saltoVise: 0, tangage: 0, secret: false, geyser: false,
   };
 }
 
@@ -362,7 +428,8 @@ function pas(e0, entrees0, dt, autres, bloque, evenements) {
   const yAvant = e.y;
   // Le sol sous nous avant d'avancer : en l'air, si on était au-dessus, on ne
   // peut pas passer dessous (un tremplin qui monte plus vite que nous).
-  const solAvant = hauteurPiste(e.s, e.lat);
+  const t = e.temps;
+  const solAvant = hauteurPiste(e.s, e.lat, t);
   const latAvant = e.lat;
   e.x += Math.sin(e.dir) * e.v * dt;
   e.z += Math.cos(e.dir) * e.v * dt;
@@ -387,9 +454,11 @@ function pas(e0, entrees0, dt, autres, bloque, evenements) {
     const bord = DEMI + banc - 0.6;
     // (Venant de l'intérieur ; ou au bout d'un saut, un peu à côté : le mur
     // rattrape. Plus loin dehors, c'est le vide.)
-    const finSaut = SAUTS.some((g) => e.s > g.a + g.n && e.s < g.a + g.n + 70);
-    const dedans = Math.abs(latAvant) < bord + 1 || (finSaut && Math.abs(e.lat) < bord + 9);
-    if (Math.abs(e.lat) > bord && dedans && e.y < profil(e.s) + hautMur()) {
+    // (Au bout du méga-saut, qui porte loin, le filet est plus large.)
+    const finSaut = SAUTS.find((g) => e.s > g.a + g.n && e.s < g.a + g.n + 70);
+    const dedans = Math.abs(latAvant) < bord + 1 || (finSaut && Math.abs(e.lat) < bord + (finSaut.mega ? 18 : 9));
+    // (Lancé par un geyser, bien plus haut que les murs : une vitre retient.)
+    if (Math.abs(e.lat) > bord && dedans && (e.y < profil(e.s) + hautMur() || e.geyser)) {
       const signe = Math.sign(e.lat);
       const p = versMonde(e.s, signe * bord);
       e.x = p.x;
@@ -410,9 +479,9 @@ function pas(e0, entrees0, dt, autres, bloque, evenements) {
     if (saut) {
       decoller(e, saut.vy, evenements, "saut");
       e.y = saut.h;
-      lancer(e, saut);
+      lancer(e, saut, evenements);
     } else {
-      const sol = hauteurPiste(e.s, e.lat);
+      const sol = hauteurPiste(e.s, e.lat, t);
       if (sol === null) {
         // Sorti par le côté (ou le bord d'une plateforme) : il tombe.
         decoller(e, 0, evenements, "bord");
@@ -424,12 +493,45 @@ function pas(e0, entrees0, dt, autres, bloque, evenements) {
         // par-dessus.)
         // Ni sur la route ondulée : ses vagues sont trop douces pour décoller,
         // seuls les à-coups du calcul en virage le feraient croire.
-        const surOndes = [ONDES, HOULE].some((o) => e.s >= o.s && e.s <= o.s + o.long);
+        // (Les vagues du canal non plus : elles lancent à leur crête, plus bas.)
+        const surOndes = [ONDES, VAGUES].some((o) => e.s >= o.s && e.s <= o.s + o.long);
         if (e.vy - vySol > G * dt * 1.4 && e.v > 8 && e.tSol > 0.15 && Math.abs(e.lat) < DEMI - 0.5 && !surOndes) decoller(e, e.vy, evenements, "bosse");
         else {
           e.y = sol;
           e.vy = vySol;
         }
+      }
+    }
+    // La crête d'une vague, passée à fond : lancé (plus la vague est haute, plus haut).
+    if (!e.enLair && e.v > 15 && Math.abs(e.lat) < DEMI - 0.5) {
+      const a = crete(sAvant, latAvant, t - dt);
+      const b = crete(e.s, e.lat, t);
+      if (a && b && a.d < 0 && b.d >= 0 && b.d < VAGUES.large / 2 && b.haut > 0.3) {
+        decoller(e, (VAGUES.saut * b.haut) / VAGUES.h, evenements, "vague");
+        e.boost = Math.min(1, e.boost + VAGUES.boost);
+      }
+    }
+    // Un geyser en plein jet : envoyé très haut.
+    if (!e.enLair) {
+      for (const g of GEYSERS.liste) {
+        if (jet(g, t) > 0 && Math.hypot(e.s - g.s, e.lat - g.lat) < GEYSERS.rayon) {
+          decoller(e, GEYSERS.vy, evenements, "geyser");
+          e.geyser = true;
+          e.boost = Math.min(1, e.boost + GEYSERS.boost);
+          break;
+        }
+      }
+    }
+    // Le passage secret de la cascade : la fente entre les piliers… ou un pilier.
+    if (sAvant < SECRET.s && e.s >= SECRET.s && e.y < profil(SECRET.s) + 3) {
+      const pilier = SECRET.piliers.some((l) => Math.abs(e.lat - l) < SECRET.rayon + SECRET.demiLarge);
+      if (pilier) {
+        e.touche = Math.max(e.touche ?? 0, SECRET.touche);
+        e.secret = false;
+        evenements.push({ type: "pilier" });
+      } else if (e.lat > SECRET.piliers[0] && e.lat < SECRET.piliers[1]) {
+        e.secret = true;
+        evenements.push({ type: "passage" });
       }
     }
     // ⤴ au sol : un petit bond (au milieu de la piste, pas sur un mur relevé).
@@ -463,7 +565,7 @@ function pas(e0, entrees0, dt, autres, bloque, evenements) {
     if (lancee) {
       e.vy = Math.max(e.vy, lancee.vy);
       e.y = Math.max(e.y, lancee.h);
-      lancer(e, lancee);
+      lancer(e, lancee, evenements);
       evenements.push({ type: "envol", quoi: "saut" });
     }
     // L'entrée d'un tube : on se pose sur la paroi, là où l'on arrive.
@@ -481,7 +583,7 @@ function pas(e0, entrees0, dt, autres, bloque, evenements) {
         return tuber(e, 0, evenements);
       }
     }
-    const sol = hauteurPiste(e.s, e.lat);
+    const sol = hauteurPiste(e.s, e.lat, t);
     const auDessus = solAvant !== null && yAvant >= solAvant - 0.3;
     if (sol !== null && e.y <= sol && ((e.vy <= 0 && yAvant >= sol - 1.5) || auDessus)) atterrir(e, sol, evenements);
     else if (e.y < COURSE.vide) {
@@ -572,13 +674,23 @@ function voler(e, entrees, dt, pointe) {
 // lèvre renvoie dans l'axe de la piste, assez vite pour passer le vide (on
 // garde un peu de l'angle, pour la conduite).
 export const LANCER = { vitesseMin: 24, angleMax: 0.12 };
-function lancer(e, g) {
+function lancer(e, g, evenements) {
   e.bond = false; // lancé par un tremplin : les saltos reviennent
   const axe = versMonde(g.a).cap;
   const ecart = Math.max(-LANCER.angleMax, Math.min(LANCER.angleMax, angle(e.dir - axe)));
   e.dir = axe + ecart;
   e.cap = e.dir;
   e.v = Math.max(Math.abs(e.v), LANCER.vitesseMin);
+  if (g.mega) evenements.push({ type: "mega" });
+  // Venu par le passage secret : plus haut, plus vite, droit dans l'axe.
+  if (e.secret && g === SAUTS[SECRET.k]) {
+    e.secret = false;
+    e.dir = e.cap = axe;
+    e.vy = Math.max(e.vy, SECRET.vy);
+    e.v = Math.max(e.v, SECRET.vitesse);
+    e.pad = Math.max(e.pad, SECRET.elan); // l'élan dure encore un peu, une fois posé
+    evenements.push({ type: "secret" });
+  }
 }
 
 function decoller(e, vy, evenements, quoi) {
@@ -595,6 +707,7 @@ function atterrir(e, sol, evenements) {
   const tours = Math.round(e.salto);
   const reste = Math.abs(e.salto - tours);
   e.enLair = false;
+  e.geyser = false;
   e.y = sol;
   e.vy = 0;
   const duree = Math.round(e.tAir * 10) / 10;
