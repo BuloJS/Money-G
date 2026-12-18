@@ -35,7 +35,7 @@ export const COURSE = {
   adherenceEau: 5.5, // dans le canal du jet ski
   lacetAir: 0.7, // en l'air, les côtés tournent à peine (viser la réception)
   dureeSalto: 0.8, // un salto par appui sur ⤴
-  bond: 5, // m/s : ⤴ au sol, un petit bond (0,7 s en l'air, sans salto)
+  bond: 9.5, // m/s : ⤴ au sol, un saut (3,2 m de haut, 1,4 s en l'air, sans salto)
   boost: { vidage: 1 / 3, recharge: 1 / 9, salto: 0.35 },
   pad: { vitesse: 41, duree: 0.9, demiLong: 4, demiLarge: 6 },
   rayonVoiture: 1.1,
@@ -534,17 +534,9 @@ function pas(e0, entrees0, dt, autres, bloque, evenements) {
         evenements.push({ type: "passage" });
       }
     }
-    // ⤴ au sol : un petit bond (au milieu de la piste, pas sur un mur relevé).
+    // ⤴ au sol : un saut (au milieu de la piste, pas sur un mur relevé).
     if (!e.enLair && entrees.saut && !e.boucle && !e.tube && e.tSol > 0.15 && Math.abs(e.lat) < DEMI - 0.5) {
       decoller(e, COURSE.bond, evenements, "bond");
-    }
-    // Les loopings : en passant leur pied dans le bon sens, on monte sur les rails.
-    for (const b of BOUCLES) {
-      if (!e.enLair && sAvant <= b.s && e.s > b.s && Math.abs(e.lat) < DEMI && Math.cos(angle(e.dir - versMonde(b.s).cap)) > 0.7) {
-        e.boucle = { b: BOUCLES.indexOf(b), th: 0, l0: Math.max(-DEMI + 1, Math.min(DEMI - 1 - b.decal, e.lat)), entree: e.lat };
-        e.v = Math.max(e.v, 16);
-        evenements.push({ type: "boucle" });
-      }
     }
   } else {
     e.vy -= G * dt;
@@ -592,6 +584,16 @@ function pas(e0, entrees0, dt, autres, bloque, evenements) {
     }
   }
 
+  // Les loopings : en passant leur pied dans le bon sens, on monte sur les
+  // rails (même en sautant au bouton : on ne l'évite pas par-dessus).
+  for (const b of BOUCLES) {
+    if (!e.boucle && (!e.enLair || e.y < profil(b.s) + 4) && sAvant <= b.s && e.s > b.s && Math.abs(e.lat) < DEMI && Math.cos(angle(e.dir - versMonde(b.s).cap)) > 0.7) {
+      e.boucle = { b: BOUCLES.indexOf(b), th: 0, l0: Math.max(-DEMI + 1, Math.min(DEMI - 1 - b.decal, e.lat)), entree: e.lat };
+      e.v = Math.max(e.v, 16);
+      Object.assign(e, { enLair: false, vy: 0, bond: false, salto: 0, saltoVise: 0, tAir: 0 });
+      evenements.push({ type: "boucle" });
+    }
+  }
   // Les points de passage (au sol) et l'arrivée.
   if (!e.enLair && !e.boucle) {
     for (const p of PASSAGES) if (p > e.passage && e.s >= p && e.s < p + 30) e.passage = p;
@@ -721,7 +723,7 @@ function atterrir(e, sol, evenements) {
       e.boost = Math.min(1, e.boost + COURSE.boost.salto * tours);
       e.pad = Math.max(e.pad, 0.5 * tours);
     }
-    if (e.tAir > 0.6) e.sauts += 1;
+    if (e.tAir > 0.6 && !e.bond) e.sauts += 1; // (un saut au bouton ne compte pas)
     evenements.push({ type: "atterrissage", duree, saltos: tours });
   }
   e.salto = 0;

@@ -824,8 +824,9 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      accélérateur) ; ↑/Z accélère, un côté tourne, les deux freinent (et font déraper à
      haute vitesse) ; 🚀 marche aussi en l'air. **En l'air**, les côtés ne tournent qu'à
      peine (viser la réception) et **⤴ = un salto** par appui (rien sur Z ou ↑) ; **au sol, ⤴
-     (ou Espace) fait un petit bond** (0,9 m, sans salto possible ; un bond sur la lèvre
-     d'un tremplin n'empêche pas la catapulte) : posé
+     (ou Espace) fait un saut** (3,2 m de haut, 1,4 s en l'air, sans salto possible pour ne
+     pas donner de boost gratuit ; un saut sur la lèvre d'un tremplin n'empêche pas la
+     catapulte, et un saut bas au pied d'un looping y entre quand même) : posé
      roues en bas, il **recharge le boost** et donne un petit coup d'accélérateur ; posé
      au milieu, on perd de l'élan (sans casse). Tombé dans le vide (un saut raté de côté) : on **repart du dernier point de passage** (chaque plateforme, tous
      les 100 m, toujours avant l'élan d'un saut).

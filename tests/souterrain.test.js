@@ -354,7 +354,7 @@ test("la route ondulée : après la réception du 2e saut, finie avant l'élan d
   assert.equal(enLair, 0);
 });
 
-test("⤴ au sol : un petit bond, sans salto possible (pas de boost gratuit)", () => {
+test("⤴ au sol : un saut bien haut, sans salto possible (pas de boost gratuit)", () => {
   const q = versMonde(250, 0);
   const r = surPiste(q.x, q.z);
   let e = { ...nouveauBolide("voiture"), x: q.x, z: q.z, y: profil(250), cap: q.cap, dir: q.cap, v: 25, i: r.i, s: r.s, lat: r.lat, boucle: null, tSol: 1 };
@@ -377,7 +377,8 @@ test("⤴ au sol : un petit bond, sans salto possible (pas de boost gratuit)", (
     evs.push(...res.evenements);
   }
   assert.ok(!e.enLair);
-  assert.ok(haut > 0.6 && haut < 1.2, `haut ${haut}`);
+  assert.ok(haut > 2.8 && haut < 3.8, `haut ${haut}`);
+  assert.equal(e.sauts, 0);
   assert.ok(!evs.some((v) => v.type === "rate"));
   assert.equal(e.saltos, 0);
   assert.ok(e.boost <= boost + 0.05);
@@ -535,5 +536,28 @@ test("décalé sur un tremplin, dans un virage : le sol ne fait pas de marches (
     }
     // Seul le haut du pont fait décoller.
     assert.ok(bosses.every((s) => Math.abs(s - PISTE.pont.s) < 30), `voie ${lat} : ${bosses.join(" ")}`);
+  }
+});
+
+test("on n'évite pas un looping en sautant au bouton par-dessus son pied", () => {
+  for (const b of PISTE.boucles) {
+    for (const avant of [6, 14, 24]) {
+      const s0 = b.s - avant;
+      const q = versMonde(s0, 0);
+      const r = surPiste(q.x, q.z);
+      let e = { ...nouveauBolide("voiture"), x: q.x, z: q.z, y: profil(s0), cap: q.cap, dir: q.cap, v: 30, i: r.i, s: r.s, lat: r.lat, boucle: null, tSol: 1 };
+      const evs = [];
+      e = pasCourse(e, { ...RIEN, gaz: true, saut: true }, 1 / 60).etat;
+      assert.ok(e.enLair && e.bond);
+      for (let k = 0; k < 60 * 6; k++) {
+        const o = pasCourse(e, { ...RIEN, gaz: true }, 1 / 60);
+        e = o.etat;
+        evs.push(...o.evenements);
+        if (evs.some((x) => x.type === "boucle-fin")) break;
+      }
+      assert.ok(evs.some((x) => x.type === "boucle"), `looping évité (${avant} m avant)`);
+      assert.ok(evs.some((x) => x.type === "boucle-fin"));
+      assert.ok(!evs.some((x) => x.type === "vide"));
+    }
   }
 });
