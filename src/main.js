@@ -30,7 +30,8 @@ import { accesInterieur, contenuBar, contenuBourse, contenuCinema, contenuMairie
 import { messageSaut, noterBalade, validerJeux } from "./core/jetski.js";
 import { bullePoints } from "./core/figures.js";
 import { titreDe, panneauAvion, panneauBatiment, panneauCartes, panneauCircuit, panneauDeco, panneauJetski, panneauParcelle } from "./ui/panneaux.js";
-import { ENGINS, SORTIE_TROU, chrono, noterCircuit, noterSecret } from "./core/voiture.js";
+import { ENGINS, chrono, noterCircuit, noterSecret } from "./core/voiture.js";
+import { sortieCratere } from "./core/dessous.js";
 import { solSous } from "./core/parachute.js";
 import { noterVol } from "./core/avion.js";
 import { creerMusique } from "./ui/musique.js";
@@ -70,6 +71,8 @@ if (DEMO) {
     ouvrir: (id) => ouvrir(id),
     sousTerre: (engin = "voiture") => allerSousTerre({ engin, modele: "sportive" }),
     bagarre: () => ({ robots: monde.course.robots(), armes: monde.course.armes(), tirs: monde.course.tirs() }),
+    // (Les états des robots eux-mêmes, pour les placer pendant un essai.)
+    robotsEtats: () => monde.course.etatsRobots(),
     amis: () => amis && { partie: amis.partie, enCourse: amis.enCourse, joueurs: amis.joueurs, positions: [...amis.positions.keys()], presents: [...amis.presents.keys()], moi: amis.moi.id, vus: monde.course.vus() },
     essai: async (type, options = {}) => {
       const surEvenement = { voiture: surEvenementVoiture, avion: surEvenementAvion, jetski: surEvenementBalade }[type];
@@ -753,7 +756,11 @@ function majHud() {
     const record = course?.record ? ` · 🏆 ${chrono(course.record.temps)}` : "";
     const temps = s.fini !== null ? s.fini : s.temps;
     const place = amis?.enCourse || course?.mode === "bagarre" ? ` · 🏁 ${placeDansCourse()}` : "";
-    $("#pilotage-hud").textContent = `${Math.round(Math.max(0, s.v) * 3.6)} km/h · ⏱ ${compte > 0 ? "0:00,0" : chrono(temps)}${amis || course?.mode === "bagarre" ? place : record}`;
+    // En avion, avec les armes : le missile qui se recharge, les mitrailleuses.
+    const vol = s.avion && s.fini === null && monde.course.armes()
+      ? ` · 🚀 ${s.arme === "missile" ? "prêt" : `${Math.ceil(s.recharge ?? 0)} s`}${s.surchauffe ? " · 🔫 🔥" : s.tire ? " · 🔫 ●" : ""}`
+      : "";
+    $("#pilotage-hud").textContent = `${Math.round(Math.max(0, s.v) * 3.6)} km/h · ⏱ ${compte > 0 ? "0:00,0" : chrono(temps)}${amis || course?.mode === "bagarre" ? place : record}${vol}`;
     majArme(s);
     majViseur(s);
     majJauge({ reserve: s.boost, booste: s.booste || s.pad > 0 });
@@ -974,7 +981,7 @@ const MOTS_PILOTAGE = {
   jetski: { quitter: "⚓ Ponton", bouton: "⤴", boost: true, aide: "↑ ou Z accélère (au doigt, il avance seul) · un côté pour tourner · lâche le guidon face à un tremplin, tu y vas tout droit · ⤴ saut, puis figures · 🚀 boost", clavier: " · ← → · Espace saut · Maj" },
   monture: { quitter: "🏠 Enclos", bouton: "⤴", aide: "Maintiens à gauche ou à droite pour tourner · les deux pour t'arrêter · ⤴ pour sauter" },
   avion: { quitter: "🏠 Village", bouton: "⤴", boost: true, ejecter: true, aide: "Il roule tout seul · ⤴ tenu : décoller, puis monter · un côté pour virer · les deux pour descendre · lâche, il se remet à plat · pose-toi bas, dans l'axe de la piste", clavier: " · ← → · ↑ ou Espace monte · ↓ descend · Maj · E éjection" },
-  course: { quitter: "⬆️ Surface", bouton: "⤴", boost: true, aide: "↑ ou Z accélère (au doigt, il avance seul) · un côté pour tourner, les deux pour freiner et déraper · 🚀 boost, même en l'air · ⤴ au sol = un saut ; en l'air = un salto : réussi, il recharge le boost · dans un tube, tiens un côté pour en faire le tour · au portail 🌊, tu passes en jet ski : vagues à prendre à fond, geysers, méga-saut, et un passage secret dans la cascade · en bagarre, les caisses donnent une arme (bouton rouge)", clavier: " · ← → · Espace salto · Maj boost · clic gauche ou E : arme" },
+  course: { quitter: "⬆️ Surface", bouton: "⤴", boost: true, aide: "↑ ou Z accélère (au doigt, il avance seul) · un côté pour tourner, les deux pour freiner et déraper · 🚀 boost, même en l'air · ⤴ au sol = un saut ; en l'air = un salto : réussi, il recharge le boost · dans un tube, tiens un côté pour en faire le tour · au portail 🌊, tu passes en jet ski : vagues à prendre à fond, geysers, slalom, méga-saut, et un passage secret dans la cascade · l'anneau de feu 🔥 te change en avion : un côté pour virer, ⤴ monte, ↓ descend, les anneaux dorés rechargent le boost · l'arrivée : la cheminée du volcan, ⤴ pour y monter · en bagarre, les caisses donnent une arme (bouton rouge) ; en avion, missile toutes les 5 s et mitrailleuses automatiques", clavier: " · ← → · Espace salto / monte · ↓ descend · Maj boost · clic gauche ou E : arme" },
   voiture: { quitter: "🏠 Garage", bouton: "⤴", boost: true, ejecter: true, aide: "↑ ou Z accélère (au doigt, elle avance seule) · 🚀 boost · un côté pour tourner, les deux pour freiner · glisse sur les talus · ⤴ saut et figures · 🪂 siège éjectable", clavier: " · ← → Espace · Maj · E éjection" },
 };
 function montrerPilotage(type, { remplacer = false } = {}) {
@@ -1035,7 +1042,7 @@ async function conduire(type = "voiture") {
 // temps (gardé dans ce navigateur) ; jamais de 🪙 ni de 🎟️.
 let modeleConduit = "citadine";
 // (« -2 » : la piste a gagné le canal du jet ski ; les anciens temps ne se comparent plus.)
-const CLE_FANTOME = "money-g:souterrain-3";
+const CLE_FANTOME = "money-g:souterrain-4";
 function recordSouterrain() {
   try {
     const r = JSON.parse(localStorage.getItem(CLE_FANTOME));
@@ -1108,34 +1115,27 @@ async function tomberDansLeTrou() {
   await allerSousTerre({ engin, modele: modeleConduit, remplacer: true });
 }
 
-// Au bout de la piste, après l'arrivée : le tube de lumière remonte au trou
-// de l'île du circuit. On en ressort en voiture, d'un bond, tourné vers le
-// village. (Venu par un lien de course, sans village : retour à la surface.)
-async function remonterParLeTube() {
+// Au bout de la course, la cheminée du volcan : on en jaillit en avion, par
+// le cratère de l'île secrète, en vol libre au-dessus des îles. (Venu par un
+// lien de course, sans village : retour à la surface.)
+async function sortirDuVolcan() {
   if (monde.pilote() !== "course" || sortieBalade) return;
   if (!etat) {
     quitterBalade();
     return;
   }
-  const voulu = course?.engin ?? "voiture";
-  const type = ENGINS[voulu] && (voulu !== "voiture" || voitureDe(etat)) ? voulu : "kart";
-  const v = voitureDe(etat);
-  const modele = v ? modeleVoiture(v.valeur).id : "citadine";
-  envol(0.8);
+  envol(1);
   clearInterval(minuterieHud);
   clearInterval(minuterieBagarre);
   cacherCarteCourse();
   quitterSalle();
-  recordCircuit = validerJeux(etat.jeux).circuit.tour;
-  modeleConduit = modele;
-  const bilan = await monde.relayer("voiture", {
-    modele, engin: type, secret: validerJeux(etat.jeux).secret, depart: SORTIE_TROU,
-    commandes: lireCommandes, surEvenement: surEvenementVoiture,
-  });
+  recordVol = validerJeux(etat.jeux).avion.plusLong;
+  const bilan = await monde.relayer("avion", { depart: sortieCratere(), commandes: lireCommandes, surEvenement: surEvenementAvion });
   if (!bilan) return;
   course = null;
-  montrerPilotage("voiture", { remplacer: true });
-  notifier(bilan.temps !== null ? `⬆️ Retour à la surface · ⏱ ${chrono(bilan.temps)}` : "⬆️ Retour à la surface");
+  moteurAvion(true);
+  montrerPilotage("avion", { remplacer: true });
+  notifier(bilan.temps !== null ? `🌋 Sorti du volcan ! · ⏱ ${chrono(bilan.temps)}` : "🌋 Sorti du volcan !");
 }
 
 function surEvenementCourse(e) {
@@ -1177,7 +1177,8 @@ function surEvenementCourse(e) {
   } else if (e.type === "boucle") annoncer("🎢 Looping !");
   else if (e.type === "arme") {
     const a = ARMES[e.arme];
-    annoncer(`${a.icone} ${a.nom} ! ${tactile ? "Bouton rouge" : "Clic gauche ou E"} pour ${e.arme === "sniper" ? "viser (pilote auto)" : "t'en servir"}`);
+    if (e.arme === "missile") annoncer(`🚀 Missile prêt ! ${tactile ? "Bouton rouge" : "Clic gauche ou E"} pour tirer`);
+    else annoncer(`${a.icone} ${a.nom} ! ${tactile ? "Bouton rouge" : "Clic gauche ou E"} pour ${e.arme === "sniper" ? "viser (pilote auto)" : "t'en servir"}`);
     clic();
   } else if (e.type === "visee") {
     clic();
@@ -1187,7 +1188,7 @@ function surEvenementCourse(e) {
     if (e.arme === "nitro") clic();
     else envol(0.4);
   } else if (e.type === "touche") {
-    annoncer(`💥 Touché${e.arme ? ` (${ARMES[e.arme].nom.toLowerCase()})` : ""} !`);
+    annoncer(e.arme === "canon" ? "💥 Mitraillé ! Sors de sa ligne de tir" : `💥 Touché${e.arme ? ` (${ARMES[e.arme].nom.toLowerCase()})` : ""} !`);
     reception(1);
   } else if (e.type === "bloque") {
     annoncer("🛡️ Le blindage a encaissé le coup");
@@ -1208,7 +1209,19 @@ function surEvenementCourse(e) {
     jingle();
   }
   else if (e.type === "choc") clic();
-  else if (e.type === "sortie") remonterParLeTube();
+  else if (e.type === "sortie") sortirDuVolcan();
+  else if (e.type === "avion") {
+    annoncer(`🔥 Anneau de feu ${chrono(e.temps)} · ✈️ Avion ! ⤴ monte, ↓ descend`);
+    envol(1);
+    jingle();
+  } else if (e.type === "anneau") {
+    annoncer("💛 Anneau ! Boost plein");
+    clic();
+  } else if (e.type === "porte") clic();
+  else if (e.type === "bouee") {
+    annoncer("🔴 Bouée !");
+    plouf(0.4);
+  } else if (e.type === "surchauffe") annoncer("🔥 Mitrailleuses en surchauffe : 5 s pour refroidir");
   else if (e.type === "relais") {
     annoncer(`🌊 Relais ${chrono(e.temps)} · Jet ski ! Boost plein`);
     plouf(1);
@@ -1824,6 +1837,7 @@ document.addEventListener("keydown", (e) => {
   else if (monde.pilote() === "avion" && [" ", ...GAZ].includes(cle)) touches.monte = true;
   else if ([" ", ...GAZ].includes(cle)) {
     if (!e.repeat) appuiSaut = true;
+    touches.monte = true; // (l'avion de la course monte tant qu'on tient Espace)
   } else return;
   e.preventDefault();
 });

@@ -948,17 +948,44 @@ Au passage, la position sur la piste (`surPiste`) est devenue continue entre deu
 échantillons. Avant, décalé sur un tremplin dans un virage, le sol faisait de
 petites marches, et l'on « décollait » sans vol tous les 5 m.
 
-## Remonter du circuit souterrain en roulant
+## Trois manches : voiture, jet ski, avion
 
-Après la ligne d'arrivée, au bout de la piste, un **tube de lumière** monte jusqu'au
-trou de l'île du circuit (on le voit d'en dessous, au milieu des îles du plafond).
-Portique « ⬆ SURFACE », disque lumineux au sol. Si l'on ne relance pas de course, on
-roule dedans : sous un seul fondu, la voiture **jaillit du trou** (12 m/s, 13 m/s vers
-le haut, tournée vers le village) et se pose dans la clairière, sans rien heurter
-(testé pour les quatre engins). On reprend la conduite libre sur l'île. Le bouton
-« ⬆️ Surface » ramène toujours directement au village. Une course entre amis est
-quittée en entrant dans le tube. Code : `PISTE.sortie` (`core/souterrain.js`),
-`SORTIE_TROU` (`core/voiture.js`), `monde.relayer`.
+La course souterraine s'allonge : la piste fait 4,8 km, et ses points ajoutés
+prolongent la courbe sans toucher aux anciens segments.
+
+- **Jet ski, 45 s.** Le canal gagne une seconde série de vagues, puis un **slalom** :
+  5 portes de deux bouées, en alternance à gauche et à droite. Passer une porte rend
+  8 % de boost. Une bouée fait rebondir et coûte 20 % de vitesse, une fois par bouée.
+- **Saut de transformation.** Une rampe de 16 m au-dessus du vide (on ne retombe
+  plus), avec au sommet un **anneau de feu** : en le passant, le jet ski devient
+  avion, boost plein (`transformer`).
+- **Vol guidé** (`piloter`). L'avion avance seul à 40 m/s (52 m/s avec le boost)
+  dans un couloir invisible qui suit la courbe de la piste : 16 m de chaque côté,
+  9 m au-dessus et au-dessous d'un axe (`hauteurVol(s)`). Cet axe plonge au ras de la
+  grille du fond, remonte, puis monte vers le volcan. Les commandes :
+  - un côté pour virer ; lâché, le nez suit le couloir ;
+  - ⤴ ou Espace tenu pour monter, ↓ pour descendre ; lâché, l'avion revient dans l'axe.
+
+  Les parois font rebondir : on ne tombe jamais. 10 **anneaux dorés** donnent le
+  boost plein et un élan. À l'écran, des coins néon tous les 60 m dessinent le couloir.
+- **Arrivée : la cheminée du volcan** (repère figé des îles vues d'en dessous,
+  `core/dessous.js`). Passé la ligne (un cadre à damier), l'avion tourne en spirale
+  dans une colonne de lave (`cheminer`). Il monte vite avec ⤴, doucement sinon. En
+  haut, sous un seul fondu, il **jaillit du cratère** de l'île secrète, déjà en vol
+  (`sortieCratere`, `nouvelAvion({ vol: true })`), et l'on vole librement. L'ancien
+  tube « ⬆ SURFACE » est retiré. Les records repartent de zéro
+  (`money-g:souterrain-4`).
+- **Armes de l'avion** (Bagarre, ou entre amis avec armes ; `armerAvions`). Les armes
+  du sol restent au sol.
+  - Un **missile non guidé** à l'infini : le premier 2 s après la transformation,
+    puis un toutes les 5 s. Il est tiré au bouton rouge, avec E ou au clic gauche. Il
+    file à +55 m/s dans le couloir et touche à 3,5 m.
+  - Des **mitrailleuses** qui tirent seules sur l'avion juste devant, dans l'axe
+    (90 m, ±4 m). Rester 0,7 s dans la ligne de tir fait vriller. Elles tirent 3 s de
+    rafale au plus, puis refroidissent 5 s.
+
+  Chacun ne compte que les coups reçus par ses propres avions ; le drapeau `tire`
+  part avec la position. Les robots changent d'altitude et tirent aussi.
 
 ## Qualité d'image
 

@@ -8,18 +8,19 @@
 
 import * as THREE from "three";
 import {
-  COURSE, PISTE, centreTube, hauteurBanc, hauteurPiste, jet, largeurBanc, nouveauBolide, pasCourse, profil, surPiste, surPlateforme,
+  COURSE, PISTE, centreTube, hauteurBanc, hauteurPiste, hauteurVol, jet, largeurBanc, nouveauBolide, pasCourse, profil, surPiste, surPlateforme,
   vague, versMonde, enregistrer, lireFantome, nouveauFantome, vitesseSol,
 } from "../core/souterrain.js";
 import { penche } from "../core/voiture.js";
 import {
-  ARMES, NOMS_ROBOTS, ajouterTir, nouveauCombat, nouveauRobot, pasCombat, piloteRobot, pilotageAuto, placeTir, ramasser, retirer, utiliser, viser,
+  ARMES, NOMS_ROBOTS, ajouterTir, armerAvions, dansLaMire, enAvion, nouveauCombat, nouveauRobot, pasCombat, piloteRobot, pilotageAuto, placeTir, ramasser, retirer, utiliser, viser,
 } from "../core/armes.js";
 import { classement } from "../core/souterrain.js";
 import { creerCombat } from "./combat.js";
 import { creerDecorZones } from "./decorSouterrain.js";
 import { SURFACE, creerPlafond } from "./plafondSouterrain.js";
 import { HAUTE } from "./qualite.js";
+import { construireAvion } from "./avion.js";
 import { construireBolide, ROUE } from "./bolide.js";
 import { construireEngin } from "./engins.js";
 import { construireJetski, creerParticules } from "./jetski.js";
@@ -31,6 +32,8 @@ const ROSE = 0xff3fd8;
 const DEMI = PISTE.largeur / 2;
 const DB = THREE.DoubleSide;
 const MEGA = PISTE.sauts.find((x) => x.mega);
+const TRANSFO = PISTE.transfo;
+const VOL = PISTE.vol;
 const neon = (c, k = 1.6) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: DB });
 
 function toile(l, h, dessin) {
@@ -80,8 +83,47 @@ function plateformes() {
     l.push([debut, g.a]);
     debut = g.a + g.n;
   }
-  l.push([debut, PISTE.L]);
+  if (debut < PISTE.L) l.push([debut, PISTE.L]);
   return l;
+}
+
+// L'anneau de feu de la transformation : un tore incandescent, une lueur,
+// une couronne de flammes qui dansent, un voile orangé au milieu.
+function anneauDeFeu(c, q) {
+  const g = new THREE.Group();
+  g.position.set(q.x, c.y, q.z);
+  g.rotation.y = q.cap;
+  const coeur = new THREE.Mesh(new THREE.TorusGeometry(c.r, 0.7, 12, 64), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff7a1a).multiplyScalar(1.8) }));
+  const matLueur = new THREE.MeshBasicMaterial({ color: 0xff5a10, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending, side: DB });
+  const lueur = new THREE.Mesh(new THREE.TorusGeometry(c.r, 1.8, 10, 48), matLueur);
+  const voile = new THREE.Mesh(
+    new THREE.CircleGeometry(c.r - 0.6, 48),
+    new THREE.MeshBasicMaterial({ color: 0xff8a2a, transparent: true, opacity: 0.12, depthWrite: false, blending: THREE.AdditiveBlending, side: DB }),
+  );
+  g.add(coeur, lueur, voile);
+  const matFlamme = new THREE.MeshBasicMaterial({ color: 0xffb040, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending, side: DB });
+  const geoFlamme = new THREE.ConeGeometry(0.55, 2.4, 6).translate(0, 1.2, 0);
+  const flammes = [];
+  const N = 28;
+  for (let k = 0; k < N; k++) {
+    const a = (k / N) * Math.PI * 2;
+    const f = new THREE.Mesh(geoFlamme, matFlamme);
+    f.position.set(Math.cos(a) * c.r, Math.sin(a) * c.r, 0);
+    f.rotation.z = a - Math.PI / 2; // vers l'extérieur
+    f.userData.p = Math.random() * 6;
+    g.add(f);
+    flammes.push(f);
+  }
+  g.userData.animer = (t) => {
+    for (const f of flammes) {
+      const k = 0.7 + 0.45 * Math.abs(Math.sin(t * 9 + f.userData.p)) + 0.2 * Math.sin(t * 23 + f.userData.p * 3);
+      f.scale.set(1, k, 1);
+    }
+    matLueur.opacity = 0.3 + 0.12 * Math.sin(t * 13);
+    coeur.material.color.setHSL(0.07 + 0.02 * Math.sin(t * 7), 1, 0.6);
+    g.rotation.z = t * 0.4;
+  };
+  return g;
 }
 
 // ----------------------------------------------------------------- décor --
@@ -185,13 +227,15 @@ function construireCaverne() {
     let debut = p0;
     // (L'eau, sauf la zone des vagues : elle est dessinée à part, vivante.)
     const eau = (a, b) => {
-      const v0 = PISTE.vagues.s;
-      const v1 = v0 + PISTE.vagues.long;
-      if (b <= v0 || a >= v1) morceaux.push([a, b, matEau]);
-      else {
+      for (const V of PISTE.vagues) {
+        const v0 = V.s;
+        const v1 = v0 + V.long;
+        if (b <= v0 || a >= v1) continue;
         if (a < v0) morceaux.push([a, v0, matEau]);
-        if (b > v1) morceaux.push([v1, b, matEau]);
+        a = v1;
+        if (a >= b) return;
       }
+      morceaux.push([a, b, matEau]);
     };
     const sol = (a, b) => {
       if (b <= R) morceaux.push([a, b, matGoudron]);
@@ -323,12 +367,19 @@ function construireCaverne() {
 
   // Les cerceaux roses au sommet des sauts.
   const cerceaux = [];
+  let cerceauFeu = null;
   for (const sa of PISTE.sauts) {
     const c = sa.cerceau;
     if (!c) continue;
     const q = versMonde(c.s);
-    // (Celui du méga-saut est doré, plus épais.)
+    // (Celui du méga-saut est doré, plus épais ; celui de la transformation
+    // est en feu.)
     const or = sa.mega;
+    if (sa.transfo) {
+      cerceauFeu = anneauDeFeu(c, q);
+      g.add(cerceauFeu);
+      continue;
+    }
     const anneau = new THREE.Mesh(new THREE.TorusGeometry(c.r, or ? 0.55 : 0.35, 10, 48), or ? neon(0xffc233, 1.8) : matRose);
     anneau.position.set(q.x, c.y, q.z);
     anneau.rotation.y = q.cap;
@@ -464,13 +515,27 @@ function construireCaverne() {
       c.fillRect((i * l) / n, (j * h) / 4, l / n, h / 4);
     }
   });
-  const arrivee = portique(PISTE.arrivee, { hauteur: 11, couleur: neon(0x40ff90, 2) });
-  const banniere = new THREE.Mesh(new THREE.PlaneGeometry(PISTE.largeur + 2 * large, 1.6), new THREE.MeshBasicMaterial({ map: damier, side: DB }));
-  banniere.position.set(0, 10, 0.45);
-  arrivee.add(banniere);
-  const sol = new THREE.Mesh(new THREE.PlaneGeometry(PISTE.largeur, 3).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: damier }));
-  sol.position.y = 0.07;
-  arrivee.add(sol);
+  // (En vol, devant la bouche de la cheminée : un cadre à damier aux
+  // dimensions du couloir.)
+  const arrivee = new THREE.Group();
+  {
+    const q = versMonde(PISTE.arrivee);
+    arrivee.position.set(q.x, hauteurVol(PISTE.arrivee), q.z);
+    arrivee.rotation.y = q.cap;
+    const L = VOL.demiLarge + 1;
+    const H = VOL.demiHaut + 1;
+    const matDamier = new THREE.MeshBasicMaterial({ map: damier, side: DB });
+    for (const c of [-1, 1]) {
+      const barre = new THREE.Mesh(new THREE.BoxGeometry(2 * L + 2, 1.4, 0.6), matDamier);
+      barre.position.y = c * H;
+      const pied = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2 * H, 0.6), matDamier);
+      pied.position.x = c * L;
+      arrivee.add(barre, pied);
+    }
+    const cadre = new THREE.Mesh(new THREE.PlaneGeometry(2 * L, 2 * H), new THREE.MeshBasicMaterial({ color: 0x40ff90, transparent: true, opacity: 0.08, depthWrite: false, blending: THREE.AdditiveBlending, side: DB }));
+    arrivee.add(cadre);
+    g.add(arrivee);
+  }
 
   // Des faisceaux : après chaque saut (où se poser), à l'arrivée.
   const faisceau = (s, c) => {
@@ -482,40 +547,7 @@ function construireCaverne() {
     m.position.set(q.x, 80, q.z);
     g.add(m);
   };
-  for (const sa of PISTE.sauts) faisceau(sa.a + sa.n + 22, CYAN);
-  faisceau(PISTE.arrivee, 0x40ff90);
-
-  // Après l'arrivée, le tube de sortie (dessiné avec le plafond) : un
-  // portique « surface », un disque de lumière au sol, des flèches.
-  const sortie = portique(PISTE.sortie.s - 14, { hauteur: 9, couleur: neon(0x8ff4ff, 2) });
-  const panneau = toile(512, 96, (c, l, h) => {
-    c.fillStyle = "rgba(4,20,30,0.85)";
-    c.fillRect(0, 0, l, h);
-    c.fillStyle = "#8ff4ff";
-    c.font = "bold 58px sans-serif";
-    c.textAlign = "center";
-    c.textBaseline = "middle";
-    c.fillText("⬆  SURFACE  ⬆", l / 2, h / 2 + 3);
-  });
-  const enseigne = new THREE.Mesh(new THREE.PlaneGeometry(12, 2.25), new THREE.MeshBasicMaterial({ map: panneau, side: DB }));
-  enseigne.position.set(0, 7.6, -0.5); // face aux voitures qui arrivent
-  enseigne.rotation.y = Math.PI;
-  sortie.add(enseigne);
-  const qs = versMonde(PISTE.sortie.s);
-  const halo = toile(128, 128, (c, l, h) => {
-    const d = c.createRadialGradient(l / 2, h / 2, 4, l / 2, h / 2, l / 2);
-    d.addColorStop(0, "rgba(180,255,255,0.9)");
-    d.addColorStop(0.7, "rgba(120,240,255,0.35)");
-    d.addColorStop(1, "rgba(120,240,255,0)");
-    c.fillStyle = d;
-    c.fillRect(0, 0, l, h);
-  });
-  const disque = new THREE.Mesh(
-    new THREE.CircleGeometry(12, 40).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ map: halo, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
-  );
-  disque.position.set(qs.x, profil(PISTE.sortie.s) + 0.09, qs.z);
-  g.add(disque);
+  for (const sa of PISTE.sauts) if (!sa.transfo) faisceau(sa.a + sa.n + 22, CYAN);
 
   // Le vide : une grille néon très loin dessous, des piliers de roche, des
   // poussières lumineuses qui flottent.
@@ -540,6 +572,8 @@ function construireCaverne() {
     const c = (hasard() < 0.5 ? -1 : 1) * (40 + hasard() * 120);
     const q = versMonde(s, c);
     const r = 4 + hasard() * 9;
+    // (Pas sur une autre partie de la piste, ni dans le couloir de l'avion.)
+    if (Math.abs(surPiste(q.x, q.z).lat) < 30 + r) continue;
     // Du fond du vide jusqu'à la surface de la mer.
     const pilier = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.8, r, SURFACE + 80, 7), roche);
     pilier.position.set(q.x, (SURFACE - 80) / 2, q.z);
@@ -595,6 +629,7 @@ function construireCaverne() {
     chute.rotation.y = q.cap;
     g.add(chute);
     // L'arrivée de l'autre côté : un bouillon d'écume au bord.
+    if (sa.transfo) continue;
     const q2 = versMonde(sa.a + sa.n);
     const chute2 = chute.clone();
     chute2.position.set(q2.x, profil(sa.a + sa.n) - 30, q2.z);
@@ -649,32 +684,8 @@ function construireCaverne() {
 
   // Les vagues qui roulent : une nappe d'eau maillée, soulevée à chaque image
   // par la même formule que la physique (au chrono de la course).
-  const V = PISTE.vagues;
   const NL = 14;
-  const NS = Math.ceil(V.long);
   const bordEau = DEMI - 0.8;
-  const coord = [];
-  const posV = new Float32Array((NS + 1) * (NL + 1) * 3);
-  const colV = new Float32Array(posV.length).fill(1);
-  const uvV = [];
-  const idxV = [];
-  for (let k = 0; k <= NS; k++) {
-    const sv = V.s + (V.long * k) / NS;
-    for (let c = 0; c <= NL; c++) {
-      const lat = -bordEau + (2 * bordEau * c) / NL;
-      const q = versMonde(sv, lat);
-      const n = k * (NL + 1) + c;
-      posV.set([q.x, profil(sv) + 0.02, q.z], n * 3);
-      coord.push(sv, lat, profil(sv) + 0.02);
-      uvV.push(c / NL, sv / 18);
-      if (k < NS && c < NL) idxV.push(n, n + 1, n + NL + 1, n + 1, n + NL + 2, n + NL + 1);
-    }
-  }
-  const geoV = new THREE.BufferGeometry();
-  geoV.setAttribute("position", new THREE.BufferAttribute(posV, 3));
-  geoV.setAttribute("color", new THREE.BufferAttribute(colV, 3));
-  geoV.setAttribute("uv", new THREE.Float32BufferAttribute(uvV, 2));
-  geoV.setIndex(idxV);
   // (Moins lumineuse par elle-même que le reste du canal : le relief se lit.)
   const matVagues = matEau.clone();
   matVagues.vertexColors = true;
@@ -683,22 +694,52 @@ function construireCaverne() {
   matVagues.onBeforeCompile = (sh) => {
     sh.fragmentShader = sh.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n  totalEmissiveRadiance *= vColor.rgb;");
   };
-  const nappe = new THREE.Mesh(geoV, matVagues);
-  nappe.frustumCulled = false;
-  g.add(nappe);
-  const majVagues = (temps) => {
-    for (let n = 0; n < coord.length / 3; n++) {
-      const h = vague(coord[n * 3], coord[n * 3 + 1], temps);
-      posV[n * 3 + 1] = coord[n * 3 + 2] + h;
-      // La crête blanchit (l'écume).
-      const f = (h / V.h) ** 2;
-      colV[n * 3] = 1.25 + 4 * f;
-      colV[n * 3 + 1] = 1.25 + 1.8 * f;
-      colV[n * 3 + 2] = 1.25 + 0.8 * f;
+  const nappes = PISTE.vagues.map((V) => {
+    const NS = Math.ceil(V.long);
+    const coord = [];
+    const posV = new Float32Array((NS + 1) * (NL + 1) * 3);
+    const colV = new Float32Array(posV.length).fill(1);
+    const uvV = [];
+    const idxV = [];
+    for (let k = 0; k <= NS; k++) {
+      const sv = V.s + (V.long * k) / NS;
+      for (let c = 0; c <= NL; c++) {
+        const lat = -bordEau + (2 * bordEau * c) / NL;
+        const q = versMonde(sv, lat);
+        const n = k * (NL + 1) + c;
+        posV.set([q.x, profil(sv) + 0.02, q.z], n * 3);
+        coord.push(sv, lat, profil(sv) + 0.02);
+        uvV.push(c / NL, sv / 18);
+        if (k < NS && c < NL) idxV.push(n, n + 1, n + NL + 1, n + 1, n + NL + 2, n + NL + 1);
+      }
     }
-    geoV.attributes.position.needsUpdate = true;
-    geoV.attributes.color.needsUpdate = true;
-    geoV.computeVertexNormals();
+    const geoV = new THREE.BufferGeometry();
+    geoV.setAttribute("position", new THREE.BufferAttribute(posV, 3));
+    geoV.setAttribute("color", new THREE.BufferAttribute(colV, 3));
+    geoV.setAttribute("uv", new THREE.Float32BufferAttribute(uvV, 2));
+    geoV.setIndex(idxV);
+    const nappe = new THREE.Mesh(geoV, matVagues);
+    nappe.frustumCulled = false;
+    g.add(nappe);
+    return { V, coord, posV, colV, geoV };
+  });
+  // (Seules les vagues proches sont recalculées.)
+  const majVagues = (temps, ici = null) => {
+    for (const { V, coord, posV, colV, geoV } of nappes) {
+      if (ici !== null && (ici < V.s - 250 || ici > V.s + V.long + 80)) continue;
+      for (let n = 0; n < coord.length / 3; n++) {
+        const h = vague(coord[n * 3], coord[n * 3 + 1], temps);
+        posV[n * 3 + 1] = coord[n * 3 + 2] + h;
+        // La crête blanchit (l'écume).
+        const f = (h / V.h) ** 2;
+        colV[n * 3] = 1.25 + 4 * f;
+        colV[n * 3 + 1] = 1.25 + 1.8 * f;
+        colV[n * 3 + 2] = 1.25 + 0.8 * f;
+      }
+      geoV.attributes.position.needsUpdate = true;
+      geoV.attributes.color.needsUpdate = true;
+      geoV.computeVertexNormals();
+    }
   };
   majVagues(0);
 
@@ -791,9 +832,94 @@ function construireCaverne() {
   lueur.rotation.y = qL.cap;
   g.add(lueur);
 
+  // Le slalom : des bouées rouge et blanc qui flottent, deux par porte, et
+  // une arche néon fine entre elles.
+  const B = PISTE.bouees;
+  const matBouee = new THREE.MeshStandardMaterial({ color: 0xe8352b, emissive: 0x5a0d08, roughness: 0.5 });
+  const matBlanc = new THREE.MeshStandardMaterial({ color: 0xf4f4f4, emissive: 0x333333, roughness: 0.5 });
+  const geoBouee = new THREE.CylinderGeometry(B.rayon, B.rayon * 1.1, 1.3, 14);
+  const geoTete = new THREE.SphereGeometry(B.rayon * 0.9, 14, 10);
+  const bouees = [];
+  for (const porte of B.portes) {
+    const q = versMonde(porte.s, porte.lat);
+    const y = profil(porte.s);
+    for (const c of [-1, 1]) {
+      const qb = versMonde(porte.s, porte.lat + c * (B.demiPorte + B.rayon));
+      const b = new THREE.Group();
+      const corps = new THREE.Mesh(geoBouee, matBouee);
+      const tete = new THREE.Mesh(geoTete, matBlanc);
+      tete.position.y = 0.75;
+      const bague = new THREE.Mesh(new THREE.TorusGeometry(B.rayon * 1.1, 0.07, 6, 18).rotateX(Math.PI / 2), matNeon);
+      bague.position.y = 0.2;
+      b.add(corps, tete, bague);
+      b.position.set(qb.x, y + 0.3, qb.z);
+      b.userData.y0 = y + 0.3;
+      g.add(b);
+      bouees.push(b);
+    }
+    const arche = new THREE.Mesh(new THREE.TorusGeometry(B.demiPorte + B.rayon, 0.07, 6, 32, Math.PI), neon(0x9dff3a, 1.8));
+    arche.position.set(q.x, y + 0.9, q.z);
+    arche.rotation.y = q.cap;
+    g.add(arche);
+  }
+
+  // La transformation : une grande enseigne au pied de la dernière rampe.
+  const panneauTransfo = toile(512, 96, (c, l, h) => {
+    c.fillStyle = "rgba(40,10,0,0.9)";
+    c.fillRect(0, 0, l, h);
+    c.fillStyle = "#ff9a4a";
+    c.font = "bold 52px sans-serif";
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillText("🔥 ANNEAU DE FEU ✈️", l / 2, h / 2 + 3);
+  });
+  const enseigneTransfo = portique(TRANSFO.a - PISTE.rampe - 6, { hauteur: 10, couleur: neon(0xff6a1a, 2) });
+  const plaqueTransfo = new THREE.Mesh(new THREE.PlaneGeometry(16, 3), new THREE.MeshBasicMaterial({ map: panneauTransfo, side: DB }));
+  plaqueTransfo.position.set(0, 10.5, -0.4);
+  plaqueTransfo.rotation.y = Math.PI;
+  enseigneTransfo.add(plaqueTransfo);
+
+  // Le vol : les anneaux dorés (boost plein, un élan), et le couloir dessiné
+  // par de fins cadres néon tous les 60 m (on voit où aller, et jusqu'où).
+  const anneauxVol = PISTE.anneaux.map((a) => {
+    const q = versMonde(a.s, a.lat);
+    const m = new THREE.Mesh(new THREE.TorusGeometry(VOL.rayonAnneau, 0.32, 8, 40), neon(0xffc233, 2));
+    m.position.set(q.x, a.y, q.z);
+    m.rotation.y = q.cap;
+    const voile = new THREE.Mesh(
+      new THREE.CircleGeometry(VOL.rayonAnneau, 32),
+      new THREE.MeshBasicMaterial({ color: 0xffd25a, transparent: true, opacity: 0.1, depthWrite: false, blending: THREE.AdditiveBlending, side: DB }),
+    );
+    m.add(voile);
+    g.add(m);
+    return m;
+  });
+  {
+    const pts = [];
+    const L = VOL.demiLarge;
+    const H = VOL.demiHaut;
+    for (let sv = VOL.debut + 40; sv < PISTE.arrivee - 30; sv += 60) {
+      const y = hauteurVol(sv);
+      const coins = [[-L, -H], [L, -H], [L, H], [-L, H]].map(([l, h]) => {
+        const q = versMonde(sv, l);
+        return [q.x, y + h, q.z];
+      });
+      for (let k = 0; k < 4; k++) {
+        // Des coins seulement (en L), pas le cadre entier : plus léger à l'œil.
+        const a = coins[k];
+        for (const b of [coins[(k + 1) % 4], coins[(k + 3) % 4]]) {
+          pts.push(...a, a[0] + (b[0] - a[0]) * 0.18, a[1] + (b[1] - a[1]) * 0.18, a[2] + (b[2] - a[2]) * 0.18);
+        }
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+    g.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0x7ff0ff, transparent: true, opacity: 0.7, fog: false })));
+  }
+
   // Le canal vivant, au chrono de la course.
-  const animerCanal = (temps, embruns) => {
-    majVagues(temps);
+  const animerCanal = (temps, embruns, ici, t) => {
+    majVagues(temps, ici);
     for (const x of geysers) {
       const p = jet(x.gy, temps);
       const alerte = p === 0 && jet(x.gy, temps + 0.6) > 0;
@@ -812,6 +938,17 @@ function construireCaverne() {
       }
     }
     lueur.rotation.z = temps * 2;
+    for (const [k, b] of bouees.entries()) {
+      b.position.y = b.userData.y0 + 0.12 * Math.sin(t * 2.2 + k);
+      b.rotation.z = 0.08 * Math.sin(t * 1.7 + k * 2);
+    }
+    // Le vol : l'anneau de feu crépite, les anneaux palpitent.
+    if (cerceauFeu) cerceauFeu.userData.animer(t, embruns);
+    for (const [k, a] of anneauxVol.entries()) {
+      const f = 1 + 0.06 * Math.sin(t * 5 + k);
+      a.scale.set(f, f, 1);
+      a.rotation.z = t * 0.8 + k;
+    }
   };
 
   g.userData = { feux, cerceaux, chevrons, tubes, zones, plafond, eaux, membrane, animerCanal };
@@ -853,9 +990,27 @@ function creerBolide(type, modele, { couleur = COULEURS_JOUEURS[0], nom = null, 
   jet.position.y = -centre - 0.1;
   jet.visible = false;
   caisse.add(jet);
+  // L'avion de la 3e manche : caché jusqu'à l'anneau de feu. Sa carlingue
+  // prend la couleur du joueur.
+  const avion = construireAvion();
+  avion.position.y = -centre;
+  avion.visible = false;
+  const teinte = new Map();
+  avion.traverse((o) => {
+    if (!o.isMesh || !o.material?.color || o.material.color.getHex() !== 0xd8392f) return;
+    if (!teinte.has(o.material)) {
+      const m = o.material.clone();
+      m.color.set(couleur);
+      teinte.set(o.material, m);
+    }
+    o.material = teinte.get(o.material);
+    o.castShadow = false;
+  });
+  avion.traverse((o) => (o.castShadow = false));
+  caisse.add(avion);
   if (fantome) {
     const m = new THREE.MeshBasicMaterial({ color: 0x9ff3ff, transparent: true, opacity: 0.22, depthWrite: false });
-    for (const modele3d of [auto, jet]) {
+    for (const modele3d of [auto, jet, avion]) {
       modele3d.traverse((o) => {
         if (o.isMesh) o.material = m;
       });
@@ -869,6 +1024,7 @@ function creerBolide(type, modele, { couleur = COULEURS_JOUEURS[0], nom = null, 
   eclat.visible = onde.visible = false;
   groupe.add(eclat, onde);
   let enEau = false;
+  let enVol = false;
   let tEclat = 9;
   let houle = Math.random() * 6;
   const halo = new THREE.Mesh(
@@ -904,14 +1060,30 @@ function creerBolide(type, modele, { couleur = COULEURS_JOUEURS[0], nom = null, 
   function poser(st, dt) {
     // Au relais : voiture ↔ jet ski (vers l'avant, avec l'éclat).
     const eau = st.s !== undefined && st.s >= PISTE.relais && !st.boucle;
+    // À l'anneau de feu : jet ski → avion (l'éclat vire à l'orange).
+    const vol = !!st.avion || (st.avion === undefined && st.s !== undefined && st.s >= VOL.debut);
+    if (vol !== enVol) {
+      enVol = vol;
+      if (vol) {
+        tEclat = 0;
+        matEclat.color.setHex(0xffa040);
+      }
+    }
     if (eau !== enEau) {
       enEau = eau;
-      if (eau) tEclat = 0;
+      if (eau) {
+        tEclat = 0;
+        matEclat.color.setHex(0xbff8ff);
+      }
     }
-    auto.visible = !enEau;
-    jet.visible = enEau;
+    auto.visible = !enEau && !enVol;
+    jet.visible = enEau && !enVol;
+    avion.visible = enVol;
+    halo.visible = !enVol;
+    if (enVol) avion.userData.tourner(8 + (st.v ?? 30) * 2.2, dt);
     tEclat += dt;
-    eclat.visible = onde.visible = tEclat < 0.7;
+    eclat.visible = tEclat < 0.7;
+    onde.visible = eclat.visible && !enVol;
     if (eclat.visible) {
       const k = tEclat / 0.7;
       eclat.position.set(st.x, st.y + 0.8, st.z);
@@ -921,17 +1093,19 @@ function creerBolide(type, modele, { couleur = COULEURS_JOUEURS[0], nom = null, 
       onde.scale.setScalar(1.5 + k * 9);
       onde.material.opacity = (1 - k) * 0.9;
     }
-    const deuxRoues = !!u.cabre && !enEau;
+    const deuxRoues = !!u.cabre && !enEau && !enVol;
     // Le dévers des murs relevés.
     let devers = 0;
-    const dansTube = !!st.roulis;
-    if (dansTube) devers = st.roulis;
+    // (En avion, `roulis` est l'inclinaison dans les virages, vers l'intérieur.)
+    const dansTube = !!st.roulis && !enVol;
+    if (enVol) devers = -(st.roulis ?? 0);
+    else if (dansTube) devers = st.roulis;
     else if (!st.enLair && !st.boucle && st.s !== undefined) {
       const d = hauteurPiste(st.s, st.lat + 0.6);
       const g = hauteurPiste(st.s, st.lat - 0.6);
       if (d !== null && g !== null) devers = Math.atan2(d - g, 1.2);
     }
-    roulis = dansTube ? devers : roulis + (Math.atan2(Math.sin(devers - roulis), Math.cos(devers - roulis))) * Math.min(1, dt * 10);
+    roulis = dansTube || enVol ? devers : roulis + (Math.atan2(Math.sin(devers - roulis), Math.cos(devers - roulis))) * Math.min(1, dt * 10);
     inclinaison += (penche({ engin: type, volant: st.volant ?? 0, v: st.v ?? 0, enLair: st.enLair }) - inclinaison) * Math.min(1, dt * 7);
     auto.rotation.z = deuxRoues ? inclinaison : 0;
     const salto = (st.salto ?? 0) * Math.PI * 2;
@@ -972,7 +1146,7 @@ function creerBolide(type, modele, { couleur = COULEURS_JOUEURS[0], nom = null, 
     if (u.feu) u.feu.emissiveIntensity = st.freine ? 2.4 : 0.9;
     if (u.phare) u.phare.emissiveIntensity = 2.2;
   }
-  return { groupe, caisse, u, centre, poser, type, modele, enEau: () => enEau };
+  return { groupe, caisse, u, centre, poser, type, modele, enEau: () => enEau, enVol: () => enVol };
 }
 
 // ------------------------------------------------------------ la course --
@@ -1029,11 +1203,25 @@ export function creerCourse() {
   const embruns = creerParticules(140, new THREE.IcosahedronGeometry(0.12, 0), new THREE.MeshBasicMaterial({ color: 0xe6fbff }));
   scene.add(flammes.mesh, etincelles.mesh, lignes.mesh, embruns.mesh);
   let minuterie = 0;
+  let rafale = 0;
 
   function cadrer(dt) {
     const k = dt === null ? 1 : Math.min(1, dt * 4);
-    const D = moi.u.camera?.distance ?? 5;
-    const H = moi.u.camera?.hauteur ?? 1.9;
+    const D = s.avion ? 8.5 : moi.u.camera?.distance ?? 5;
+    const H = s.avion ? 2.4 : moi.u.camera?.hauteur ?? 1.9;
+    if (s.cheminee) {
+      // Dans la cheminée du volcan : la caméra au milieu, un peu dessous,
+      // regarde l'avion tourner et monter vers la lumière.
+      const C = PISTE.cheminee;
+      but.set(C.x, s.y - 4, C.z);
+      if (dt === null) camera.position.copy(but);
+      else camera.position.lerp(but, Math.min(1, dt * 3));
+      vise.set(s.x, s.y + 2, s.z);
+      camera.lookAt(vise);
+      capCamera = s.cap;
+      hauteurCam = s.y;
+      return;
+    }
     if (s.boucle) {
       // Dans un looping : la caméra passe sur le côté (à gauche, côté entrée)
       // et regarde la voiture faire le tour.
@@ -1093,7 +1281,7 @@ export function creerCourse() {
     const fz = Math.cos(capCamera);
     const recul = D + (s.enLair ? Math.min(2.5, s.tAir * 1.5) : 0) + Math.max(0, s.v - 25) * 0.05 + 7 * cine;
     const y = s.chute > 0 ? Math.max(s.y, -4) : s.y;
-    hauteurCam = dt === null ? y : hauteurCam + (y - hauteurCam) * Math.min(1, dt * (s.enLair ? 2.5 : 8));
+    hauteurCam = dt === null ? y : hauteurCam + (y - hauteurCam) * Math.min(1, dt * (s.avion ? 6 : s.enLair ? 2.5 : 8));
     but.set(s.x - fx * recul - fz * 7 * cine, hauteurCam + H + (s.enLair ? 1 : 0) + 2.5 * cine, s.z - fz * recul + fx * 7 * cine);
     if (dt === null) camera.position.copy(but);
     else camera.position.lerp(but, Math.min(1, dt * 7));
@@ -1228,9 +1416,12 @@ export function creerCourse() {
       st.z = saut ? tz : st.z + (tz - st.z) * k;
       st.y += (c.y - st.y) * (saut ? 1 : k);
       st.cap += Math.atan2(Math.sin(c.cap - st.cap), Math.cos(c.cap - st.cap)) * k;
-      Object.assign(st, { tangage: c.tangage, salto: c.salto, volant: c.volant, v: c.v, enLair: c.enLair, boucle: c.boucle, s: c.s, lat: c.lat, roulis: c.roulis ?? 0, vrille: c.vrille ?? 0, bouclier: c.bouclier ?? 0 });
+      Object.assign(st, {
+        tangage: c.tangage, salto: c.salto, volant: c.volant, v: c.v, enLair: c.enLair, boucle: c.boucle, s: c.s, lat: c.lat, roulis: c.roulis ?? 0, vrille: c.vrille ?? 0, bouclier: c.bouclier ?? 0,
+        avion: !!c.avion, dy: c.dy ?? 0, tire: !!c.tire, cheminee: !!c.cheminee,
+      });
       x.modele.poser(st, dt);
-      autres.push({ x: st.x, y: st.y, z: st.z, vx: c.vx ?? 0, vz: c.vz ?? 0, boucle: c.boucle, tube: !!c.roulis });
+      autres.push({ x: st.x, y: st.y, z: st.z, vx: c.vx ?? 0, vz: c.vz ?? 0, boucle: c.boucle, tube: !!c.roulis && !c.avion });
     }
     return autres;
   }
@@ -1240,7 +1431,7 @@ export function creerCourse() {
     // Le méga-saut : un léger ralenti au sommet, la caméra sur le côté (le
     // ralenti, seul ou contre les robots ; pas entre amis, pour rester à leur
     // rythme). Le chrono compte le temps de jeu : il n'y gagne rien.
-    const enMega = s.enLair && !s.tube && s.chute === 0 && s.s > MEGA.a - 5 && s.s < MEGA.a + MEGA.n + 60;
+    const enMega = s.enLair && !s.tube && !s.avion && s.chute === 0 && ((s.s > MEGA.a - 5 && s.s < MEGA.a + MEGA.n + 60) || s.s > TRANSFO.a - 5);
     cine += ((enMega ? 1 : 0) - cine) * Math.min(1, dt0 * 2.5);
     const lent = enMega && adversaires.size === 0 && s.tAir > 0.4 && s.tAir < 2.4 ? 0.5 : 1;
     ralenti += (lent - ralenti) * Math.min(1, dt0 * 4);
@@ -1272,6 +1463,33 @@ export function creerCourse() {
     };
     if (combat && enCourse) {
       combat.t += dt;
+      // En avion : le missile se recharge, les mitrailleuses tirent seules.
+      const vA = voitures();
+      for (const ev of armerAvions(combat, vA, dt)) {
+        if (ev.type === "boum") {
+          for (const t2 of ev.touches) {
+            if (t2.id === moiId) {
+              evenements.push({ type: t2.effet, par: ev.auteur, arme: "canon" });
+              if (t2.effet === "touche") secousse = Math.max(secousse, 0.5);
+            } else if (ev.auteur === moiId) evenements.push({ type: "touche-autre", id: t2.id, effet: t2.effet, nom: robots.find((x) => x.id === t2.id)?.nom });
+          }
+          const q = versMonde(ev.s, ev.lat);
+          rendu.exploser(q.x, ev.y - 0.5, q.z, 0.4);
+        } else if (ev.id === moiId) evenements.push(ev);
+      }
+      // Les balles traçantes de ceux qui tirent (nous, les robots, les autres).
+      if ((rafale -= dt) <= 0) {
+        rafale = 0.05;
+        for (const v of vA) {
+          if (!v.e.tire || !enAvion(v.e)) continue;
+          const cible = vA.find((o) => o.id !== v.id && enAvion(o.e) && dansLaMire(v.e, o.e));
+          const fx = Math.sin(v.e.cap);
+          const fz = Math.cos(v.e.cap);
+          const de = { x: v.e.x + fx * 2.2, y: v.e.y, z: v.e.z + fz * 2.2 };
+          const vers = cible ? { x: cible.e.x, y: cible.e.y, z: cible.e.z } : { x: v.e.x + fx * 90, y: v.e.y, z: v.e.z + fz * 90 };
+          rendu.mitrailler(de, vers);
+        }
+      }
       for (const ev of ramasser(combat, voitures(), combat.t)) if (ev.id === moiId) evenements.push(ev);
       // Au sniper, on vise (2,5 s, la voiture en pilote auto) ; le temps
       // écoulé ou un 2e appui fait partir le coup.
@@ -1364,7 +1582,7 @@ export function creerCourse() {
       minuterie = 0.04;
       if (s.booste || s.pad > 0) {
         const L = moi.u.longueur ?? 2;
-        const pots = moi.u.flammes ?? [{ x: -0.2, y: 0.22, z: -(L / 2 + 0.1) }, { x: 0.2, y: 0.22, z: -(L / 2 + 0.1) }];
+        const pots = s.avion ? [{ x: 0, y: 0, z: -2.4 }] : moi.u.flammes ?? [{ x: -0.2, y: 0.22, z: -(L / 2 + 0.1) }, { x: 0.2, y: 0.22, z: -(L / 2 + 0.1) }];
         for (const q of pots) {
           flammes.lancer({
             x: s.x + fz * q.x + fx * q.z, y: s.y + q.y, z: s.z - fx * q.x + fz * q.z,
@@ -1413,7 +1631,7 @@ export function creerCourse() {
       ec.offset.y = -(t * 0.9) % 1;
       rd.offset.y = (t * 1.4) % 1;
       je.offset.y = -(t * 2.2) % 1; // les geysers montent
-      decor.userData.animerCanal(s.temps, embruns);
+      decor.userData.animerCanal(s.temps, embruns, s.s, t);
       decor.userData.membrane.material.opacity = 0.75 + 0.25 * Math.sin(t * 5);
       for (const c of decor.userData.cerceaux) c.material.color.setHSL(0.86, 1, 0.55 + 0.15 * Math.sin(t * 6));
       decor.userData.zones.userData.animer(t, dt, camera);
@@ -1446,6 +1664,7 @@ export function creerCourse() {
       x: r(s.x), y: r(s.y), z: r(s.z), cap: r(s.cap, 1000), tangage: r(s.tangage, 1000), salto: r(s.salto, 1000),
       volant: r(s.volant), v: r(s.v), vx: r(vx), vz: r(vz), enLair: s.enLair, boucle: s.boucle ? 1 : 0, roulis: r(s.roulis ?? 0, 1000), vrille: r(s.vrille ?? 0, 100), bouclier: s.bouclier > 0 ? 1 : 0,
       s: r(s.s, 10), lat: r(s.lat), fini: s.fini, chute: s.chute > 0 ? 1 : 0,
+      avion: s.avion ? 1 : 0, dy: r(s.dy ?? 0, 10), tire: s.tire ? 1 : 0, cheminee: s.cheminee ? 1 : 0,
     };
   }
 
@@ -1467,7 +1686,7 @@ export function creerCourse() {
 
   return {
     scene, camera, demarrer, relancer, arreter, animer, redimensionner, adversaires: majAdversaires, pose,
-    recevoirTir, retirerTir, robots: etatRobots, armes: () => armes, tirs: () => (combat ? combat.proj.map((p) => ({ pid: p.pid, arme: p.arme, s: +p.s.toFixed(1), y: +p.y.toFixed(1), age: +p.age.toFixed(2) })) : null),
+    recevoirTir, retirerTir, robots: etatRobots, etatsRobots: () => robots.map((r) => r.e), armes: () => armes, tirs: () => (combat ? combat.proj.map((p) => ({ pid: p.pid, arme: p.arme, s: +p.s.toFixed(1), y: +p.y.toFixed(1), age: +p.age.toFixed(2) })) : null),
     etat: () => s, compte: () => compte, poses: () => enregistrement?.poses ?? [],
     vus: () => [...adversaires.values()].map((a) => ({ ...a.st, visible: a.modele.groupe.visible, dansScene: !!a.modele.groupe.parent, caisse: a.modele.caisse.position.toArray().map((v) => +v.toFixed(1)), enfants: a.modele.caisse.children.length, cam: camera.position.toArray().map((v) => +v.toFixed(1)) })),
   };

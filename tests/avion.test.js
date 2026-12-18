@@ -8,6 +8,7 @@ import { decorCircuit } from "../src/core/decorCircuit.js";
 import { acheterDeco, offreDeco } from "../src/core/achats.js";
 import { nouvelleVoiture, pasVoiture } from "../src/core/voiture.js";
 import { validerJeux } from "../src/core/jetski.js";
+import { sortieCratere } from "../src/core/dessous.js";
 
 const DT = 1 / 60;
 const rien = { gauche: false, droite: false, frein: false, monte: false, boost: false };
@@ -141,6 +142,18 @@ test("crash : le volcan, l'eau ou trop dur → parachute, puis fin du vol", () =
   assert.equal(fin.s.phase, "fini");
   assert.ok(fin.types.includes("voile"));
   assert.ok(fin.evenements.some((e) => e.type === "fin"));
+});
+
+test("au bout de la course souterraine : l'avion jaillit du cratère, déjà en vol, et monte sans toucher le volcan", () => {
+  const d = sortieCratere();
+  const s0 = nouvelAvion(d);
+  assert.equal(s0.phase, "vol");
+  assert.ok(s0.y > hauteurSol(d.x, d.z) + 4);
+  // Lâché : il monte, puis file vers le village sans s'écraser.
+  const r = voler(s0, () => ({}), { duree: 6 });
+  assert.ok(!r.types.includes("crash"), r.types.join(","));
+  assert.ok(r.s.y > s0.y + 3);
+  assert.equal(r.s.phase, "vol");
 });
 
 test("crash : un bâtiment arrête l'avion, pas un arbre", () => {

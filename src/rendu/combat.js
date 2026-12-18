@@ -70,6 +70,24 @@ export function creerCombat(scene) {
       const feu = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffb040 }));
       feu.position.z = -0.65;
       g.add(corps, ogive, feu);
+    } else if (arme === "missile") {
+      // Le missile de l'avion : blanc, nez rouge, quatre ailettes, une flamme.
+      const blanc = new THREE.MeshStandardMaterial({ color: 0xeef0f2, roughness: 0.35, metalness: 0.3 });
+      const corps = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 1.8, 10).rotateX(Math.PI / 2), blanc);
+      const ogive = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.55, 10).rotateX(Math.PI / 2), matOgive);
+      ogive.position.z = 1.17;
+      g.add(corps, ogive);
+      for (let k = 0; k < 4; k++) {
+        const aileron = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.5, 0.45), matOgive);
+        aileron.position.z = -0.7;
+        aileron.rotation.z = (k * Math.PI) / 2;
+        aileron.translateY(0.3);
+        g.add(aileron);
+      }
+      const feu = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffc060 }));
+      feu.scale.z = 1.8;
+      feu.position.z = -1.2;
+      g.add(feu);
     } else if (arme === "grenade") {
       g.add(new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), matMetal));
       const tete = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.18, 8), new THREE.MeshStandardMaterial({ color: 0x999999, metalness: 0.7 }));
@@ -133,6 +151,24 @@ export function creerCombat(scene) {
     traces.push(m);
   }
 
+  // Les mitrailleuses de l'avion : des balles traçantes jaunes, d'une aile
+  // vers la cible (de petites particules, rien de lourd).
+  const balles = creerParticules(120, new THREE.IcosahedronGeometry(0.09, 0), new THREE.MeshBasicMaterial({ color: 0xffe27a }));
+  groupe.add(balles.mesh);
+  let aile = 1;
+  function mitrailler(a, b) {
+    aile = -aile;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const dz = b.z - a.z;
+    const d = Math.hypot(dx, dy, dz) || 1;
+    const v = 160;
+    // L'aile : à gauche ou à droite du nez (perpendiculaire au tir).
+    const ox = (-dz / d) * 1.6 * aile;
+    const oz = (dx / d) * 1.6 * aile;
+    balles.lancer({ x: a.x + ox, y: a.y, z: a.z + oz, vx: (dx / d) * v, vy: (dy / d) * v, vz: (dz / d) * v, vie: d / v, taille: 1.4, echelle: () => 1 });
+  }
+
   // Chaque image : les caisses (tournent, disparaissent quand prises), les tirs.
   function animer(dt, t, combat, visible, moi) {
     groupe.visible = visible;
@@ -157,7 +193,7 @@ export function creerCombat(scene) {
       m.rotation.y = q.cap;
       if (p.arme === "grenade") m.rotation.x += dt * 9;
       if (m.userData.voyant) m.userData.voyant.visible = Math.sin(t * 12) > 0;
-      if (p.arme === "bazooka" && Math.random() < 0.6) fumee.lancer({ x: q.x, y: p.y, z: q.z, vy: 0.4, vie: 0.5, taille: 0.45, echelle: (k2) => 0.5 + k2 });
+      if ((p.arme === "bazooka" || p.arme === "missile") && Math.random() < 0.6) fumee.lancer({ x: q.x, y: p.y, z: q.z, vy: 0.4, vie: 0.5, taille: 0.45, echelle: (k2) => 0.5 + k2 });
     }
     for (const [pid, m] of tirs) {
       if (!vus.has(pid)) {
@@ -175,6 +211,7 @@ export function creerCombat(scene) {
       bouger(q, d);
     });
     fumee.animer(dt, bouger);
+    balles.animer(dt, bouger);
     for (const liste of [eclairs, traces]) {
       for (let k = liste.length - 1; k >= 0; k--) {
         const m = liste[k];
@@ -199,7 +236,8 @@ export function creerCombat(scene) {
     tirs.clear();
     feu.vider();
     fumee.vider();
+    balles.vider();
   }
 
-  return { animer, exploser, tracer, fumer, vider };
+  return { animer, exploser, tracer, fumer, mitrailler, vider };
 }

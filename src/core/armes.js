@@ -10,7 +10,7 @@
 // règle que ses propres bolides (le sien, et ses robots) : les tirs des
 // autres arrivent par le réseau et sont rejoués ici à l'identique.
 
-import { COURSE, PISTE, hauteurPiste, versMonde } from "./souterrain.js";
+import { COURSE, PISTE, hauteurPiste, hauteurVol, versMonde } from "./souterrain.js";
 
 export const ARMES = {
   bazooka: { icone: "💥", nom: "Bazooka" },
@@ -19,6 +19,8 @@ export const ARMES = {
   dynamite: { icone: "🧨", nom: "Dynamite" },
   blindage: { icone: "🛡️", nom: "Blindage" },
   nitro: { icone: "🔥", nom: "Nitro ×3" },
+  // En avion, à l'infini : un missile non guidé, rechargé en 5 s.
+  missile: { icone: "🚀", nom: "Missile" },
 };
 export const LISTE_ARMES = Object.keys(ARMES);
 
@@ -33,11 +35,17 @@ export const REGLES = {
   // Le sniper du joueur : 2,5 s pour viser (←/→), la voiture en pilote auto ;
   // touché si la mire passe à moins de `marge` m d'une voiture.
   sniper: { portee: 220, visee: 2.5, pivot: 0.55, ouverture: 0.4, marge: 2.4, grace: 0.3 },
+  // L'avion : un missile qui file droit dans le couloir (rechargé en 5 s),
+  // et des mitrailleuses qui tirent seules sur l'avion juste devant, dans
+  // l'axe : 3 s de rafale au plus, puis 5 s pour refroidir. Rester 0,7 s
+  // dans la ligne de mire fait vriller.
+  missile: { vitesse: 55, vie: 3, rayon: 3.5, recharge: 5, premier: 2 },
+  canon: { portee: 90, large: 4, haut: 4, rafale: 3, refroidit: 5, touche: 0.7, oubli: 0.5 },
 };
 
 // Les rangées de caisses : après le départ, après chaque réception, après le pont.
 // (Les deux dernières rangées flottent dans le canal du jet ski.)
-export const CAISSES = [95, 420, 860, 1340, 1580, 1950, 2150, PISTE.relais + 60, PISTE.relais + 725].flatMap((s) => [-7.5, -2.5, 2.5, 7.5].map((lat) => ({ s, lat })));
+export const CAISSES = [95, 420, 860, 1340, 1580, 1950, 2150, PISTE.relais + 60, PISTE.relais + 725, PISTE.relais + 1250].flatMap((s) => [-7.5, -2.5, 2.5, 7.5].map((lat) => ({ s, lat })));
 
 // Le tirage, selon la place (0 = premier) sur `n` : en tête, de quoi se
 // défendre ; derrière, de quoi attaquer.
@@ -48,7 +56,7 @@ const POIDS = {
 };
 // Les armes qu'on trouve dans les caisses. Le sniper est mis de côté pour
 // l'instant (trop dur à viser) : son code reste, il ne sort plus.
-export const ARMES_EN_JEU = LISTE_ARMES.filter((a) => a !== "sniper");
+export const ARMES_EN_JEU = LISTE_ARMES.filter((a) => a !== "sniper" && a !== "missile");
 
 export function tirerArme(place, n, hasard = Math.random) {
   const f = n > 1 ? place / (n - 1) : 0.5;
@@ -128,6 +136,12 @@ export function utiliser(c, v, voitures, t, { visee = false } = {}) {
     return { tir: null, ev };
   }
   e.arme = null;
+  if (a === "missile") {
+    e.recharge = REGLES.missile.recharge;
+    const tir = { pid, arme: a, s: e.s + 3, lat: e.lat, dy: e.dy ?? 0, y: e.y, vs: Math.max(0, e.v) + REGLES.missile.vitesse, vy: 0 };
+    ajouterTir(c, { ...tir, auteur: v.id }, t);
+    return { tir, ev };
+  }
   if (a === "blindage") {
     e.bouclier = REGLES.blindage;
     return { tir: null, ev };
@@ -257,6 +271,21 @@ export function pasCombat(c, voitures, dt, t) {
       else if (p.s <= PISTE.L) garde.push(p);
       continue;
     }
+    if (p.arme === "missile") {
+      // Non guidé : droit devant, dans le couloir (à sa hauteur de départ).
+      p.s += p.vs * dt;
+      p.y = hauteurVol(p.s) + p.dy;
+      for (const v of locaux) {
+        if (v.id === p.auteur && p.age < 0.4) continue;
+        if (proche(v.e, p, REGLES.missile.rayon, REGLES.missile.rayon, REGLES.missile.rayon)) {
+          frapper(v);
+          boum = true;
+        }
+      }
+      if (boum || p.age > REGLES.missile.vie || p.s > PISTE.L) ev.push({ type: "boum", pid: p.pid, arme: p.arme, s: p.s, lat: p.lat, y: p.y, auteur: p.auteur, touches, eteinte: !boum });
+      else garde.push(p);
+      continue;
+    }
     if (p.arme === "grenade") {
       p.s += p.vs * dt;
       p.vy -= G * dt;
@@ -292,6 +321,66 @@ export function pasCombat(c, voitures, dt, t) {
   return ev;
 }
 
+// L'armement des avions, à chaque pas : le missile qui se recharge (nos
+// bolides), les mitrailleuses (chacun décide pour les siens s'ils tirent ;
+// les tirs des autres, reçus avec leur position, touchent nos bolides).
+// Renvoie les événements : { type: "arme" } quand un missile est prêt,
+// { type: "boum", arme: "canon", touches } quand une rafale fait vriller.
+export const enAvion = (e) => !!e?.avion && e.fini === null;
+export function dansLaMire(tireur, cible) {
+  const C = REGLES.canon;
+  const d = cible.s - tireur.s;
+  // (La hauteur se compare dans le couloir, qui monte et descend.)
+  return d > 2 && d < C.portee && Math.abs(cible.lat - tireur.lat) < C.large && Math.abs((cible.dy ?? 0) - (tireur.dy ?? 0)) < C.haut;
+}
+export function armerAvions(c, voitures, dt) {
+  const ev = [];
+  const C = REGLES.canon;
+  for (const v of voitures) {
+    const e = v.e;
+    if (!v.local || !enAvion(e)) continue;
+    // Le missile : à l'infini, un toutes les 5 s (et 2 s après la transformation).
+    if (e.arme && e.arme !== "missile") e.arme = null; // les armes du sol restent au sol
+    e.recharge = Math.max(0, (e.recharge ?? REGLES.missile.premier) - dt);
+    if (e.recharge === 0 && !e.arme) {
+      e.arme = "missile";
+      ev.push({ type: "arme", id: v.id, arme: "missile" });
+    }
+    // Les mitrailleuses : seules, sur l'avion juste devant dans l'axe.
+    if (e.canon === undefined) e.canon = 1;
+    const vise = voitures.some((o) => o.id !== v.id && enAvion(o.e) && dansLaMire(e, o.e));
+    e.tire = vise && !e.surchauffe && e.touche <= 0;
+    if (e.tire) {
+      e.canon = Math.max(0, e.canon - dt / C.rafale);
+      if (e.canon === 0) {
+        e.surchauffe = true;
+        e.tire = false;
+        ev.push({ type: "surchauffe", id: v.id });
+      }
+    } else {
+      e.canon = Math.min(1, e.canon + dt / C.refroidit);
+      if (e.surchauffe && e.canon === 1) e.surchauffe = false;
+    }
+  }
+  // Les rafales (les nôtres et celles des autres) sur nos avions.
+  for (const cible of voitures) {
+    const e = cible.e;
+    if (!cible.local || !enAvion(e)) continue;
+    const tireur = voitures.find((o) => o.id !== cible.id && o.e?.tire && enAvion(o.e) && dansLaMire(o.e, e));
+    if (!tireur) {
+      e.impacts = Math.max(0, (e.impacts ?? 0) - dt * C.oubli);
+      continue;
+    }
+    e.impacts = (e.impacts ?? 0) + dt;
+    if (e.impacts >= C.touche) {
+      e.impacts = 0;
+      const effet = toucher(e);
+      if (effet) ev.push({ type: "boum", arme: "canon", s: e.s, lat: e.lat, y: e.y, auteur: tireur.id, touches: [{ id: cible.id, effet }] });
+    }
+  }
+  return ev;
+}
+
 // Le point du monde d'un tir (pour le dessiner).
 export function placeTir(p) {
   const q = versMonde(p.s, p.lat);
@@ -320,13 +409,19 @@ export function piloteRobot(r, e, joueur, voitures, t, dt, hasard = Math.random)
     const q = CAISSES.find((c) => c.s > e.s + 8 && c.s < e.s + 60);
     if (q) r.voie = CAISSES.filter((c) => c.s === q.s).sort((a, b) => Math.abs(a.lat - e.lat) - Math.abs(b.lat - e.lat))[0].lat;
   }
-  const cible = versMonde(e.s + 10 + Math.max(0, e.v) * 0.4, r.voie);
+  const cible = versMonde(e.s + 10 + Math.max(0, e.v) * (e.avion ? 0.8 : 0.4), r.voie);
   const d = angle(Math.atan2(cible.x - e.x, cible.z - e.z) - e.cap);
   const ecart = joueur ? e.s - joueur.s : 0;
-  const enLair = e.enLair || e.tube || e.boucle;
+  // (En avion, il vire et change d'altitude ; au sol, en l'air, il ne vire pas.)
+  const enLair = (e.enLair || e.tube || e.boucle) && !e.avion;
+  if (e.avion && t > (r.prochainVol ?? 0)) {
+    r.altitude = (hasard() - 0.5) * 10;
+    r.prochainVol = t + 1 + hasard() * 2.5;
+  }
   const entrees = {
     gaz: ecart > 70 ? hasard() < 0.55 : hasard() < r.adresse + 0.2,
-    frein: false,
+    frein: !!e.avion && (e.dy ?? 0) > (r.altitude ?? 0) + 1,
+    monte: !!e.avion && (e.dy ?? 0) < (r.altitude ?? 0) - 1,
     boost: ecart < -60 || (e.boost > 0.7 && hasard() < 0.02),
     gauche: !enLair && d > 0.04,
     droite: !enLair && d < -0.04,
@@ -345,8 +440,9 @@ export function piloteRobot(r, e, joueur, voitures, t, dt, hasard = Math.random)
         (a === "bazooka" && devant.some((o) => o.e.s - e.s < 70 && Math.abs(o.e.lat - e.lat) < 3)) ||
         (a === "grenade" && devant.some((o) => o.e.s - e.s > 20 && o.e.s - e.s < 60)) ||
         (a === "dynamite" && derriere.some((o) => e.s - o.e.s < 40)) ||
+        (a === "missile" && devant.some((o) => o.e.s - e.s < 120 && Math.abs(o.e.lat - e.lat) < 3 && Math.abs((o.e.dy ?? 0) - (e.dy ?? 0)) < 3)) ||
         r.tenue > r.attente + 6;
-      if (pret && !enLair) {
+      if (pret && (!enLair || e.avion)) {
         entrees.arme = true;
         r.tenue = 0;
         r.attente = 0.5 + hasard() * 3;

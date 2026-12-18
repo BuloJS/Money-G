@@ -50,9 +50,11 @@ Deux modes :
 - Seul en bas : **⏱ Contre-la-montre** contre ton fantôme, ou **💥 Bagarre** contre 3 robots,
   avec des caisses d'armes (bazooka, grenade, dynamite, blindage, nitro) : bouton
   rouge, **E** ou **clic gauche** (au sniper : 2,5 s pour viser à la souris, la voiture roule seule). À l'arrivée : rejouer, changer d'engin ou de mode.
-  La course a deux manches : au **portail 🌊 du relais**, tout le monde se transforme en jet ski pour une trentaine de
-  secondes de canal jusqu'à la vraie arrivée : cascade (avec un passage secret entre deux piliers), vagues qui roulent à prendre à fond, tube d'eau, geysers, méga-saut final.
-  Ou continue tout droit dans le **tube ⬆ SURFACE** au bout de la piste : tu ressors en voiture du trou de l'île du circuit.
+  La course a trois manches. Au **portail 🌊 du relais**, tout le monde passe en jet ski pour 45 s de
+  canal : cascade (avec un passage secret entre deux piliers), deux séries de vagues qui roulent, tube d'eau, geysers, méga-saut, slalom de bouées.
+  Puis un énorme saut, et l'**anneau de feu 🔥** change chacun en **avion** : vol guidé dans la caverne (un côté pour virer, ⤴ ou Espace monte, ↓ descend), anneaux dorés.
+  En bagarre, l'avion a un missile toutes les 5 s et des mitrailleuses qui tirent seules sur l'avion juste devant.
+  L'arrivée : la **cheminée du volcan**. On y monte en spirale, puis on jaillit du cratère de l'île secrète, en vol libre au-dessus des îles.
 
 ## Avancement
 

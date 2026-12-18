@@ -44,14 +44,17 @@ const HAUT_INCONNU = 8;
 const angle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const solSous = (x, z) => (surface(x, z) === null ? NIVEAU_MER : hauteurSol(x, z));
 
+// `depart.vol` : il part déjà en vol (sorti du cratère du volcan, au bout
+// de la course souterraine), `haut` m au-dessus du sol, en pleine montée.
 export function nouvelAvion(depart = departAvion()) {
+  const vol = !!depart.vol;
   return {
-    x: depart.x, z: depart.z, y: hauteurSol(depart.x, depart.z), cap: depart.cap,
-    v: 0, vy: 0, roulis: 0, tangage: 0,
-    phase: "sol", // "sol", "vol", "parachute" ou "fini"
-    roule: true, // au sol : il roule vers le décollage (sinon il ralentit)
+    x: depart.x, z: depart.z, y: hauteurSol(depart.x, depart.z) + (vol ? depart.haut ?? 6 : 0), cap: depart.cap,
+    v: vol ? AVION.croisiere : 0, vy: 0, roulis: 0, tangage: vol ? AVION.montee * 0.7 : 0,
+    phase: vol ? "vol" : "sol", // "sol", "vol", "parachute" ou "fini"
+    roule: !vol, // au sol : il roule vers le décollage (sinon il ralentit)
     tVol: 0, // la durée du vol en cours
-    envol: 0, // secondes de montée assurée qui restent
+    envol: vol ? depart.envol ?? 2.5 : 0, // secondes de montée assurée qui restent
     aide: false, // l'assistance d'atterrissage est en train de guider
     dehors: false, // trop loin des îles : il fait demi-tour
     poses: 0, // atterrissages réussis pendant cette sortie

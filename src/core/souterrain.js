@@ -11,13 +11,22 @@
 // unités en mètres et secondes ; cap 0 vers +z, la droite vers -x (comme la
 // voiture de l'île).
 
+import { volcan } from "./dessous.js";
+
 export const ECHELLE = 0.44;
+const VOLCAN = volcan();
 const CTRL = [[0, -150], [0, 200], [0, 550], [70, 900], [230, 1180], [450, 1380], [600, 1650], [560, 1980], [380, 2250], [150, 2480], [-60, 2720], [-80, 2980], [120, 3180], [340, 3330], [450, 3600], [400, 3920], [250, 4200], [30, 4400],
   // Le canal du jet ski, après le relais. Le premier point est celui que la
   // courbe prolongeait déjà : la partie voiture ne change pas d'un millimètre.
   [-190, 4600], [-330, 4880], [-360, 5200], [-260, 5520], [-60, 5780], [150, 6000],
-  // La ligne droite du méga-saut final (le point que la courbe prolongeait).
-  [360, 6220]];
+  // La ligne droite du méga-saut (le point que la courbe prolongeait).
+  [360, 6220],
+  // La suite du canal (le premier point, encore celui que la courbe
+  // prolongeait) : deuxièmes vagues, slalom, le saut de transformation.
+  [570, 6440], [800, 6600], [1050, 6650], [1300, 6560],
+  // La manche en avion : un grand virage dans la caverne, jusque sous le
+  // volcan de l'île secrète.
+  [1550, 6380], [1700, 6050], [1650, 5650], [1400, 5300], [1050, 5050], [VOLCAN.x / ECHELLE, VOLCAN.z / ECHELLE]];
 const FIN_VOITURE = 17; // le dernier point de la partie voiture
 
 export const COURSE = {
@@ -127,13 +136,16 @@ const SAUTS = [
   { a: RELAIS + 250, n: 44, h: 6, eau: true },
   { a: RELAIS + 560, n: 60, h: 9.5, tube: true, eau: true },
   { a: RELAIS + 800, n: 72, h: 14, eau: true, mega: true },
-].map(({ a, n, h: haut, tube, eau = false, mega = false }) => {
+  // Le saut de transformation : au sommet, un anneau de feu, et l'on repart
+  // en avion. Dessous, le vide jusqu'au bout (on ne retombe plus).
+  { a: RELAIS + 1390, n: T.L - RELAIS - 1390 + 10, h: 16, eau: true, transfo: true },
+].map(({ a, n, h: haut, tube, eau = false, mega = false, transfo = false }) => {
   const t = (n + 10) / COURSE.vitesseRef;
-  const vy = ((G * t * t) / 2 - haut) / t;
+  const vy = transfo ? 16 : ((G * t * t) / 2 - haut) / t;
   const tSommet = vy / G;
   return {
-    a, n, h: haut, vy, eau, mega,
-    cerceau: tube ? null : { s: a + COURSE.vitesseRef * tSommet, y: haut + (vy * vy) / (2 * G), r: mega ? 7 : 5.5 },
+    a, n, h: haut, vy, eau, mega, transfo,
+    cerceau: tube ? null : { s: a + COURSE.vitesseRef * tSommet, y: haut + (vy * vy) / (2 * G), r: transfo ? 9 : mega ? 7 : 5.5 },
     tube: tube ? { s0: a + TUBE.entree, s1: a + n - TUBE.entree, R: TUBE.rayon } : null,
   };
 });
@@ -148,7 +160,13 @@ const ONDES = { s: 850, long: 240, h: 0.55, onde: 60 };
 // vagues qui roulent vers l'avant (au chrono de la course, les mêmes pour
 // tout le monde). Prise à fond, une crête lance en l'air (assez pour un
 // salto) et recharge un peu le boost.
-const VAGUES = { s: RELAIS + 300, long: 104, h: 1.9, onde: 34, large: 12, vitesse: 8, saut: 7.5, boost: 0.12 };
+const VAGUES = [300, 950].map((d) => ({ s: RELAIS + d, long: 104, h: 1.9, onde: 34, large: 12, vitesse: 8, saut: 7.5, boost: 0.12 }));
+// Le slalom : des portes de deux bouées, une à gauche, une à droite. Passer
+// une porte recharge un peu le boost ; une bouée, ça rebondit.
+const BOUEES = {
+  demiPorte: 3.2, rayon: 0.7, boost: 0.08,
+  portes: [0, 1, 2, 3, 4].map((k) => ({ s: RELAIS + 1085 + 30 * k, lat: k % 2 ? 5 : -5 })),
+};
 // Les geysers, après le tube d'eau : chacun jaillit à son tour (3 s de
 // cycle, 1,1 s de jet). Passer dessus pendant le jet envoie très haut.
 const GEYSERS = {
@@ -167,23 +185,58 @@ const PADS = [66, ...SAUTS.flatMap((g) => [g.a - RAMPE - 44, g.a - RAMPE - 84]),
 // par-dessus) : seuls les vides des sauts sont ouverts.
 const BANC = { large: 8, rayon: 11, mur: 4 };
 const DEPART = 53;
-const ARRIVEE = T.L - 44;
-// La sortie, au bout de la piste après l'arrivée : le grand tube de lumière
-// qui remonte au trou de l'île du circuit. On y entre en roulant.
-const SORTIE = { s: T.L - 16, demiLarge: COURSE.largeur / 2 + 9 };
+
+// ----------------------------------------------------------------- vol --
+// La troisième manche, en avion : passé l'anneau de feu, on vole dans un
+// couloir invisible qui suit la courbe de la piste (16 m de chaque côté,
+// 9 m au-dessus et au-dessous de son axe). L'avion avance seul ; un côté
+// pour virer (lâché, le nez suit le couloir), ⤴ tenu pour monter, ↓ (ou
+// les deux côtés) pour descendre ; lâché, il revient doucement dans l'axe.
+// Les parois font rebondir : on ne tombe jamais. Des anneaux rechargent le
+// boost et lancent l'avion. L'arrivée : la bouche de la cheminée du volcan.
+const TRANSFO = SAUTS.find((g) => g.transfo);
+const VOL = {
+  debut: TRANSFO.cerceau.s, // l'anneau de feu : on y devient avion
+  vitesse: 40, boost: 12, anneau: 56, elan: 1.2,
+  virage: 1.3, assiste: 1.5, monte: 9, retour: 0.8, roulis: 0.7,
+  demiLarge: 16, demiHaut: 9, rayonAnneau: 4.5,
+};
+// L'axe du couloir : on plonge dans le vide (au ras de la grille, tout en
+// bas), on remonte, puis la grande montée vers le volcan. (s depuis
+// l'anneau de feu, hauteur.)
+const AXE = [[0, TRANSFO.cerceau.y], [150, 2], [300, -38], [430, -38], [650, 28], [850, 42], [T.L - VOL.debut, 95]];
+export function hauteurVol(s) {
+  const u = Math.max(0, s - VOL.debut);
+  let k = 0;
+  while (k < AXE.length - 2 && u > AXE[k + 1][0]) k++;
+  const [u0, y0] = AXE[k];
+  const [u1, y1] = AXE[k + 1];
+  const f = Math.max(0, Math.min(1, (u - u0) / (u1 - u0)));
+  return y0 + (y1 - y0) * (1 - Math.cos(Math.PI * f)) / 2;
+}
+const ANNEAUX = [[60, 0, 0], [200, -6, 0], [300, 5, -3], [380, -5, 3], [470, 0, -2], [560, 6, 4], [700, -6, 0], [800, 4, -4], [930, -2, 3], [1030, 3, 0]]
+  .filter(([d]) => VOL.debut + d < T.L - 40)
+  .map(([d, lat, dy]) => ({ s: VOL.debut + d, lat, dy, y: hauteurVol(VOL.debut + d) + dy }));
+// L'arrivée : la bouche de la cheminée du volcan, au bout du couloir.
+// Passée la ligne, l'avion tourne dans la cheminée ; ⤴ tenu pour y monter
+// (lâché, il monte doucement) ; en haut, on ressort du cratère, sur l'île.
+const ARRIVEE = T.L - 20;
+const CHEMINEE = { ...versMonde(T.L), bas: hauteurVol(T.L), haut: VOLCAN.bas, rayon: 7, monte: 22, flotte: 2.5 };
+
 // Les points de passage : chaque début de plateforme et tous les 100 m.
 const PASSAGES = (() => {
   const p = [DEPART];
   // Pas sur l'élan d'un saut : on repart avant les accélérateurs, pour avoir de quoi le passer.
-  for (let s = 100; s < ARRIVEE; s += 100) if (surPlateforme(s - 3) && surPlateforme(s + 3) && !SAUTS.some((g) => s > g.a - 165 && s < g.a)) p.push(s);
+  for (let s = 100; s < TRANSFO.a; s += 100) if (surPlateforme(s - 3) && surPlateforme(s + 3) && !SAUTS.some((g) => s > g.a - 165 && s < g.a)) p.push(s);
   for (const g of SAUTS) p.push(g.a + g.n + 12, g.a - 165);
-  return p.sort((a, b) => a - b);
+  return p.filter((s) => s < TRANSFO.a).sort((a, b) => a - b);
 })();
 
 export const PISTE = {
   ...T, largeur: COURSE.largeur, sauts: SAUTS, pont: PONT, bosses: BOSSES, ondes: ONDES, boucles: BOUCLES,
-  pads: PADS, banc: BANC, depart: DEPART, arrivee: ARRIVEE, passages: PASSAGES, rampe: RAMPE, sortie: SORTIE,
-  relais: RELAIS, vagues: VAGUES, geysers: GEYSERS, secret: SECRET,
+  pads: PADS, banc: BANC, depart: DEPART, arrivee: ARRIVEE, passages: PASSAGES, rampe: RAMPE,
+  relais: RELAIS, vagues: VAGUES, geysers: GEYSERS, secret: SECRET, bouees: BOUEES,
+  vol: VOL, transfo: TRANSFO, anneaux: ANNEAUX, cheminee: CHEMINEE, volcan: VOLCAN,
 };
 
 export function surPlateforme(s) {
@@ -211,19 +264,21 @@ export function profil(s) {
 // s'effacent vers les rives).
 export function vague(s, lat, t) {
   const c = crete(s, lat, t);
-  if (!c || Math.abs(c.d) >= VAGUES.large / 2) return 0;
-  const k = Math.cos((Math.PI * c.d) / VAGUES.large);
+  if (!c || Math.abs(c.d) >= c.V.large / 2) return 0;
+  const k = Math.cos((Math.PI * c.d) / c.V.large);
   return c.haut * k * k;
 }
-// La crête la plus proche : `d` l'écart (négatif avant la crête), `haut` sa hauteur ici.
+// La crête la plus proche : `d` l'écart (négatif avant la crête), `haut` sa
+// hauteur ici, `V` sa zone de vagues.
 function crete(s, lat, t) {
-  const V = VAGUES;
+  const V = VAGUES.find((z) => s > z.s && s < z.s + z.long);
+  if (!V) return null;
   const u = s - V.s;
   const a = Math.abs(lat);
-  if (u <= 0 || u >= V.long || a >= DEMI - 0.8) return null;
+  if (a >= DEMI - 0.8) return null;
   const d = ((((u - V.vitesse * t) % V.onde) + V.onde) % V.onde) - V.onde / 2;
   const k = Math.min(1, (DEMI - 0.8 - a) / 2.2);
-  return { d, haut: V.h * Math.sin((Math.PI * u) / V.long) * k * k * (3 - 2 * k) };
+  return { d, V, haut: V.h * Math.sin((Math.PI * u) / V.long) * k * k * (3 - 2 * k) };
 }
 
 // Un geyser jaillit-il au temps `t` ? (0 au repos ; de 0 à 1 pendant le jet.)
@@ -351,7 +406,7 @@ export function placeDepart(rang = 0) {
 
 export function nouveauBolide(rang = 0, engin = "voiture") {
   const { s, lat } = placeDepart(rang);
-  return poser({ engin, boost: 1, salto: 0, saltoVise: 0, temps: 0, fini: null, relais: null, passage: DEPART, sauts: 0, saltos: 0, cerceaux: [], arme: null, nitro: 0, bouclier: 0, viseur: null }, s, lat, 0);
+  return poser({ engin, boost: 1, salto: 0, saltoVise: 0, temps: 0, fini: null, relais: null, avion: false, cheminee: null, dy: 0, sortie: false, passage: DEPART, sauts: 0, saltos: 0, cerceaux: [], arme: null, nitro: 0, bouclier: 0, viseur: null }, s, lat, 0);
 }
 
 // Pose le bolide sur la piste à (s, lat), dans l'axe, à la vitesse v.
@@ -401,6 +456,9 @@ function pas(e0, entrees0, dt, autres, bloque, evenements) {
   e.boost = Math.max(0, Math.min(1, e.boost + (e.booste ? -COURSE.boost.vidage : COURSE.boost.recharge) * dt));
   e.pad = Math.max(0, e.pad - dt);
 
+  // La manche en avion (et la cheminée du volcan, après l'arrivée).
+  if (e.avion) return e.cheminee ? cheminer(e, entrees, dt, evenements) : piloter(e, entrees, dt, autres, evenements);
+
   if (e.chute > 0) {
     // Tombé dans le vide : un instant de chute, puis on repart du dernier passage.
     e.chute += dt;
@@ -446,6 +504,7 @@ function pas(e0, entrees0, dt, autres, bloque, evenements) {
   e.s = r.s;
   e.lat = r.lat;
   cogner(e, autres, evenements);
+  if (!e.enLair) slalom(e, sAvant, evenements);
 
   // Les murs relevés : au bord, on glisse le long du mur (frôlé, il ne
   // freine presque pas ; pris de face, il freine).
@@ -494,7 +553,7 @@ function pas(e0, entrees0, dt, autres, bloque, evenements) {
         // Ni sur la route ondulée : ses vagues sont trop douces pour décoller,
         // seuls les à-coups du calcul en virage le feraient croire.
         // (Les vagues du canal non plus : elles lancent à leur crête, plus bas.)
-        const surOndes = [ONDES, VAGUES].some((o) => e.s >= o.s && e.s <= o.s + o.long);
+        const surOndes = [ONDES, ...VAGUES].some((o) => e.s >= o.s && e.s <= o.s + o.long);
         if (e.vy - vySol > G * dt * 1.4 && e.v > 8 && e.tSol > 0.15 && Math.abs(e.lat) < DEMI - 0.5 && !surOndes) decoller(e, e.vy, evenements, "bosse");
         else {
           e.y = sol;
@@ -506,9 +565,9 @@ function pas(e0, entrees0, dt, autres, bloque, evenements) {
     if (!e.enLair && e.v > 15 && Math.abs(e.lat) < DEMI - 0.5) {
       const a = crete(sAvant, latAvant, t - dt);
       const b = crete(e.s, e.lat, t);
-      if (a && b && a.d < 0 && b.d >= 0 && b.d < VAGUES.large / 2 && b.haut > 0.3) {
-        decoller(e, (VAGUES.saut * b.haut) / VAGUES.h, evenements, "vague");
-        e.boost = Math.min(1, e.boost + VAGUES.boost);
+      if (a && b && a.V === b.V && a.d < 0 && b.d >= 0 && b.d < b.V.large / 2 && b.haut > 0.3) {
+        decoller(e, (b.V.saut * b.haut) / b.V.h, evenements, "vague");
+        e.boost = Math.min(1, e.boost + b.V.boost);
       }
     }
     // Un geyser en plein jet : envoyé très haut.
@@ -551,6 +610,8 @@ function pas(e0, entrees0, dt, autres, bloque, evenements) {
         evenements.push({ type: "cerceau" });
       }
     }
+    // L'anneau de feu, au sommet du saut de transformation : en avion !
+    if (sAvant < VOL.debut && e.s >= VOL.debut) return transformer(e, evenements);
     // La lèvre d'un tremplin passée en l'air, au ras de la rampe (un petit
     // saut sur l'élan) : la catapulte marche quand même.
     const lancee = SAUTS.find((g) => sAvant <= g.a && e.s > g.a && e.y > g.h - 1.5 && e.y < g.h + 4);
@@ -609,8 +670,133 @@ function pas(e0, entrees0, dt, autres, bloque, evenements) {
     e.fini = e.temps;
     evenements.push({ type: "arrivee", temps: e.temps });
   }
-  // Dans le tube de sortie : on remonte à la surface (une fois).
-  if (!e.sortie && sAvant < SORTIE.s && e.s >= SORTIE.s && Math.abs(e.lat) < SORTIE.demiLarge && e.y < profil(SORTIE.s) + 6) {
+  return e;
+}
+
+// Le slalom du canal : une porte passée recharge un peu le boost ; une
+// bouée fait rebondir (on la contourne, elle pousse sur le côté).
+function slalom(e, sAvant, evenements) {
+  const B = BOUEES;
+  for (const p of B.portes) {
+    if (Math.abs(e.s - p.s) > 2) continue;
+    for (const c of [-1, 1]) {
+      const l = p.lat + c * (B.demiPorte + B.rayon);
+      const d = e.lat - l;
+      if (Math.abs(d) < B.rayon + 0.6 && Math.abs(e.s - p.s) < B.rayon + 0.6) {
+        const sens = Math.sign(d) || -c;
+        const q = versMonde(e.s, l + sens * (B.rayon + 0.6));
+        e.x = q.x;
+        e.z = q.z;
+        e.lat = l + sens * (B.rayon + 0.6);
+        // (Une seule fois par bouée : on la longe, on ne s'y colle pas.)
+        const id = p.s + c;
+        if (e.bouee !== id) {
+          e.bouee = id;
+          e.v *= 0.8;
+          evenements.push({ type: "bouee" });
+        }
+      }
+    }
+    if (sAvant < p.s && e.s >= p.s && Math.abs(e.lat - p.lat) < B.demiPorte) {
+      e.boost = Math.min(1, e.boost + B.boost);
+      evenements.push({ type: "porte" });
+    }
+  }
+}
+
+// L'anneau de feu : le jet ski devient avion, la jauge de boost se remplit.
+function transformer(e, evenements) {
+  Object.assign(e, {
+    avion: true, enLair: true, bond: false, salto: 0, saltoVise: 0, tube: null, boucle: null, secret: false, geyser: false,
+    dy: Math.max(-VOL.demiHaut, Math.min(VOL.demiHaut, e.y - hauteurVol(e.s))), boost: 1, v: Math.max(e.v, VOL.vitesse),
+    lat: Math.max(-VOL.demiLarge, Math.min(VOL.demiLarge, e.lat)),
+  });
+  evenements.push({ type: "avion", temps: e.temps });
+  return e;
+}
+
+// Un pas de vol. L'avion avance seul dans le couloir.
+function piloter(e, entrees, dt, autres, evenements) {
+  const sAvant = e.s;
+  // La vitesse : la croisière, le boost, l'élan d'un anneau ; touché, il ralentit.
+  const cible = e.pad > 0 ? VOL.anneau : VOL.vitesse + (e.booste ? VOL.boost : 0);
+  e.v += (cible - e.v) * Math.min(1, dt * (e.v < cible ? 1.6 : 0.7));
+  if (e.touche > 0) e.v = Math.max(VOL.vitesse * 0.6, e.v - 30 * dt);
+  // Virer ; volant lâché, le nez suit le couloir (et revient vers son axe).
+  const axe = versMonde(e.s).cap;
+  if (Math.abs(e.volant) > 0.15) e.cap = angle(e.cap - e.volant * VOL.virage * dt);
+  else e.cap = angle(e.cap + angle(axe + e.lat * 0.02 - e.cap) * Math.min(1, dt * VOL.assiste));
+  e.dir = e.cap;
+  e.roulis += (e.volant * VOL.roulis - e.roulis) * Math.min(1, dt * 4);
+  // Monter, descendre ; lâché, retour doux dans l'axe.
+  const vz = entrees.monte ? VOL.monte : entrees.frein ? -VOL.monte : -e.dy * VOL.retour;
+  const dedans = Math.abs(e.dy) < VOL.demiHaut;
+  e.dy += vz * dt;
+  if (Math.abs(e.dy) > VOL.demiHaut) {
+    e.dy = Math.sign(e.dy) * VOL.demiHaut;
+    if (dedans) evenements.push({ type: "plafond" }); // (une fois : on y reste sans frotter)
+  }
+  e.x += Math.sin(e.cap) * e.v * dt;
+  e.z += Math.cos(e.cap) * e.v * dt;
+  const r = surPiste(e.x, e.z, e.i);
+  e.i = r.i;
+  e.s = r.s;
+  e.lat = r.lat;
+  // Les parois du couloir : on rebondit, on ne sort pas.
+  if (Math.abs(e.lat) > VOL.demiLarge) {
+    const l = Math.sign(e.lat) * VOL.demiLarge;
+    const q = versMonde(e.s, l);
+    e.x = q.x;
+    e.z = q.z;
+    e.lat = l;
+    const a = versMonde(e.s).cap;
+    e.cap = e.dir = a + angle(e.cap - a) * 0.3;
+    e.v *= 1 - dt * 0.5;
+    evenements.push({ type: "frotte" });
+  }
+  const yAvant = e.y;
+  e.y = hauteurVol(e.s) + e.dy;
+  cogner(e, autres, evenements);
+  e.vy = (e.y - yAvant) / dt;
+  e.tangage = Math.atan2(e.vy, Math.max(4, e.v));
+  e.tAir += dt;
+  // Les anneaux : boost plein, et un élan.
+  for (const g of ANNEAUX) {
+    if (sAvant < g.s && e.s >= g.s && Math.hypot(e.lat - g.lat, e.dy - g.dy) < VOL.rayonAnneau) {
+      e.boost = 1;
+      e.pad = VOL.elan;
+      evenements.push({ type: "anneau" });
+    }
+  }
+  // L'arrivée : la bouche de la cheminée (sur toute la largeur du couloir).
+  if (e.fini === null && sAvant < ARRIVEE && e.s >= ARRIVEE) {
+    e.fini = e.temps;
+    evenements.push({ type: "arrivee", temps: e.temps });
+    const a = Math.atan2(e.z - CHEMINEE.z, e.x - CHEMINEE.x);
+    e.cheminee = { a, r: Math.max(CHEMINEE.rayon, Math.hypot(e.x - CHEMINEE.x, e.z - CHEMINEE.z)) };
+  }
+  return e;
+}
+
+// Dans la cheminée du volcan : l'avion tourne en spirale ; ⤴ tenu, il monte
+// vite (lâché, il monte doucement). En haut, on ressort du cratère.
+function cheminer(e, entrees, dt, evenements) {
+  const C = CHEMINEE;
+  const ch = { ...e.cheminee };
+  ch.r += (C.rayon - ch.r) * Math.min(1, dt * 1.5);
+  ch.a += ((e.v * 0.45) / Math.max(4, ch.r)) * dt;
+  e.v += (VOL.vitesse * 0.6 - e.v) * Math.min(1, dt);
+  const ax = e.x;
+  const az = e.z;
+  e.x = C.x + Math.cos(ch.a) * ch.r;
+  e.z = C.z + Math.sin(ch.a) * ch.r;
+  e.cap = e.dir = Math.atan2(e.x - ax, e.z - az);
+  e.vy = entrees.monte ? C.monte : C.flotte;
+  e.y += e.vy * dt;
+  e.tangage += (0.35 - e.tangage) * Math.min(1, dt * 3);
+  e.roulis += (0.55 - e.roulis) * Math.min(1, dt * 3);
+  e.cheminee = ch;
+  if (!e.sortie && e.y >= C.haut) {
     e.sortie = true;
     evenements.push({ type: "sortie" });
   }

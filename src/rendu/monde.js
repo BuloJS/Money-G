@@ -448,7 +448,7 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
       // Il part du seuil de la piste ; le hangar est vide pendant le vol.
       archipel.userData.garerAvion(false);
       obstacles = [...obstaclesTerre(), ...archipel.userData.obstacles];
-      engins.avion.demarrer(departAvion());
+      engins.avion.demarrer(options.depart ?? departAvion());
     } else {
       carteMontee = options.carte.id;
       creatures.cacher(carteMontee);

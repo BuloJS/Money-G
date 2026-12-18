@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   ARMES, ARMES_EN_JEU, CAISSES, caisseLibre, cibleVisee, pilotageAuto, viser, LISTE_ARMES, REGLES, ajouterTir, nouveauCombat, nouveauRobot, pasCombat, piloteRobot, ramasser, retirer, tirerArme,
-  toucher, utiliser,
+  toucher, utiliser, armerAvions, dansLaMire,
 } from "../src/core/armes.js";
-import { PISTE, hauteurPiste, nouveauBolide, pasCourse, surPiste, versMonde } from "../src/core/souterrain.js";
+import { PISTE, hauteurPiste, hauteurVol, nouveauBolide, pasCourse, surPiste, versMonde } from "../src/core/souterrain.js";
 
 const RIEN = { gaz: false, frein: false, gauche: false, droite: false, boost: false, saut: false };
 let graine = 5;
@@ -22,8 +22,9 @@ test("le sniper est mis de côté : il ne sort plus des caisses", () => {
   for (const place of [0, 1, 2, 3]) for (let k = 0; k < 300; k++) assert.notEqual(tirerArme(place, 4, Math.random), "sniper");
 });
 
-test("six armes, des caisses en rangées de quatre sur la piste", () => {
-  assert.equal(LISTE_ARMES.length, 6);
+test("six armes au sol (et le missile de l'avion), des caisses en rangées de quatre sur la piste", () => {
+  assert.equal(LISTE_ARMES.length, 7);
+  assert.ok(!ARMES_EN_JEU.includes("missile"), "pas de missile dans les caisses");
   for (const a of LISTE_ARMES) assert.ok(ARMES[a].icone && ARMES[a].nom);
   assert.ok(CAISSES.length >= 24 && CAISSES.length % 4 === 0);
   for (const c of CAISSES) assert.ok(hauteurPiste(c.s, c.lat) !== null, `caisse dans le vide à ${c.s}`);
@@ -298,4 +299,89 @@ test("trois robots finissent la course en se tirant dessus, sans rester coincés
   assert.ok(tirs >= 6, `tirs ${tirs}`);
   assert.ok(touches >= 1, `touches ${touches}`);
   assert.ok(PISTE.L > 0);
+});
+
+// Un avion dans le couloir, à `d` m de l'anneau de feu.
+function avion(d, lat = 0, dy = 0) {
+  const s = PISTE.vol.debut + d;
+  const p = versMonde(s, lat);
+  const r = surPiste(p.x, p.z);
+  return { ...nouveauBolide(0), x: p.x, z: p.z, i: r.i, s: r.s, lat: r.lat, y: hauteurVol(s) + dy, dy, cap: p.cap, dir: p.cap, v: 40, avion: true, enLair: true };
+}
+
+test("en avion : un missile à l'infini, rechargé en 5 s ; il file droit dans le couloir et fait vriller", () => {
+  const c = nouveauCombat();
+  const a = avion(100);
+  const b = avion(150);
+  const v = [{ id: "a", e: a, local: true }, { id: "b", e: b, local: true }];
+  const ev = [];
+  for (let k = 0; k < 60 * 2.2; k++) ev.push(...armerAvions(c, v, 1 / 60));
+  assert.equal(a.arme, "missile");
+  assert.ok(ev.some((x) => x.type === "arme" && x.id === "a"));
+  const u = utiliser(c, v[0], v, 0);
+  assert.equal(u.tir.arme, "missile");
+  assert.equal(a.arme, null);
+  let touche = false;
+  for (let k = 0; k < 60 * 3 && !touche; k++) touche = pasCombat(c, v, 1 / 60, k / 60).some((x) => x.touches?.some((y) => y.id === "b"));
+  assert.ok(touche && b.touche > 0);
+  // Rechargé en 5 s.
+  for (let k = 0; k < 60 * 4.8; k++) armerAvions(c, v, 1 / 60);
+  assert.equal(a.arme, null);
+  for (let k = 0; k < 30; k++) armerAvions(c, v, 1 / 60);
+  assert.equal(a.arme, "missile");
+  // Les armes du sol restent au sol (et pas de missile hors de l'avion).
+  const sol = { ...bolide(500), arme: "bazooka" };
+  armerAvions(c, [{ id: "s", e: sol, local: true }], 1);
+  assert.equal(sol.arme, "bazooka");
+});
+
+test("en avion : les mitrailleuses tirent seules sur l'avion juste devant ; 0,7 s dans la mire fait vriller ; 3 s de rafale, 5 s pour refroidir", () => {
+  const c = nouveauCombat();
+  const a = avion(200);
+  const b = avion(240, 1, 1);
+  const loin = avion(400, 0, 0);
+  assert.ok(dansLaMire(a, b) && !dansLaMire(a, loin) && !dansLaMire(b, a));
+  const v = [{ id: "a", e: a, local: true }, { id: "b", e: b, local: true }];
+  let ev = [];
+  for (let k = 0; k < 60 * 0.5; k++) ev.push(...armerAvions(c, v, 1 / 60));
+  assert.ok(a.tire && !b.tire);
+  assert.equal(b.touche ?? 0, 0);
+  for (let k = 0; k < 60 * 0.3; k++) ev.push(...armerAvions(c, v, 1 / 60));
+  assert.ok(b.touche > 0);
+  assert.ok(ev.some((x) => x.type === "boum" && x.arme === "canon" && x.auteur === "a"));
+  // On garde la cible dans la mire : au bout de 3 s, ça chauffe.
+  b.touche = 0;
+  for (let k = 0; k < 60 * 2.5; k++) {
+    ev.push(...armerAvions(c, v, 1 / 60));
+    b.touche = 0;
+  }
+  assert.ok(ev.some((x) => x.type === "surchauffe" && x.id === "a"));
+  assert.ok(!a.tire && a.surchauffe);
+  for (let k = 0; k < 60 * 4.4; k++) armerAvions(c, v, 1 / 60);
+  assert.ok(a.surchauffe);
+  for (let k = 0; k < 60; k++) armerAvions(c, v, 1 / 60);
+  assert.ok(!a.surchauffe && a.tire);
+  // Les rafales d'un autre joueur (reçues du réseau) touchent aussi nos avions.
+  const c2 = nouveauCombat();
+  const moi = avion(300);
+  const lui = { ...avion(260), tire: true };
+  for (let k = 0; k < 60; k++) armerAvions(c2, [{ id: "moi", e: moi, local: true }, { id: "lui", e: lui, local: false }], 1 / 60);
+  assert.ok(moi.touche > 0);
+});
+
+test("en avion, un robot vire, change d'altitude et tire ses missiles", () => {
+  const r = nouveauRobot("r", hasard);
+  const e = { ...avion(300, 10, 0), arme: "missile" };
+  const cible = avion(360, 10, 0);
+  const v = [{ id: "r", e, local: true }, { id: "x", e: cible, local: true }];
+  let vire = false;
+  let tire = false;
+  let alt = false;
+  for (let k = 0; k < 600; k++) {
+    const ent = piloteRobot(r, e, cible, v, k / 60, 1 / 60, hasard);
+    vire ||= ent.gauche || ent.droite;
+    alt ||= ent.monte || ent.frein;
+    tire ||= ent.arme;
+  }
+  assert.ok(vire && alt && tire);
 });
