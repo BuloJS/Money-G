@@ -36,7 +36,8 @@ export const REGLES = {
 };
 
 // Les rangées de caisses : après le départ, après chaque réception, après le pont.
-export const CAISSES = [95, 420, 860, 1340, 1580, 1950, 2150].flatMap((s) => [-7.5, -2.5, 2.5, 7.5].map((lat) => ({ s, lat })));
+// (Les deux dernières rangées flottent dans le canal du jet ski.)
+export const CAISSES = [95, 420, 860, 1340, 1580, 1950, 2150, PISTE.relais + 60, PISTE.relais + 690].flatMap((s) => [-7.5, -2.5, 2.5, 7.5].map((lat) => ({ s, lat })));
 
 // Le tirage, selon la place (0 = premier) sur `n` : en tête, de quoi se
 // défendre ; derrière, de quoi attaquer.

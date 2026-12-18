@@ -8,7 +8,7 @@
 
 import * as THREE from "three";
 import {
-  COURSE, PISTE, centreTube, hauteurBanc, hauteurPiste, largeurBanc, nouveauBolide, pasCourse, profil, surPlateforme,
+  COURSE, PISTE, centreTube, hauteurBanc, hauteurPiste, largeurBanc, nouveauBolide, pasCourse, profil, surPiste, surPlateforme,
   versMonde, enregistrer, lireFantome, nouveauFantome, vitesseSol,
 } from "../core/souterrain.js";
 import { penche } from "../core/voiture.js";
@@ -22,7 +22,7 @@ import { SURFACE, creerPlafond } from "./plafondSouterrain.js";
 import { HAUTE } from "./qualite.js";
 import { construireBolide, ROUE } from "./bolide.js";
 import { construireEngin } from "./engins.js";
-import { creerParticules } from "./jetski.js";
+import { construireJetski, creerParticules } from "./jetski.js";
 import { creerLignesVitesse } from "./vitesse.js";
 
 export const COULEURS_JOUEURS = ["#22d3ee", "#ff3fd8", "#9dff3a", "#ffb020"];
@@ -135,26 +135,76 @@ function construireCaverne() {
   const matNeon = neon(CYAN, 2.2);
   const matRose = neon(ROSE, 1.8);
 
+  // Le canal du jet ski (après le relais) : une eau bleu néon qui coule
+  // (la texture défile), des rives d'écume, des rampes de toboggan.
+  const vagues = toile(256, 256, (c, l, h) => {
+    const d = c.createLinearGradient(0, 0, l, 0);
+    d.addColorStop(0, "#0b3f6e");
+    d.addColorStop(0.5, "#0f5c96");
+    d.addColorStop(1, "#0b3f6e");
+    c.fillStyle = d;
+    c.fillRect(0, 0, l, h);
+    c.lineWidth = 3;
+    for (let k = 0; k < 26; k++) {
+      const y0 = Math.random() * h;
+      const x0 = Math.random() * l;
+      c.strokeStyle = `rgba(${140 + Math.random() * 80},${230 + Math.random() * 25},255,${0.25 + Math.random() * 0.4})`;
+      c.beginPath();
+      for (let x = -20; x <= 60; x += 4) c.lineTo(x0 + x, y0 + Math.sin(x / 9) * 4);
+      c.stroke();
+    }
+    c.fillStyle = "rgba(255,255,255,0.7)";
+    for (let k = 0; k < 220; k++) c.fillRect(Math.random() * l, Math.random() * h, 2, 2);
+  });
+  const matEau = new THREE.MeshStandardMaterial({
+    map: vagues, emissive: 0x1aa8ff, emissiveMap: vagues, emissiveIntensity: 0.75, roughness: 0.15, metalness: 0.3, side: DB,
+  });
+  const toboggan = toile(128, 128, (c, l, h) => {
+    c.fillStyle = "#8fd3ee";
+    c.fillRect(0, 0, l, h);
+    c.fillStyle = "#0d5f99";
+    for (let k = 0; k < 4; k++) c.fillRect(0, (k * h) / 4, l, h / 8);
+  });
+  const matToboggan = new THREE.MeshStandardMaterial({ map: toboggan, emissive: 0x2a9fd8, emissiveMap: toboggan, emissiveIntensity: 0.18, roughness: 0.35, side: DB });
+  const ecume = toile(64, 128, (c, l, h) => {
+    c.fillStyle = "#d8f6ff";
+    c.fillRect(0, 0, l, h);
+    c.fillStyle = "rgba(60,180,255,0.6)";
+    for (let k = 0; k < 40; k++) c.fillRect(Math.random() * l, Math.random() * h, 6, 3);
+  });
+  const matEcume = new THREE.MeshStandardMaterial({ map: ecume, emissive: 0x9fe8ff, emissiveMap: ecume, emissiveIntensity: 0.5, roughness: 0.4, side: DB });
+  const eaux = [vagues, ecume];
+
   // La piste, plateforme par plateforme : goudron (rayé sur les tremplins),
-  // vibreurs, flancs, néon sous le bord, dessous.
+  // vibreurs, flancs, néon sous le bord, dessous. Après le relais : l'eau.
+  const R = PISTE.relais;
   for (const [p0, p1] of plateformes()) {
     const y = (s) => profil(s);
     const morceaux = [];
     let debut = p0;
+    const sol = (a, b) => {
+      if (b <= R) morceaux.push([a, b, matGoudron]);
+      else if (a >= R) morceaux.push([a, b, matEau]);
+      else morceaux.push([a, R, matGoudron], [R, b, matEau]);
+    };
     for (const sa of PISTE.sauts) {
       const r = sa.a - PISTE.rampe;
       if (r > p0 && r < p1) {
-        morceaux.push([debut, r, matGoudron], [r, sa.a, matRampe]);
+        sol(debut, r);
+        morceaux.push([r, sa.a, sa.eau ? matToboggan : matRampe]);
         debut = sa.a;
       }
     }
-    if (debut < p1) morceaux.push([debut, p1, matGoudron]);
+    if (debut < p1) sol(debut, p1);
     for (const [a, b, m] of morceaux) {
-      g.add(ruban(a, b, (s) => P(s, -(DEMI - 0.8), y(s) + 0.02), (s) => P(s, DEMI - 0.8, y(s) + 0.02), m, m === matRampe ? 0.35 : 1 / 14));
+      const rep = m === matRampe || m === matToboggan ? 0.35 : m === matEau ? 1 / 18 : 1 / 14;
+      g.add(ruban(a, b, (s) => P(s, -(DEMI - 0.8), y(s) + 0.02), (s) => P(s, DEMI - 0.8, y(s) + 0.02), m, rep));
     }
     const bas = (s) => y(s) - 3;
+    // Les bords : vibreurs sur la route, écume dans le canal.
+    const bords = p1 <= R ? [[p0, p1, matVibreur]] : p0 >= R ? [[p0, p1, matEcume]] : [[p0, R, matVibreur], [R, p1, matEcume]];
     for (const c of [-1, 1]) {
-      g.add(ruban(p0, p1, (s) => P(s, c * (DEMI - 0.8), y(s) + 0.04), (s) => P(s, c * DEMI, y(s) + 0.04), matVibreur, 1 / 3));
+      for (const [a, b, m] of bords) g.add(ruban(a, b, (s) => P(s, c * (DEMI - 0.8), y(s) + 0.04), (s) => P(s, c * DEMI, y(s) + 0.04), m, 1 / 3));
       g.add(ruban(p0, p1, (s) => P(s, c * DEMI, y(s)), (s) => P(s, c * DEMI, bas(s)), matDalle, 0.1));
       g.add(ruban(p0, p1, (s) => P(s, c * (DEMI + 0.04), y(s) - 0.12), (s) => P(s, c * (DEMI + 0.04), y(s) - 0.36), matNeon, 0));
     }
@@ -302,7 +352,7 @@ function construireCaverne() {
     t.needsUpdate = true;
     t.repeat.set(courbe.getLength() / 6, 1);
     const mat = new THREE.MeshStandardMaterial({
-      map: t, emissive: CYAN, emissiveMap: t, emissiveIntensity: 0.9, metalness: 0.4, roughness: 0.4,
+      map: t, emissive: sa.eau ? 0x2a8cff : CYAN, emissiveMap: t, emissiveIntensity: 0.9, metalness: 0.4, roughness: 0.4,
       side: DB, transparent: true, opacity: 0.5, depthWrite: false,
     });
     const tube = new THREE.Mesh(new THREE.TubeGeometry(courbe, pts.length * 2, R + 0.15, 40, false), mat);
@@ -506,7 +556,82 @@ function construireCaverne() {
   const plafond = creerPlafond();
   g.add(plafond);
 
-  g.userData = { feux, cerceaux, chevrons, tubes, zones, plafond };
+  // Les cascades : au bout de chaque plateforme du canal (la lèvre d'un saut),
+  // l'eau tombe dans le vide en un rideau qui défile.
+  const rideau = toile(64, 256, (c, l, h) => {
+    c.clearRect(0, 0, l, h);
+    for (let k = 0; k < 70; k++) {
+      const x = Math.random() * l;
+      const d = c.createLinearGradient(0, 0, 0, h);
+      d.addColorStop(0, "rgba(220,250,255,0.9)");
+      d.addColorStop(1, "rgba(120,210,255,0)");
+      c.fillStyle = d;
+      c.fillRect(x, Math.random() * h * 0.3, 1 + Math.random() * 2, h);
+    }
+  });
+  rideau.wrapT = THREE.RepeatWrapping;
+  const matRideau = new THREE.MeshBasicMaterial({ map: rideau, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: DB, fog: false });
+  for (const sa of PISTE.sauts) {
+    if (!sa.eau) continue;
+    const q = versMonde(sa.a);
+    const chute = new THREE.Mesh(new THREE.PlaneGeometry(PISTE.largeur, 60), matRideau);
+    chute.position.set(q.x, sa.h - 30, q.z);
+    chute.rotation.y = q.cap;
+    g.add(chute);
+    // L'arrivée de l'autre côté : un bouillon d'écume au bord.
+    const q2 = versMonde(sa.a + sa.n);
+    const chute2 = chute.clone();
+    chute2.position.set(q2.x, profil(sa.a + sa.n) - 30, q2.z);
+    chute2.rotation.y = q2.cap;
+    g.add(chute2);
+  }
+  eaux.push(rideau);
+
+  // Le portail du relais : un grand anneau d'eau lumineuse qu'on traverse
+  // en voiture… et dont on ressort en jet ski.
+  const qr = versMonde(R);
+  const portail = new THREE.Group();
+  portail.position.set(qr.x, profil(R), qr.z);
+  portail.rotation.y = qr.cap;
+  const rayon = DEMI + 3;
+  const arc = new THREE.Mesh(new THREE.TorusGeometry(rayon, 0.7, 12, 64, Math.PI), neon(0x6fe3ff, 2.2));
+  portail.add(arc);
+  const voileEau = toile(256, 256, (c, l, h) => {
+    const d = c.createRadialGradient(l / 2, h, 10, l / 2, h, l * 0.7);
+    d.addColorStop(0, "rgba(160,240,255,0.15)");
+    d.addColorStop(0.8, "rgba(60,170,255,0.45)");
+    d.addColorStop(1, "rgba(60,170,255,0)");
+    c.fillStyle = d;
+    c.fillRect(0, 0, l, h);
+    c.strokeStyle = "rgba(255,255,255,0.35)";
+    c.lineWidth = 2;
+    for (let k = 1; k < 7; k++) {
+      c.beginPath();
+      c.arc(l / 2, h, (k * l) / 12, Math.PI, 0);
+      c.stroke();
+    }
+  });
+  const membrane = new THREE.Mesh(
+    new THREE.CircleGeometry(rayon - 0.3, 48, 0, Math.PI),
+    new THREE.MeshBasicMaterial({ map: voileEau, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: DB }),
+  );
+  portail.add(membrane);
+  const panneauRelais = toile(512, 96, (c, l, h) => {
+    c.fillStyle = "rgba(4,24,40,0.88)";
+    c.fillRect(0, 0, l, h);
+    c.fillStyle = "#8ff4ff";
+    c.font = "bold 54px sans-serif";
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillText("🌊 RELAIS JET SKI 🌊", l / 2, h / 2 + 3);
+  });
+  const enseigneRelais = new THREE.Mesh(new THREE.PlaneGeometry(14, 2.6), new THREE.MeshBasicMaterial({ map: panneauRelais, side: DB }));
+  enseigneRelais.position.set(0, rayon + 2.2, -0.3);
+  enseigneRelais.rotation.y = Math.PI; // face aux voitures qui arrivent
+  portail.add(enseigneRelais);
+  g.add(portail);
+
+  g.userData = { feux, cerceaux, chevrons, tubes, zones, plafond, eaux, membrane };
   return g;
 }
 
@@ -539,12 +664,30 @@ function creerBolide(type, modele, { couleur = COULEURS_JOUEURS[0], nom = null, 
   const centre = u.centre ?? 0.35;
   auto.position.y = -centre;
   caisse.add(auto);
+  // Le jet ski du canal : caché jusqu'au relais, où la voiture se transforme.
+  const jet = construireJetski({ pilote: !fantome, couleur: new THREE.Color(couleur) });
+  jet.scale.setScalar(1.25);
+  jet.position.y = -centre - 0.1;
+  jet.visible = false;
+  caisse.add(jet);
   if (fantome) {
     const m = new THREE.MeshBasicMaterial({ color: 0x9ff3ff, transparent: true, opacity: 0.22, depthWrite: false });
-    auto.traverse((o) => {
-      if (o.isMesh) o.material = m;
-    });
+    for (const modele3d of [auto, jet]) {
+      modele3d.traverse((o) => {
+        if (o.isMesh) o.material = m;
+      });
+    }
   }
+  // L'éclat de la transformation : une bulle d'eau lumineuse qui gonfle et
+  // une onde au ras de l'eau.
+  const matEclat = new THREE.MeshBasicMaterial({ color: 0xbff8ff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+  const eclat = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 12), matEclat);
+  const onde = new THREE.Mesh(new THREE.RingGeometry(0.75, 1, 40).rotateX(-Math.PI / 2), matEclat.clone());
+  eclat.visible = onde.visible = false;
+  groupe.add(eclat, onde);
+  let enEau = false;
+  let tEclat = 9;
+  let houle = Math.random() * 6;
   const halo = new THREE.Mesh(
     new THREE.CircleGeometry(1.6, 24).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ color: new THREE.Color(couleur), transparent: true, opacity: fantome ? 0.15 : 0.45, depthWrite: false, blending: THREE.AdditiveBlending }),
@@ -576,7 +719,26 @@ function creerBolide(type, modele, { couleur = COULEURS_JOUEURS[0], nom = null, 
   // `st` : x, y, z (le point de contact), cap, tangage, salto (tours),
   // volant, v, enLair, boucle, engin.
   function poser(st, dt) {
-    const deuxRoues = !!u.cabre;
+    // Au relais : voiture ↔ jet ski (vers l'avant, avec l'éclat).
+    const eau = st.s !== undefined && st.s >= PISTE.relais && !st.boucle;
+    if (eau !== enEau) {
+      enEau = eau;
+      if (eau) tEclat = 0;
+    }
+    auto.visible = !enEau;
+    jet.visible = enEau;
+    tEclat += dt;
+    eclat.visible = onde.visible = tEclat < 0.7;
+    if (eclat.visible) {
+      const k = tEclat / 0.7;
+      eclat.position.set(st.x, st.y + 0.8, st.z);
+      eclat.scale.setScalar(1 + k * 4);
+      eclat.material.opacity = (1 - k) * 0.7;
+      onde.position.set(st.x, st.y + 0.08, st.z);
+      onde.scale.setScalar(1.5 + k * 9);
+      onde.material.opacity = (1 - k) * 0.9;
+    }
+    const deuxRoues = !!u.cabre && !enEau;
     // Le dévers des murs relevés.
     let devers = 0;
     const dansTube = !!st.roulis;
@@ -604,6 +766,12 @@ function creerBolide(type, modele, { couleur = COULEURS_JOUEURS[0], nom = null, 
     if (st.enLair && !st.boucle && !dansTube) haut.set(0, 1, 0);
     else haut.set(0, 1, 0).applyEuler(eu);
     caisse.position.set(st.x + haut.x * centre, st.y + haut.y * centre, st.z + haut.z * centre);
+    // Sur l'eau, le jet ski danse un peu sur les vaguelettes.
+    if (enEau && !st.enLair && !dansTube) {
+      houle += dt * (5 + Math.min(4, (st.v ?? 0) / 8));
+      caisse.position.y += 0.07 * Math.sin(houle);
+      caisse.rotation.x += 0.035 * Math.sin(houle + 1.2) - 0.06 * Math.min(1, (st.v ?? 0) / 25); // le nez se lève
+    }
     if (nomSprite) nomSprite.position.set(st.x, st.y + 2.6, st.z);
     for (const r of u.roues) r.rotation.x += ((st.v ?? 0) * dt) / (r.userData.r ?? ROUE);
     for (const p of u.pivots) p.rotation.y = -(st.volant ?? 0) * (u.braquage ?? 0.42);
@@ -621,7 +789,7 @@ function creerBolide(type, modele, { couleur = COULEURS_JOUEURS[0], nom = null, 
     if (u.feu) u.feu.emissiveIntensity = st.freine ? 2.4 : 0.9;
     if (u.phare) u.phare.emissiveIntensity = 2.2;
   }
-  return { groupe, caisse, u, centre, poser, type, modele };
+  return { groupe, caisse, u, centre, poser, type, modele, enEau: () => enEau };
 }
 
 // ------------------------------------------------------------ la course --
@@ -658,6 +826,7 @@ export function creerCourse() {
   let dernierCompte = null;
   let fantome = null; // { poses, modele } : le meilleur temps à battre
   let ombreFantome = null;
+  let indiceFantome = null;
   let enregistrement = null;
   const adversaires = new Map(); // id → { modele, cible, vu, st }
   // Les armes (mode Bagarre, ou entre amis) et les robots (Bagarre en solo).
@@ -671,7 +840,9 @@ export function creerCourse() {
   const flammes = creerParticules(40, new THREE.IcosahedronGeometry(0.11, 0), new THREE.MeshBasicMaterial({ color: 0x5ec8ff }));
   const etincelles = creerParticules(60, new THREE.IcosahedronGeometry(0.06, 0), new THREE.MeshBasicMaterial({ color: 0xffd65a }));
   const lignes = creerLignesVitesse();
-  scene.add(flammes.mesh, etincelles.mesh, lignes.mesh);
+  // Les embruns du jet ski (le canal) : une gerbe blanche derrière, une grosse au relais.
+  const embruns = creerParticules(140, new THREE.IcosahedronGeometry(0.12, 0), new THREE.MeshBasicMaterial({ color: 0xe6fbff }));
+  scene.add(flammes.mesh, etincelles.mesh, lignes.mesh, embruns.mesh);
   let minuterie = 0;
 
   function cadrer(dt) {
@@ -777,6 +948,7 @@ export function creerCourse() {
     enregistrement = nouveauFantome();
     if (ombreFantome) scene.remove(ombreFantome.groupe);
     ombreFantome = null;
+    indiceFantome = null;
     fantome = options.fantome ?? null;
     if (fantome?.poses?.length) {
       ombreFantome = creerBolide(type, options.modele, { fantome: true, couleur: "#9ff3ff" });
@@ -805,6 +977,7 @@ export function creerCourse() {
     }
     flammes.vider();
     etincelles.vider();
+    embruns.vider();
     capCamera = s.cap;
     moi.poser(s, 0);
     cadrer(null);
@@ -958,11 +1131,27 @@ export function creerCourse() {
     if (ombreFantome) {
       const p = lireFantome(fantome.poses, s.temps);
       ombreFantome.groupe.visible = !!p && !p.fini;
-      if (p) ombreFantome.poser({ ...p, salto: 0, enLair: true, v: 25, roulis: Math.abs(p.roulis) > 0.02 ? p.roulis : 0 }, dt);
+      if (p) {
+        // Où il en est sur la piste (pour qu'il passe en jet ski au relais lui aussi).
+        const q = surPiste(p.x, p.z, indiceFantome);
+        indiceFantome = q.i;
+        ombreFantome.poser({ ...p, s: q.s, lat: q.lat, salto: 0, enLair: true, v: 25, roulis: Math.abs(p.roulis) > 0.02 ? p.roulis : 0 }, dt);
+      }
     }
     for (const ev of r.evenements) {
       if (ev.type === "choc") secousse = Math.max(secousse, Math.min(0.5, 0.1 + ev.force * 0.02));
       if (ev.type === "atterrissage" || ev.type === "rate") secousse = Math.max(secousse, ev.type === "rate" ? 0.35 : 0.12);
+      if (ev.type === "relais") {
+        secousse = Math.max(secousse, 0.3);
+        for (let k = 0; k < 60; k++) {
+          const a = Math.random() * Math.PI * 2;
+          const f = 4 + Math.random() * 7;
+          embruns.lancer({
+            x: s.x, y: s.y + 0.4, z: s.z, vx: Math.cos(a) * f + Math.sin(s.cap) * s.v * 0.6, vz: Math.sin(a) * f + Math.cos(s.cap) * s.v * 0.6,
+            vy: 4 + Math.random() * 6, vie: 1, taille: 1.6, echelle: (k2) => 1 - k2,
+          });
+        }
+      }
       if (ev.type === "repart" || ev.type === "boucle-fin") {
         capCamera = s.cap;
         cadrer(null);
@@ -988,6 +1177,16 @@ export function creerCourse() {
           });
         }
       }
+      // Sur l'eau, la gerbe du jet ski (plus haute à fond).
+      if (moi.enEau() && !s.enLair && !s.tube && s.v > 4) {
+        for (const c of [-1, 1]) {
+          embruns.lancer({
+            x: s.x - fx * 1.3 + fz * c * 0.5, y: s.y + 0.2, z: s.z - fz * 1.3 - fx * c * 0.5,
+            vx: -fx * 3 + fz * c * (1.5 + Math.random()), vz: -fz * 3 - fx * c * (1.5 + Math.random()),
+            vy: 1.5 + Math.random() * 2.5 * Math.min(1, s.v / 25), vie: 0.6, taille: 1 + Math.random() * 0.6, echelle: (k2) => 1 - k2,
+          });
+        }
+      }
       if (r.evenements.some((e) => e.type === "frotte" || e.type === "choc")) {
         for (let k = 0; k < 5; k++) {
           etincelles.lancer({
@@ -1007,9 +1206,18 @@ export function creerCourse() {
       q.vy -= 9 * d;
       bouger(q, d);
     });
+    embruns.animer(dt, (q, d) => {
+      q.vy -= 12 * d;
+      bouger(q, d);
+    });
     if (decor) {
       decor.userData.chevrons.offset.y = (t * 2) % 1;
       for (const tu of decor.userData.tubes) tu.offset.x = -(t * 0.6) % 1;
+      const [vg, ec, rd] = decor.userData.eaux;
+      vg.offset.y = -(t * 0.55) % 1;
+      ec.offset.y = -(t * 0.9) % 1;
+      rd.offset.y = (t * 1.4) % 1;
+      decor.userData.membrane.material.opacity = 0.75 + 0.25 * Math.sin(t * 5);
       for (const c of decor.userData.cerceaux) c.material.color.setHSL(0.86, 1, 0.55 + 0.15 * Math.sin(t * 6));
       decor.userData.zones.userData.animer(t, dt, camera);
       decor.userData.plafond.userData.animer(t, dt, camera);

@@ -891,6 +891,28 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      tirs, explosions), `core/salle.js` (salle ; testé), `reseau/course.js`, `rendu/souterrain.js` (caverne,
      bolides, adversaires, caméra), le puits dans `rendu/circuit.js`.
 
+## Le relais jet ski
+
+La course souterraine se court en deux manches. La ligne d'arrivée de la voiture
+(2,3 km) devient le **portail du relais** : un grand arc d'eau lumineuse « 🌊 RELAIS
+JET SKI ». En le traversant, chaque bolide se transforme en jet ski, dans une bulle
+d'eau et une gerbe d'embruns. Le chrono continue, et la jauge de boost se remplit.
+Suit le **canal** (839 m, une trentaine de secondes) : une eau bleu néon qui coule,
+des rives d'écume, une **cascade** au-dessus du vide (rampe de toboggan, cerceau),
+de la houle, un **tube d'eau** géant, puis la vraie ligne d'arrivée. Sur l'eau, ça
+glisse un peu plus (adhérence 5,5 au lieu de 8). Le jet ski danse sur les vaguelettes
+et lève le nez à fond.
+
+Tout le monde enchaîne : robots, fantôme, amis en ligne. C'est la même piste,
+prolongée (le premier point ajouté est celui que la courbe prolongeait déjà : la
+partie voiture n'a pas bougé). Chacun passe en jet ski quand il atteint le relais.
+Deux rangées de caisses d'armes flottent dans le canal. Les records repartent de zéro
+(nouvelle clé `money-g:souterrain-2`). L'arrivée, le relais et le tube de sortie
+comptent désormais sur toute la largeur, murs relevés compris : avant, passer la
+ligne sur un mur ne comptait pas. Code : `PISTE.relais`, `PISTE.houle`, les sauts
+`eau: true` (`core/souterrain.js`) ; jet ski, éclat et embruns dans
+`rendu/souterrain.js`.
+
 ## Remonter du circuit souterrain en roulant
 
 Après la ligne d'arrivée, au bout de la piste, un **tube de lumière** monte jusqu'au

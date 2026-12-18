@@ -12,7 +12,11 @@
 // voiture de l'île).
 
 export const ECHELLE = 0.44;
-const CTRL = [[0, -150], [0, 200], [0, 550], [70, 900], [230, 1180], [450, 1380], [600, 1650], [560, 1980], [380, 2250], [150, 2480], [-60, 2720], [-80, 2980], [120, 3180], [340, 3330], [450, 3600], [400, 3920], [250, 4200], [30, 4400]];
+const CTRL = [[0, -150], [0, 200], [0, 550], [70, 900], [230, 1180], [450, 1380], [600, 1650], [560, 1980], [380, 2250], [150, 2480], [-60, 2720], [-80, 2980], [120, 3180], [340, 3330], [450, 3600], [400, 3920], [250, 4200], [30, 4400],
+  // Le canal du jet ski, après le relais. Le premier point est celui que la
+  // courbe prolongeait déjà : la partie voiture ne change pas d'un millimètre.
+  [-190, 4600], [-330, 4880], [-360, 5200], [-260, 5520], [-60, 5780], [150, 6000]];
+const FIN_VOITURE = 17; // le dernier point de la partie voiture
 
 export const COURSE = {
   largeur: 22, // la piste
@@ -26,6 +30,7 @@ export const COURSE = {
   virage: 1.7, // rad/s à petite vitesse
   adherence: 8, // la trajectoire rejoint le nez
   adherenceDrift: 2.4,
+  adherenceEau: 5.5, // dans le canal du jet ski
   lacetAir: 0.7, // en l'air, les côtés tournent à peine (viser la réception)
   dureeSalto: 0.8, // un salto par appui sur ⤴
   bond: 5, // m/s : ⤴ au sol, un petit bond (0,7 s en l'air, sans salto)
@@ -94,7 +99,9 @@ function construireTrace() {
     TX[i] = (PX[b] - PX[a]) / l;
     TZ[i] = (PZ[b] - PZ[a]) / l;
   }
-  return { L, N, DS, PX, PZ, TX, TZ };
+  // L'abscisse de chaque point de contrôle.
+  const bornes = c.map((_, j) => cumul[Math.min(cumul.length - 1, j * 300)]);
+  return { L, N, DS, PX, PZ, TX, TZ, bornes };
 }
 
 const T = construireTrace();
@@ -108,14 +115,20 @@ const RAMPE = 66; // la longueur d'un tremplin avant le vide
 // Le 2e et le 4e passent dans un tube géant (voir plus bas) ; les autres ont
 // un cerceau néon au sommet.
 export const TUBE = { rayon: 8, entree: 2, fondu: 8, tour: 4.6, rappel: 1.5, recentre: 0.78 };
-const SAUTS = [[760, 48, 14.4], [1700, 62, 21.6, true], [2800, 80, 26], [4200, 68, 22, true]].map(([u, n, h, tube]) => {
-  const a = u * ECHELLE;
-  const haut = h * ECHELLE;
+// Le relais : l'ancienne ligne d'arrivée. On y passe en jet ski, et la course
+// continue dans un canal d'eau néon (une trentaine de secondes).
+const RELAIS = T.bornes[FIN_VOITURE] - 44;
+const SAUTS = [
+  ...[[760, 48, 14.4], [1700, 62, 21.6, true], [2800, 80, 26], [4200, 68, 22, true]].map(([u, n, h, tube]) => ({ a: u * ECHELLE, n, h: h * ECHELLE, tube })),
+  // Le canal : une cascade au-dessus du vide, puis un tube d'eau.
+  { a: RELAIS + 250, n: 44, h: 6, eau: true },
+  { a: RELAIS + 560, n: 60, h: 9.5, tube: true, eau: true },
+].map(({ a, n, h: haut, tube, eau = false }) => {
   const t = (n + 10) / COURSE.vitesseRef;
   const vy = ((G * t * t) / 2 - haut) / t;
   const tSommet = vy / G;
   return {
-    a, n, h: haut, vy,
+    a, n, h: haut, vy, eau,
     cerceau: tube ? null : { s: a + COURSE.vitesseRef * tSommet, y: haut + (vy * vy) / (2 * G), r: 5.5 },
     tube: tube ? { s0: a + TUBE.entree, s1: a + n - TUBE.entree, R: TUBE.rayon } : null,
   };
@@ -127,6 +140,8 @@ const BOSSES = { s: 140, long: 88, h: 0.1, onde: 22 };
 // La route ondulée, après la réception du 2e saut : de longues vagues douces
 // (on les sent, on n'en décolle pas), finies avant l'élan du 3e saut.
 const ONDES = { s: 850, long: 240, h: 0.55, onde: 60 };
+// La houle du canal, entre la cascade et le tube d'eau.
+const HOULE = { s: RELAIS + 322, long: 80, h: 0.4, onde: 40 };
 // Les loopings : le premier dans la ligne droite du départ, le second juste
 // avant l'arrivée. On y entre par la gauche, on en ressort décalé à droite.
 const BOUCLES = [{ s: 125, R: 10, decal: 8 }, { s: 2262, R: 10, decal: 8 }];
@@ -138,7 +153,7 @@ const DEPART = 53;
 const ARRIVEE = T.L - 44;
 // La sortie, au bout de la piste après l'arrivée : le grand tube de lumière
 // qui remonte au trou de l'île du circuit. On y entre en roulant.
-const SORTIE = { s: T.L - 16, demiLarge: 8 };
+const SORTIE = { s: T.L - 16, demiLarge: COURSE.largeur / 2 + 9 };
 // Les points de passage : chaque début de plateforme et tous les 100 m.
 const PASSAGES = (() => {
   const p = [DEPART];
@@ -151,6 +166,7 @@ const PASSAGES = (() => {
 export const PISTE = {
   ...T, largeur: COURSE.largeur, sauts: SAUTS, pont: PONT, bosses: BOSSES, ondes: ONDES, boucles: BOUCLES,
   pads: PADS, banc: BANC, depart: DEPART, arrivee: ARRIVEE, passages: PASSAGES, rampe: RAMPE, sortie: SORTIE,
+  relais: RELAIS, houle: HOULE,
 };
 
 export function surPlateforme(s) {
@@ -170,7 +186,7 @@ export function profil(s) {
   if (s >= p.s - p.rampe && s < p.s) h = (p.h * (s - p.s + p.rampe)) / p.rampe;
   else if (s >= p.s && s <= p.s + p.long) h = p.h;
   else if (s > p.s + p.long && s <= p.s + p.long + p.rampe) h = p.h * (1 - (s - p.s - p.long) / p.rampe);
-  for (const b of [BOSSES, ONDES]) if (s >= b.s && s <= b.s + b.long) h += b.h * (1 - Math.cos((2 * Math.PI * (s - b.s)) / b.onde));
+  for (const b of [BOSSES, ONDES, HOULE]) if (s >= b.s && s <= b.s + b.long) h += b.h * (1 - Math.cos((2 * Math.PI * (s - b.s)) / b.onde));
   return h;
 }
 
@@ -269,7 +285,7 @@ export function placeDepart(rang = 0) {
 
 export function nouveauBolide(rang = 0, engin = "voiture") {
   const { s, lat } = placeDepart(rang);
-  return poser({ engin, boost: 1, salto: 0, saltoVise: 0, temps: 0, fini: null, passage: DEPART, sauts: 0, saltos: 0, cerceaux: [], arme: null, nitro: 0, bouclier: 0, viseur: null }, s, lat, 0);
+  return poser({ engin, boost: 1, salto: 0, saltoVise: 0, temps: 0, fini: null, relais: null, passage: DEPART, sauts: 0, saltos: 0, cerceaux: [], arme: null, nitro: 0, bouclier: 0, viseur: null }, s, lat, 0);
 }
 
 // Pose le bolide sur la piste à (s, lat), dans l'axe, à la vitesse v.
@@ -408,7 +424,7 @@ function pas(e0, entrees0, dt, autres, bloque, evenements) {
         // par-dessus.)
         // Ni sur la route ondulée : ses vagues sont trop douces pour décoller,
         // seuls les à-coups du calcul en virage le feraient croire.
-        const surOndes = e.s >= ONDES.s && e.s <= ONDES.s + ONDES.long;
+        const surOndes = [ONDES, HOULE].some((o) => e.s >= o.s && e.s <= o.s + o.long);
         if (e.vy - vySol > G * dt * 1.4 && e.v > 8 && e.tSol > 0.15 && Math.abs(e.lat) < DEMI - 0.5 && !surOndes) decoller(e, e.vy, evenements, "bosse");
         else {
           e.y = sol;
@@ -478,7 +494,14 @@ function pas(e0, entrees0, dt, autres, bloque, evenements) {
   if (!e.enLair && !e.boucle) {
     for (const p of PASSAGES) if (p > e.passage && e.s >= p && e.s < p + 30) e.passage = p;
   }
-  if (e.fini === null && sAvant < ARRIVEE && e.s >= ARRIVEE && Math.abs(e.lat) < DEMI + 2) {
+  // Le relais : transformation en jet ski, jauge de boost pleine.
+  if (e.relais == null && sAvant < RELAIS && e.s >= RELAIS && Math.abs(e.lat) < DEMI + BANC.large + 1) {
+    e.relais = e.temps;
+    e.boost = 1;
+    evenements.push({ type: "relais", temps: e.temps });
+  }
+  // (Sur toute la largeur, murs relevés compris.)
+  if (e.fini === null && sAvant < ARRIVEE && e.s >= ARRIVEE && Math.abs(e.lat) < DEMI + BANC.large + 1) {
     e.fini = e.temps;
     evenements.push({ type: "arrivee", temps: e.temps });
   }
@@ -516,7 +539,9 @@ function rouler(e, entrees, dt, pointe, evenements) {
   const taux = (COURSE.virage * Math.min(1, v / 7)) / (1 + v / 45) * (drift ? 1.35 : 1);
   e.cap = angle(e.cap - e.volant * taux * dt * Math.sign(e.v || 1));
   const d = angle(e.cap - e.dir);
-  e.dir = angle(e.dir + d * Math.min(1, dt * (drift ? COURSE.adherenceDrift : COURSE.adherence)));
+  // Sur l'eau, ça glisse un peu plus (le jet ski chasse en virage).
+  const eau = e.s >= RELAIS;
+  e.dir = angle(e.dir + d * Math.min(1, dt * (drift ? COURSE.adherenceDrift : eau ? COURSE.adherenceEau : COURSE.adherence)));
   e.glisse = angle(e.cap - e.dir);
   // On ne garde pas un nez à 90° de la trajectoire.
   if (Math.abs(e.glisse) > 0.7) e.dir = angle(e.cap - Math.sign(e.glisse) * 0.7);

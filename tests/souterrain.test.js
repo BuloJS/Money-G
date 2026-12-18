@@ -26,10 +26,13 @@ function courir(e, n, choix = () => ({}), dt = 1 / 60) {
   return { e, evenements };
 }
 
-test("le tracé : un sprint de plus de 2 km, la ligne d'arrivée avant la fin", () => {
-  assert.ok(PISTE.L > 2000 && PISTE.L < 2600);
+test("le tracé : 2,3 km en voiture, le relais, puis le canal du jet ski ; l'arrivée avant la fin", () => {
+  assert.ok(PISTE.relais > 2200 && PISTE.relais < 2400);
+  assert.ok(PISTE.arrivee - PISTE.relais > 700 && PISTE.arrivee - PISTE.relais < 1000, "une trentaine de secondes de jet ski");
   assert.ok(PISTE.arrivee < PISTE.L && PISTE.arrivee > PISTE.L - 60);
-  assert.equal(PISTE.sauts.length, 4);
+  assert.equal(PISTE.sauts.length, 6);
+  assert.equal(PISTE.sauts.filter((g) => g.eau).length, 2);
+  assert.ok(PISTE.sauts.filter((g) => g.eau).every((g) => g.a > PISTE.relais + 150));
   assert.equal(PISTE.boucles.length, 2);
 });
 
@@ -71,17 +74,19 @@ test("le compte à rebours bloque le bolide", () => {
   assert.ok(pasCourse(e, { ...RIEN, gaz: true }, 1).etat.v > 5);
 });
 
-test("un pilote sage finit la course sans tomber, par les loopings et les quatre sauts", () => {
+test("un pilote sage finit la course sans tomber, par les loopings, le relais et les six sauts", () => {
   const { e, evenements } = courir(nouveauBolide(0), 60 * 150);
   const types = evenements.map((v) => v.type);
   assert.ok(e.fini !== null, `pas fini : s=${e.s.toFixed(0)}`);
   assert.equal(types.filter((t) => t === "vide").length, 0);
   assert.equal(types.filter((t) => t === "boucle").length, 2);
   assert.equal(types.filter((t) => t === "boucle-fin").length, 2);
-  assert.equal(evenements.filter((v) => v.type === "envol" && v.quoi === "saut").length, 4);
-  assert.equal(types.filter((t) => t === "tube").length, 2);
-  // Environ une minute et quart à fond.
-  assert.ok(e.fini > 55 && e.fini < 100, `temps ${e.fini}`);
+  assert.equal(evenements.filter((v) => v.type === "envol" && v.quoi === "saut").length, 6);
+  assert.equal(types.filter((t) => t === "tube").length, 3);
+  assert.equal(types.filter((t) => t === "relais").length, 1);
+  // Environ une minute et quart en voiture, puis une trentaine de secondes en jet ski.
+  assert.ok(e.relais > 55 && e.relais < 100, `relais ${e.relais}`);
+  assert.ok(e.fini - e.relais > 22 && e.fini - e.relais < 42, `jet ski ${e.fini - e.relais}`);
 });
 
 test("avec le boost tenu, on va plus vite", () => {
@@ -155,9 +160,9 @@ test("les murs relevés retiennent : braquer à fond d'un côté, à fond, ne fa
   }
 });
 
-test("les tubes : deux sauts en tube ; on en sort dans l'axe, à l'endroit, et l'on se pose", () => {
+test("les tubes : trois sauts en tube (dont le tube d'eau) ; on en sort dans l'axe, à l'endroit, et l'on se pose", () => {
   const avecTube = PISTE.sauts.filter((g) => g.tube);
-  assert.equal(avecTube.length, 2);
+  assert.equal(avecTube.length, 3);
   for (const g of avecTube) {
     assert.equal(g.cerceau, null);
     for (const [v, lat, droite] of [[24, 0, false], [41, 6, true], [30, -12, false], [36, 3, true]]) {
