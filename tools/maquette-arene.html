@@ -82,18 +82,26 @@ const T = { r0: A.rayon + 0.7, r1: A.rayon + 8, marches: 7 }; // les tribunes
 const LAVE = { r0: T.r1, r1: T.r1 + 20, y: A.fond + 3 }; // la douve (large : de longs ponts)
 const V = { bord: LAVE.r1 + 6, haut: A.fond + 16, pied: LAVE.r1 + 44 }; // le cratère et le cône
 const PORTES = [0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2]; // les quatre ponts
-const TUNNEL = LAVE.r1 + 2.6; // au-delà, on entre dans le tunnel : on ressort en face
+// Le tunnel : un tube de roche fermé posé sur le bout du pont (13 m), qui
+// s'arrête au pied de la paroi du cratère. Au fond, le portail : au-delà de
+// TUNNEL, on ressort dans le tunnel d'en face (à SORTIE), tourné vers l'arène.
+const TUNNEL = LAVE.r1 - 0.3;
+const TUBE = { debut: TUNNEL - 13, demi: 4.1, mur: 2.5 }; // demi-largeur, hauteur des murs (puis la voûte)
+const SORTIE = TUNNEL - 7;
 // Les tremplins des ponts (des pads de boost au sol) : un en allant vers le
 // tunnel, un en sortant vers l'arène. Avancée sur le pont, et sens (+1 : vers
 // l'extérieur).
-const PADS = [{ along: A.rayon + 5, sens: 1 }, { along: TUNNEL - 14, sens: -1 }];
+const PADS = [{ along: A.rayon + 5, sens: 1 }, { along: TUBE.debut - 1.2, sens: -1 }];
 const lisse = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 // Le profil des niveaux à r du centre (sans le virage relevé du bord).
 function profil(r) {
   const k = Math.min(r, A.rayon);
-  let y = A.fond + NIV.creux * (Math.min(k, NIV.r0) / NIV.r0) ** 2;
+  // La cuvette en entonnoir : du tourbillon au premier niveau, une seule
+  // courbe douce (plate au fond, 22° au plus raide, 17° à la lèvre), pour
+  // tourner vite tout autour comme dans un bol.
+  const t = Math.min(1, Math.max(0, (k - A.vortex) / (NIV.r1 - A.vortex)));
+  let y = A.fond + (NIV.creux + NIV.h1) * t * t * (2 - t);
   if (k < A.vortex) y -= 0.35 * (1 - k / A.vortex) ** 2;
-  y += NIV.h1 * lisse((k - NIV.r0) / (NIV.r1 - NIV.r0));
   y += NIV.h2 * lisse((k - NIV.r2) / (NIV.r3 - NIV.r2));
   return y;
 }
@@ -281,7 +289,7 @@ for (let k = 0; k < 8; k++) {
 function t0(k) { return bruit(k, 4, 4) * 0.6; }
 
 // La douve de lave, sous les ponts.
-const douve = new THREE.Mesh(new THREE.RingGeometry(LAVE.r0 - 0.5, LAVE.r1 + 0.5, 80, 2).rotateX(-Math.PI / 2), matLave);
+const douve = new THREE.Mesh(new THREE.RingGeometry(A.rayon + 0.3, LAVE.r1 + 0.5, 96, 3).rotateX(-Math.PI / 2), matLave);
 douve.position.y = LAVE.y;
 scene.add(douve);
 
@@ -322,6 +330,23 @@ function tribunes() {
       p.rotation.y = -a;
       p.castShadow = true;
       g.add(p);
+    }
+    // Les flancs des gradins, aux deux portes : on ne voit plus dessous.
+    for (const ab of [debut, debut + long]) {
+      const f = new THREE.Shape();
+      f.moveTo(A.rayon + 0.25, LAVE.y - 1);
+      f.lineTo(T.r1, LAVE.y - 1);
+      f.lineTo(T.r1, yHaut + 1.2);
+      for (let m = T.marches - 1; m >= 0; m--) {
+        const y = HAUT_BORD + 0.4 + m * 0.75;
+        f.lineTo(T.r0 + (m + 1) * pas, y);
+        f.lineTo(T.r0 + m * pas, y);
+      }
+      f.lineTo(T.r0, HAUT_BORD + 0.9);
+      f.lineTo(A.rayon + 0.25, HAUT_BORD + 0.9);
+      const flanc = new THREE.Mesh(new THREE.ShapeGeometry(f), sombre);
+      flanc.rotation.y = -ab;
+      g.add(flanc);
     }
     // Le muret du bord de piste, avec son néon bleu.
     const muret = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(A.rayon + 0.25, HAUT_BORD - 0.5), new THREE.Vector2(A.rayon + 0.25, HAUT_BORD + 0.9), new THREE.Vector2(T.r0, HAUT_BORD + 0.9)], 60, phi, long), sombre);
@@ -395,6 +420,30 @@ const texPad = toile(128, 128, (g, l) => {
 texPad.wrapS = texPad.wrapT = THREE.RepeatWrapping;
 texPad.repeat.set(1, 2);
 const matPad = new THREE.MeshStandardMaterial({ map: texPad, emissiveMap: texPad, emissive: 0xffffff, emissiveIntensity: 1.6, roughness: 0.5, transparent: true });
+// Le profil du tube (murs droits, voûte en demi-cercle), dans un chemin.
+function profilTube(chemin, retrait = 0) {
+  const d = TUBE.demi - retrait;
+  chemin.moveTo(-d, 0);
+  chemin.lineTo(-d, TUBE.mur);
+  chemin.absarc(0, TUBE.mur, d, Math.PI, 0, true);
+  chemin.lineTo(d, 0);
+  chemin.lineTo(-d, 0);
+  return chemin;
+}
+const matTunnel = new THREE.MeshStandardMaterial({ color: 0x5b4a3f, roughness: 0.95, flatShading: true, side: THREE.DoubleSide });
+const neonTube = new THREE.MeshBasicMaterial({ color: 0x38d9ff });
+const neonEntree = new THREE.MeshBasicMaterial({ color: 0xc04bff });
+const geoAnneauTube = (() => {
+  const pts = profilTube(new THREE.Path(), 0.12).getPoints(24).slice(0, -1).map((q) => new THREE.Vector3(q.x, q.y, 0));
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.filter((q) => q.y > 0.05 || Math.abs(q.x) > 3.5), false, "catmullrom", 0.1), 64, 0.14, 6, false);
+})();
+// Le portail du fond : le profil du tube, la spirale centrée sur la voûte.
+const geoPortail = (() => {
+  const geo = new THREE.ShapeGeometry(profilTube(new THREE.Shape(), 0.05), 16);
+  const pos = geo.attributes.position, uv = geo.attributes.uv;
+  for (let i = 0; i < pos.count; i++) uv.setXY(i, 0.5 + pos.getX(i) / (2 * TUBE.demi), 0.5 + (pos.getY(i) - TUBE.mur) / (2 * TUBE.demi));
+  return geo;
+})();
 function ponts() {
   const g = new THREE.Group();
   const route = new THREE.MeshStandardMaterial({ color: 0x3a3e46, roughness: 0.8 });
@@ -428,17 +477,30 @@ function ponts() {
       if (pad.sens > 0) m.rotation.y = Math.PI;
       p.add(m);
     }
-    // La bouche du tunnel, au pied de la roche : une arche néon et un
-    // portail qui tourbillonne (on y entre ici, on ressort en face).
-    const zBouche = LAVE.r1 + 0.5;
-    const arche = new THREE.Mesh(new THREE.TorusGeometry(4.4, 0.32, 8, 32, Math.PI), new THREE.MeshBasicMaterial({ color: 0xc04bff }));
-    arche.position.set(0, HAUT_PISTE, zBouche);
-    const voute = new THREE.Mesh(new THREE.CylinderGeometry(4.9, 4.9, 3, 20, 1, true, -Math.PI / 2, Math.PI).rotateX(Math.PI / 2), pile);
-    voute.position.set(0, HAUT_PISTE, zBouche + 1.2);
+    // Le tunnel : un bloc de roche percé (murs droits et voûte), fermé
+    // jusqu'à la paroi du cratère, des anneaux néon dedans, et au fond le
+    // portail qui tourbillonne (on y entre, on ressort en face).
+    const roc = new THREE.Shape();
+    roc.moveTo(-TUBE.demi - 1.6, -1);
+    roc.lineTo(TUBE.demi + 1.6, -1);
+    roc.lineTo(TUBE.demi + 1.2, TUBE.mur + TUBE.demi + 1.6);
+    roc.lineTo(-TUBE.demi - 1.2, TUBE.mur + TUBE.demi + 1.6);
+    roc.lineTo(-TUBE.demi - 1.6, -1);
+    roc.holes.push(profilTube(new THREE.Path()));
+    const longTube = TUNNEL - TUBE.debut + 0.6;
+    const bloc = new THREE.Mesh(new THREE.ExtrudeGeometry(roc, { depth: longTube, bevelEnabled: false, curveSegments: 14 }), matTunnel);
+    bloc.position.set(0, HAUT_PISTE, TUBE.debut);
+    bloc.castShadow = bloc.receiveShadow = true;
+    p.add(bloc);
+    for (let z = 0; z <= 12; z += 3) {
+      const anneau = new THREE.Mesh(geoAnneauTube, z ? neonTube : neonEntree);
+      anneau.position.set(0, HAUT_PISTE, TUBE.debut + (z ? z : 0.05));
+      p.add(anneau);
+    }
     const tex = texPortail();
-    const portail = new THREE.Mesh(new THREE.CircleGeometry(4.2, 36, 0, Math.PI), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.92, side: THREE.DoubleSide }));
-    portail.position.set(0, HAUT_PISTE, zBouche + 0.1);
-    p.add(arche, voute, portail);
+    const portail = new THREE.Mesh(geoPortail, new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
+    portail.position.set(0, HAUT_PISTE, TUNNEL - 0.3);
+    p.add(portail);
     tunnels.push(tex);
     // Le portail : un anneau néon debout, bleu ou violet, et son champ de force.
     const couleur = k % 2 ? 0xc04bff : 0x38d9ff;
@@ -512,9 +574,7 @@ function dessinerSol(g, l, lueur) {
   g.fillRect(0, 0, l, l);
   if (!lueur) {
     anneau(A.vortex, 4.8, "#8d939b"); // la margelle
-    anneau(4.8, 12.6, "#5d636c"); // les plaques de la cuvette
-    anneau(12.6, 13, "#9aa0a8");
-    anneau(13, NIV.r1, "#363a41"); // la première pente
+    anneau(4.8, NIV.r1, "#5d636c"); // l'entonnoir, en plaques
     anneau(NIV.r1, NIV.r2, "#5d636c"); // le niveau des grilles
     anneau(NIV.r2, NIV.r3, "#363a41"); // la deuxième pente
     anneau(NIV.r3, R_SOL, "#4a4e56"); // la piste du bord
@@ -525,12 +585,13 @@ function dessinerSol(g, l, lueur) {
       const a = (s / 16) * Math.PI * 2;
       g.beginPath();
       g.moveTo(c + Math.cos(a) * 4.8 * k, c + Math.sin(a) * 4.8 * k);
-      g.lineTo(c + Math.cos(a) * 12.6 * k, c + Math.sin(a) * 12.6 * k);
+      g.lineTo(c + Math.cos(a) * (NIV.r1 - 0.3) * k, c + Math.sin(a) * (NIV.r1 - 0.3) * k);
       g.stroke();
     }
     cercle(8.7, "#3b4047", 4);
+    cercle(13, "#3b4047", 4);
     // Des chevrons sur les pentes (le sens de la montée).
-    for (const [r0, r1] of [[13, NIV.r1], [NIV.r2, NIV.r3]]) {
+    for (const [r0, r1] of [[NIV.r2, NIV.r3]]) {
       for (let s = 0; s < 48; s++) {
         const a = (s / 48) * Math.PI * 2;
         g.strokeStyle = "#2a2d33";
@@ -565,7 +626,8 @@ function dessinerSol(g, l, lueur) {
     }
   }
   // Les liserés lumineux des pentes et les néons de la piste.
-  for (const r of [13.1, NIV.r1 - 0.1]) cercle(r, lueur ? "#ff7a1a" : "#ffb070", 7);
+  cercle(NIV.r1 - 0.1, lueur ? "#ff7a1a" : "#ffb070", 7); // la lèvre de l'entonnoir
+  cercle(10.8, lueur ? "#ff7a1a" : "#ffb070", 5, [26, 40]); // une trajectoire en pointillés
   for (const r of [NIV.r2 + 0.1, NIV.r3 - 0.1, A.rayon - 0.1]) cercle(r, lueur ? "#38d9ff" : "#7fe9ff", 8);
 }
 function solArene() {
@@ -991,7 +1053,7 @@ function murs(o, voiture) {
       if (p.along > TUNNEL) {
         // Le tunnel : on réapparaît en face (même vitesse, même direction,
         // donc tourné vers l'arène).
-        const k = (TUNNEL - 1.2) / p.along;
+        const k = SORTIE / p.along;
         o.x = -o.x * k;
         o.z = -o.z * k;
         o.y = HAUT_PISTE + Math.max(0, o.y - HAUT_PISTE); // en vol, on ressort en vol
@@ -1429,6 +1491,13 @@ function poursuite(v) {
     pos.y += (r - lim) * 0.6;
   }
   pos.y = Math.max(pos.y, sol(pos.x, pos.z) + 1.8);
+  // Dans le tunnel : sous la voûte, et jamais derrière le portail.
+  const pc = porteProche(pos.x, pos.z);
+  if (pc.d < TUBE.demi && pc.along > TUBE.debut - 0.6) {
+    pos.y = Math.min(pos.y, HAUT_PISTE + TUBE.mur + 2.6);
+    const trop = pc.along - (TUNNEL - 0.9);
+    if (trop > 0) { pos.x -= Math.cos(pc.a) * trop; pos.z -= Math.sin(pc.a) * trop; }
+  }
   return { pos, regard: new THREE.Vector3(v.x + f.x * 3, y + 0.8, v.z + f.z * 3) };
 }
 const cible = new THREE.Vector3();
