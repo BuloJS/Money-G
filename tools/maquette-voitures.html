@@ -49,7 +49,9 @@ scene.add(dalle);
 
 const modeles = ["citadine", "berline", "sportive"];
 let seul = params.get("seul");
-const actuelles = params.get("actuelles") !== "0";
+const vue = params.get("vue");
+const reel = params.get("reel") === "1" || !!vue;
+const actuelles = params.get("actuelles") !== "0" && !vue;
 const groupes = [];
 function poser() {
   for (const o of groupes) scene.remove(o);
@@ -57,9 +59,9 @@ function poser() {
   const liste = seul ? [seul] : modeles;
   liste.forEach((m, i) => {
     const x = seul ? 0 : (i - 1) * 3.1;
-    const neuf = construireMaquette(m);
+    const neuf = construireMaquette(m, reel ? { echelle: 1 } : {});
     neuf.position.set(x, 0, seul ? 0 : 1.4);
-    neuf.rotation.y = 0.6;
+    neuf.rotation.y = vue ? 0 : 0.6;
     scene.add(neuf);
     groupes.push(neuf);
     if (actuelles && !seul) {
@@ -105,7 +107,31 @@ addEventListener("resize", () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
 });
+// Vues à plat (?vue=cote|face|arriere|dessus) : caméra orthographique, fond
+// blanc, l = largeur vue en mètres, centrée à 0,75 m de haut. Pour caler les
+// lignes sur une photo de profil.
+let ortho = null;
+if (vue) {
+  const l = Number(params.get("l") ?? 5);
+  const h2 = (l * innerHeight) / innerWidth;
+  ortho = new THREE.OrthographicCamera(-l / 2, l / 2, h2 / 2, -h2 / 2, 0.1, 50);
+  const pos = { cote: [20, 0.75, 0], face: [0, 0.75, 20], arriere: [0, 0.75, -20], dessus: [0, 20, 0] }[vue];
+  ortho.position.set(...pos);
+  if (vue === "dessus") ortho.up.set(-1, 0, 0);
+  ortho.lookAt(0, vue === "dessus" ? 0 : 0.75, 0);
+  if (vue === "dessus") ortho.lookAt(0, 0, 0);
+  dalle.visible = false;
+  document.body.style.background = "#fff";
+  document.querySelector(".titre").hidden = true;
+  barre.hidden = true;
+}
 function boucle() {
+  if (ortho) {
+    moteur.render(scene, ortho);
+    document.body.dataset.pret = "1";
+    requestAnimationFrame(boucle);
+    return;
+  }
   viser();
   moteur.render(scene, camera);
   document.body.dataset.pret = "1";
