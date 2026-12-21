@@ -1,0 +1,1161 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Money-G · maquette de l'arène du volcan</title>
+<!-- Maquette jouable : le volcan agrandi, une arène en cuvette dans le cratère,
+     des toupies qui chassent les voitures, des points de vie, le dernier en
+     vie gagne. Physique locale et robots seulement (pas de réseau ici).
+     ↑/Z accélère · ↓/S freine · ←/→ (Q/D) tourne · Maj boost.
+     ?modele=citadine|berline|sportive  ?robots=5  ?toupies=3  ?vue=volcan -->
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0d12; font-family: system-ui, sans-serif; overflow: hidden; color: #fff; user-select: none; -webkit-user-select: none; }
+  canvas { display: block; touch-action: none; }
+  .hud { position: fixed; top: 10px; left: 10px; display: grid; gap: 4px; font-size: 13px; }
+  .hud .j { display: grid; grid-template-columns: 12px 92px 110px; align-items: center; gap: 6px; background: #0009; border-radius: 8px; padding: 3px 8px; }
+  .hud .j.ko { opacity: 0.45; text-decoration: line-through; }
+  .hud .p { width: 10px; height: 10px; border-radius: 50%; }
+  .hud .barre { height: 7px; background: #fff2; border-radius: 4px; overflow: hidden; }
+  .hud .barre i { display: block; height: 100%; background: #4ade80; }
+  .haut { position: fixed; top: 10px; right: 10px; text-align: right; display: grid; gap: 6px; justify-items: end; }
+  .haut .info { background: #0009; border-radius: 10px; padding: 6px 12px; font-weight: 700; }
+  .boost { width: 120px; height: 8px; background: #fff2; border-radius: 4px; overflow: hidden; }
+  .boost i { display: block; height: 100%; background: #22d3ee; }
+  .milieu { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none; }
+  .milieu div { font-size: 54px; font-weight: 900; text-shadow: 0 4px 20px #000c; text-align: center; }
+  .milieu small { display: block; font-size: 18px; font-weight: 600; opacity: 0.9; }
+  .boutons { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; }
+  .boutons button { border: 0; border-radius: 999px; padding: 9px 14px; background: #fffd; color: #111; font-weight: 700; cursor: pointer; }
+  .tactile { position: fixed; bottom: 60px; left: 0; right: 0; display: none; justify-content: space-between; padding: 0 14px; pointer-events: none; }
+  .tactile div { display: flex; gap: 10px; pointer-events: auto; }
+  .tactile button { width: 64px; height: 64px; border-radius: 50%; border: 2px solid #fff6; background: #0008; color: #fff; font-size: 24px; }
+  @media (pointer: coarse) { .tactile { display: flex; } }
+</style>
+<script type="importmap">{ "imports": { "three": "../vendor/three/three.min.js" } }</script>
+</head>
+<body>
+<div class="hud" id="hud"></div>
+<div class="haut">
+  <div class="info" id="info"></div>
+  <div class="boost"><i id="jauge"></i></div>
+</div>
+<div class="milieu"><div id="annonce"></div></div>
+<div class="tactile">
+  <div><button data-t="gauche">◀</button><button data-t="droite">▶</button></div>
+  <div><button data-t="boost">🚀</button><button data-t="frein">▼</button><button data-t="gaz">▲</button></div>
+</div>
+<div class="boutons">
+  <button id="rejouer">↻ Rejouer</button>
+  <button id="vue">🌋 Vue du volcan</button>
+</div>
+<script type="module">
+import * as THREE from "three";
+import { construireVoiture } from "../src/rendu/carrosserie.js";
+import { preparerReflets } from "../src/rendu/reflets.js";
+
+const params = new URLSearchParams(location.search);
+const NB_ROBOTS = Math.min(5, Math.max(1, +(params.get("robots") ?? 5)));
+const NB_TOUPIES = Math.min(6, Math.max(0, +(params.get("toupies") ?? 3)));
+const MON_MODELE = ["citadine", "berline", "sportive"].includes(params.get("modele")) ? params.get("modele") : "berline";
+
+// ------------------------------------------------------------ le volcan --
+// Agrandi, comme sur le concept : un grand cratère de roche à facettes, une
+// douve de lave tout autour de l'arène, quatre ponts en croix qui y mènent,
+// des tribunes en gradins, et au fond la cuvette de combat, en anneaux,
+// avec un tourbillon de lave au centre (la bouche de la cheminée de l'avion).
+const A = { rayon: 12, fond: 9, mur: 10, vortex: 1.9 }; // fond = hauteur du centre de l'arène
+const LIMITE = 11.6; // le centre d'une voiture ne va pas plus loin
+const T = { r0: 12.7, r1: 19, marches: 6 }; // les tribunes
+const LAVE = { r0: 19, r1: 25.5, y: A.fond + 3 }; // la douve
+const V = { bord: 31, haut: A.fond + 13, pied: 58 }; // le cratère et le cône
+const PORTES = [0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2]; // les quatre ponts
+// La hauteur du sol de l'arène à r du centre : le creux du tourbillon, une
+// cuvette douce, puis un virage relevé tout autour (on peut y rouler).
+function hauteur(r) {
+  const k = Math.min(r, A.rayon);
+  let y = A.fond + 1.4 * (k / A.mur) ** 2 + (k > A.mur ? 4 * ((k - A.mur) / 2) ** 2 : 0);
+  if (k < A.vortex) y -= 0.35 * (1 - k / A.vortex) ** 2;
+  return y;
+}
+function pente(r) {
+  const k = Math.min(r, A.rayon);
+  let p = (2 * 1.4 * k) / (A.mur * A.mur) + (k > A.mur ? 2 * (k - A.mur) : 0);
+  if (k < A.vortex) p += (0.7 / A.vortex) * (1 - k / A.vortex);
+  return p;
+}
+const HAUT_PISTE = hauteur(A.rayon); // le haut du virage relevé = le niveau des ponts
+
+const moteur = new THREE.WebGLRenderer({ antialias: true });
+moteur.setPixelRatio(Math.min(devicePixelRatio, 2));
+moteur.setSize(innerWidth, innerHeight);
+moteur.shadowMap.enabled = true;
+document.body.appendChild(moteur.domElement);
+preparerReflets(moteur);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x6fa6c9);
+scene.fog = new THREE.Fog(0x8fb3c9, 110, 320);
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 600);
+scene.add(new THREE.HemisphereLight(0xcfe6ff, 0x6a3a22, 1.25));
+const soleil = new THREE.DirectionalLight(0xfff1d6, 2.1);
+soleil.position.set(18, 50, 12);
+soleil.castShadow = true;
+Object.assign(soleil.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 10, far: 90 });
+soleil.shadow.mapSize.set(2048, 2048);
+soleil.target.position.set(0, A.fond, 0);
+scene.add(soleil, soleil.target);
+// La lueur de la lave, par en dessous et tout autour.
+const lueur = new THREE.PointLight(0xff6a1f, 55, 22, 1.6);
+lueur.position.set(0, A.fond + 1.2, 0);
+scene.add(lueur);
+for (const a of PORTES) {
+  const l = new THREE.PointLight(0xff5a10, 40, 26, 1.5);
+  l.position.set(Math.cos(a + Math.PI / 4) * 22, LAVE.y + 2, Math.sin(a + Math.PI / 4) * 22);
+  scene.add(l);
+}
+
+// Un petit bruit déterministe (pour les facettes de la roche).
+const bruit = (x, y, z) => {
+  const s = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43758.5453;
+  return s - Math.floor(s);
+};
+const toile = (l, h, dessiner) => {
+  const c = document.createElement("canvas");
+  c.width = l;
+  c.height = h;
+  dessiner(c.getContext("2d"), l, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+};
+
+// La mer et l'île (pour l'échelle).
+{
+  const mer = new THREE.Mesh(new THREE.CircleGeometry(500, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x2f9fc4, roughness: 0.35 }));
+  mer.position.y = -0.3;
+  const sable = new THREE.Mesh(new THREE.CircleGeometry(V.pied + 14, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xe8d6a3, roughness: 1 }));
+  sable.position.y = -0.1;
+  const herbe = new THREE.Mesh(new THREE.CircleGeometry(V.pied + 9, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x7fb85a, roughness: 1 }));
+  scene.add(mer, sable, herbe);
+}
+
+// La lave : une croûte sombre en cellules, des fissures orange qui brillent.
+const texLave = toile(512, 512, (g, l, h) => {
+  g.fillStyle = "#ff7a14";
+  g.fillRect(0, 0, l, h);
+  // Des plaques de croûte (des polygones sombres), les fissures entre elles.
+  const pas = 64;
+  for (let i = -1; i <= l / pas; i++) for (let j = -1; j <= h / pas; j++) {
+    const cx = (i + 0.5 + (bruit(i, j, 1) - 0.5) * 0.9) * pas, cy = (j + 0.5 + (bruit(i, j, 2) - 0.5) * 0.9) * pas;
+    const v = 22 + bruit(i, j, 3) * 34;
+    g.fillStyle = `rgb(${v + 20},${v * 0.42},${v * 0.25})`;
+    g.beginPath();
+    for (let a = 0; a < 7; a++) {
+      const ang = (a / 7) * Math.PI * 2 + bruit(i, j, 4) * 3, rr = pas * (0.3 + bruit(i, j, a + 5) * 0.28);
+      g[a ? "lineTo" : "moveTo"](cx + Math.cos(ang) * rr, cy + Math.sin(ang) * rr);
+    }
+    g.fill();
+  }
+});
+texLave.wrapS = texLave.wrapT = THREE.RepeatWrapping;
+texLave.repeat.set(3, 3);
+const matLave = new THREE.MeshStandardMaterial({ map: texLave, emissiveMap: texLave, emissive: 0xffffff, emissiveIntensity: 1.1, roughness: 0.9, side: THREE.DoubleSide });
+const matLaveVive = new THREE.MeshStandardMaterial({ color: 0xff7a1a, emissive: 0xff5a00, emissiveIntensity: 2.2, roughness: 0.6, side: THREE.DoubleSide });
+
+// Le cratère et le cône : roche à facettes (low-poly), cendre en haut.
+function cratere() {
+  const p = [];
+  // De la douve, la paroi intérieure monte jusqu'au bord, puis le flanc
+  // extérieur redescend jusqu'à l'herbe.
+  for (let k = 0; k <= 8; k++) p.push(new THREE.Vector2(LAVE.r1 - 0.5 + (V.bord - LAVE.r1) * (k / 8) ** 1.6, LAVE.y - 0.4 + (V.haut - LAVE.y + 0.4) * (k / 8) ** 0.8));
+  p.push(new THREE.Vector2(V.bord + 1.5, V.haut + 0.6));
+  for (let k = 1; k <= 10; k++) p.push(new THREE.Vector2(V.bord + 1.5 + (V.pied - V.bord - 1.5) * (k / 10), (V.haut + 0.6) * (1 - k / 10) ** 1.35));
+  const geo = new THREE.LatheGeometry(p, 56);
+  const pos = geo.attributes.position;
+  const col = [];
+  const roche = new THREE.Color(0x6b5546), sombre = new THREE.Color(0x3b302b), herbe = new THREE.Color(0x6f9e4c);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const r = Math.hypot(x, z);
+    // Facettes : on pousse chaque sommet un peu (même bruit sur la couture).
+    const n = bruit(Math.round(x * 3), Math.round(y * 3), Math.round(z * 3)) - 0.5;
+    const k = 1 + n * (y > 1 ? 0.035 : 0.01);
+    pos.setX(i, x * k);
+    pos.setZ(i, z * k);
+    pos.setY(i, y + n * (y > 1 && y < V.haut ? 0.8 : 0));
+    const h = y / V.haut;
+    const c = r > V.bord + 1 && h < 0.12 ? herbe.clone().lerp(roche, h / 0.12) : roche.clone().lerp(sombre, Math.min(1, Math.max(0, (h - 0.5) * 1.6)));
+    c.multiplyScalar(0.85 + bruit(i, 2, 3) * 0.3);
+    col.push(c.r, c.g, c.b);
+  }
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  const plat = geo.toNonIndexed();
+  plat.computeVertexNormals();
+  const m = new THREE.Mesh(plat, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true, side: THREE.DoubleSide }));
+  m.receiveShadow = true;
+  return m;
+}
+scene.add(cratere());
+
+// Une coulée de lave qui suit la roche, de (r0, y0) à (r1, y1) à l'angle a.
+function coulee(a, pts, largeur) {
+  const geo = new THREE.BufferGeometry();
+  const pos = [];
+  const uv = [];
+  const idx = [];
+  const n = { x: -Math.sin(a), z: Math.cos(a) };
+  pts.forEach(([r, y], i) => {
+    const w = largeur * (0.7 + 0.5 * bruit(a, i, 1));
+    for (const s of [-1, 1]) {
+      pos.push(Math.cos(a) * r + n.x * s * w, y, Math.sin(a) * r + n.z * s * w);
+      uv.push((s + 1) / 2, i / 3);
+    }
+    if (i) idx.push(2 * i - 2, 2 * i - 1, 2 * i, 2 * i - 1, 2 * i + 1, 2 * i);
+  });
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return new THREE.Mesh(geo, matLaveVive);
+}
+// Les coulées : sur la paroi intérieure (elles tombent dans la douve) et
+// sur le flanc (vers la mer), en croix et en diagonales, comme le concept.
+for (let k = 0; k < 8; k++) {
+  const a = (k * Math.PI) / 4 + Math.PI / 8 + (bruit(k, 1, 1) - 0.5) * 0.3;
+  const dedans = [];
+  for (let j = 0; j <= 8; j++) {
+    const t = j / 8;
+    dedans.push([LAVE.r1 - 0.5 + (V.bord - LAVE.r1) * t ** 1.6 - 1.3, LAVE.y - 0.4 + (V.haut - LAVE.y + 0.4) * t ** 0.8 + 0.9]);
+  }
+  scene.add(coulee(a, dedans.reverse(), 0.6 + bruit(k, 2, 2) * 0.5));
+  if (k % 2 === 0) {
+    const dehors = [];
+    for (let j = 0; j <= 10; j++) {
+      const t = j / 10;
+      dehors.push([V.bord + 2 + (V.pied - V.bord - 2) * t, (V.haut + 0.6) * (1 - t) ** 1.35 + 1.1]);
+    }
+    scene.add(coulee(a + 0.25, dehors, 1.1 + t0(k)));
+  }
+}
+function t0(k) { return bruit(k, 4, 4) * 0.6; }
+
+// La douve de lave, sous les ponts.
+const douve = new THREE.Mesh(new THREE.RingGeometry(LAVE.r0 - 0.5, LAVE.r1 + 0.5, 80, 2).rotateX(-Math.PI / 2), matLave);
+douve.position.y = LAVE.y;
+scene.add(douve);
+
+// Les tribunes : des gradins en arcs entre les quatre portes, un mur du
+// fond, des piliers, et du public (de petits blocs de couleur).
+function tribunes() {
+  const g = new THREE.Group();
+  const beton = new THREE.MeshStandardMaterial({ color: 0x9aa0a8, roughness: 0.85, flatShading: true, side: THREE.DoubleSide });
+  const sieges = new THREE.MeshStandardMaterial({ color: 0x5a6f8c, roughness: 0.7, flatShading: true, side: THREE.DoubleSide });
+  const sombre = new THREE.MeshStandardMaterial({ color: 0x5b6068, roughness: 0.9, flatShading: true, side: THREE.DoubleSide });
+  const trou = 0.17; // la demi-ouverture d'une porte (rad)
+  const pas = (T.r1 - T.r0) / T.marches;
+  const public_ = [];
+  for (const a0 of PORTES) {
+    const debut = a0 + trou, long = Math.PI / 2 - 2 * trou;
+    // LatheGeometry tourne autour de y à partir de +z : on décale l'angle.
+    const phi = Math.PI / 2 - debut - long;
+    for (let m = 0; m < T.marches; m++) {
+      const r = T.r0 + m * pas;
+      const y = HAUT_PISTE + 0.4 + m * 0.75;
+      const marche = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(r, y - 0.75 - (m ? 0 : 3)), new THREE.Vector2(r, y), new THREE.Vector2(r + pas, y)], 22, phi, long), m % 2 ? beton : sieges);
+      marche.receiveShadow = true;
+      g.add(marche);
+      // Le public sur cette marche.
+      for (let s = 0; s < 22; s++) {
+        if (bruit(m, s, a0) < 0.35) continue;
+        const a = debut + (s + 0.5) * (long / 22);
+        public_.push([Math.cos(a) * (r + pas * 0.55), y + 0.25, Math.sin(a) * (r + pas * 0.55), bruit(s, m, a0)]);
+      }
+    }
+    // Le mur du fond, jusqu'à la lave.
+    const yHaut = HAUT_PISTE + 0.4 + (T.marches - 1) * 0.75;
+    g.add(new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(T.r1, LAVE.y - 1), new THREE.Vector2(T.r1, yHaut + 1.2)], 22, phi, long), sombre));
+    // Piliers : deux par arc, et aux portes.
+    for (const a of [debut, debut + long / 3, debut + (2 * long) / 3, debut + long]) {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(0.7, yHaut - HAUT_PISTE + 2, T.r1 - T.r0 + 0.4), sombre);
+      p.position.set(Math.cos(a) * (T.r0 + T.r1) / 2, (yHaut + HAUT_PISTE) / 2 + 0.6, Math.sin(a) * (T.r0 + T.r1) / 2);
+      p.rotation.y = -a;
+      p.castShadow = true;
+      g.add(p);
+    }
+    // Le muret du bord de piste, avec son néon bleu.
+    const muret = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(A.rayon + 0.25, HAUT_PISTE - 0.5), new THREE.Vector2(A.rayon + 0.25, HAUT_PISTE + 0.9), new THREE.Vector2(T.r0, HAUT_PISTE + 0.9)], 22, phi, long), sombre);
+    g.add(muret);
+    const neon = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(A.rayon + 0.2, HAUT_PISTE + 0.78), new THREE.Vector2(A.rayon + 0.2, HAUT_PISTE + 0.9)], 22, phi, long), new THREE.MeshBasicMaterial({ color: 0x38d9ff, side: THREE.DoubleSide }));
+    g.add(neon);
+  }
+  // Le public : un seul maillage instancié.
+  const geo = new THREE.BoxGeometry(0.32, 0.5, 0.32);
+  const foule = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.8 }), public_.length);
+  const palette = [0xff5a5a, 0xffd23a, 0x4ade80, 0x38bdf8, 0xf472b6, 0xffffff, 0xfb923c, 0xa78bfa];
+  const m4 = new THREE.Matrix4();
+  public_.forEach(([x, y, z, b], i) => {
+    m4.makeTranslation(x, y, z);
+    foule.setMatrixAt(i, m4);
+    foule.setColorAt(i, new THREE.Color(palette[Math.floor(b * palette.length)]));
+  });
+  g.add(foule);
+  g.userData.foule = { mesh: foule, pts: public_ };
+  return g;
+}
+const gradins = tribunes();
+scene.add(gradins);
+
+// Les quatre ponts en croix (route à bords néon, piles dans la lave), leur
+// tunnel dans la roche, et le portail néon qui ferme l'arène au départ.
+const portails = [];
+function ponts() {
+  const g = new THREE.Group();
+  const route = new THREE.MeshStandardMaterial({ color: 0x3a3e46, roughness: 0.8 });
+  const pile = new THREE.MeshStandardMaterial({ color: 0x5b6068, roughness: 0.9, flatShading: true });
+  const bleu = new THREE.MeshBasicMaterial({ color: 0x38d9ff });
+  const noir = new THREE.MeshStandardMaterial({ color: 0x0c0d10, roughness: 1 });
+  PORTES.forEach((a, k) => {
+    const p = new THREE.Group();
+    const long = LAVE.r1 + 3 - A.rayon;
+    const tablier = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.5, long), route);
+    tablier.position.set(0, HAUT_PISTE - 0.25, A.rayon + long / 2);
+    tablier.receiveShadow = true;
+    p.add(tablier);
+    for (const s of [-1, 1]) {
+      const bord = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.45, long), pile);
+      bord.position.set(s * 2.4, HAUT_PISTE + 0.2, A.rayon + long / 2);
+      const n = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, long), bleu);
+      n.position.set(s * 2.25, HAUT_PISTE + 0.44, A.rayon + long / 2);
+      p.add(bord, n);
+    }
+    for (const z of [LAVE.r0 + 1.5, (LAVE.r0 + LAVE.r1) / 2 + 1, LAVE.r1 - 0.5]) {
+      const c = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.9, HAUT_PISTE - LAVE.y + 0.5, 7), pile);
+      c.position.set(0, (HAUT_PISTE + LAVE.y) / 2 - 0.4, z);
+      p.add(c);
+    }
+    // Le tunnel dans la roche, au bout du pont.
+    const tunnel = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 2.8, 4, 16, 1, true, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2), pile);
+    tunnel.position.set(0, HAUT_PISTE, LAVE.r1 + 3);
+    const fond = new THREE.Mesh(new THREE.CircleGeometry(2.75, 16, 0, Math.PI), noir);
+    fond.position.set(0, HAUT_PISTE, LAVE.r1 + 4.9);
+    fond.rotation.y = Math.PI;
+    p.add(tunnel, fond);
+    // Le portail : un anneau néon debout, bleu ou violet, et son champ de force.
+    const couleur = k % 2 ? 0xc04bff : 0x38d9ff;
+    const anneau = new THREE.Mesh(new THREE.TorusGeometry(2.35, 0.16, 10, 40), new THREE.MeshBasicMaterial({ color: couleur }));
+    anneau.position.set(0, HAUT_PISTE + 2.2, A.rayon + 0.9);
+    const champ = new THREE.Mesh(new THREE.CircleGeometry(2.3, 32), new THREE.MeshBasicMaterial({ color: couleur, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+    champ.position.copy(anneau.position);
+    p.add(anneau, champ);
+    portails.push({ anneau, champ });
+    // L'orientation : le pont part vers l'extérieur à l'angle a.
+    p.rotation.y = Math.PI / 2 - a;
+    g.add(p);
+  });
+  return g;
+}
+scene.add(ponts());
+
+// Les projecteurs sur le haut des tribunes.
+{
+  const mat = new THREE.MeshStandardMaterial({ color: 0x2b2f36, metalness: 0.6, roughness: 0.4 });
+  const ampoule = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff2c8, emissiveIntensity: 2.2 });
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2 + Math.PI / 4 / 2 + 0.25;
+    const p = new THREE.Group();
+    const y0 = HAUT_PISTE + 0.4 + (T.marches - 1) * 0.75;
+    const mat1 = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 7, 6), mat);
+    mat1.position.y = 3.5;
+    const tete = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.9, 0.25), ampoule);
+    tete.position.set(0, 7, 0.15);
+    tete.rotation.x = 0.55;
+    const grille = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.0, 0.2), mat);
+    grille.position.set(0, 7.02, -0.04);
+    grille.rotation.x = 0.55;
+    p.add(mat1, grille, tete);
+    p.position.set(Math.cos(a) * (T.r1 - 0.4), y0, Math.sin(a) * (T.r1 - 0.4));
+    p.lookAt(0, p.position.y, 0);
+    scene.add(p);
+  }
+}
+
+// Le sol de l'arène, en anneaux : la bordure de plaques autour du
+// tourbillon, l'anneau des grilles de lave (douze panneaux qui brillent),
+// puis la piste relevée, grise, aux bords néon.
+const R_SOL = A.rayon + 0.3;
+function dessinerSol(g, l, lueur) {
+  const c = l / 2, k = c / R_SOL;
+  const anneau = (r0, r1, couleur) => {
+    g.fillStyle = couleur;
+    g.beginPath();
+    g.arc(c, c, r1 * k, 0, Math.PI * 2);
+    g.arc(c, c, r0 * k, 0, Math.PI * 2, true);
+    g.fill();
+  };
+  const secteur = (r0, r1, a0, a1, couleur) => {
+    g.fillStyle = couleur;
+    g.beginPath();
+    g.arc(c, c, r1 * k, a0, a1);
+    g.arc(c, c, r0 * k, a1, a0, true);
+    g.fill();
+  };
+  g.fillStyle = lueur ? "#000" : "#444850";
+  g.fillRect(0, 0, l, l);
+  if (!lueur) {
+    anneau(A.vortex, 2.4, "#8d939b"); // la margelle
+    anneau(2.4, 5.0, "#5d636c"); // les plaques
+    anneau(5.0, 5.3, "#9aa0a8");
+    anneau(8.7, 9.1, "#9aa0a8");
+    anneau(9.1, R_SOL, "#4a4e56"); // la piste relevée
+    // Joints des plaques.
+    g.strokeStyle = "#3b4047";
+    g.lineWidth = 3;
+    for (let s = 0; s < 12; s++) {
+      const a = (s / 12) * Math.PI * 2;
+      g.beginPath();
+      g.moveTo(c + Math.cos(a) * 2.4 * k, c + Math.sin(a) * 2.4 * k);
+      g.lineTo(c + Math.cos(a) * 5 * k, c + Math.sin(a) * 5 * k);
+      g.stroke();
+    }
+    g.beginPath();
+    g.arc(c, c, 3.7 * k, 0, Math.PI * 2);
+    g.stroke();
+    // Rayures de la piste.
+    for (let s = 0; s < 1400; s++) {
+      g.fillStyle = `rgba(255,255,255,${bruit(s, 1, 9) * 0.05})`;
+      const a = bruit(s, 2, 9) * Math.PI * 2, r = (9.2 + bruit(s, 3, 9) * 3) * k;
+      g.fillRect(c + Math.cos(a) * r, c + Math.sin(a) * r, 6, 2);
+    }
+  }
+  // L'anneau des grilles : 12 panneaux orange, séparés par des rayons gris.
+  for (let s = 0; s < 12; s++) {
+    const a0 = (s / 12) * Math.PI * 2 + 0.06, a1 = ((s + 1) / 12) * Math.PI * 2 - 0.06;
+    if (!lueur) secteur(5.3, 8.7, a0 - 0.06, a0, "#8d939b");
+    secteur(5.55, 8.45, a0 + 0.03, a1 - 0.03, lueur ? "#ff6a10" : "#ff8a2a");
+    // Les barreaux de la grille.
+    g.strokeStyle = lueur ? "#000" : "#2a1a12";
+    g.lineWidth = 5;
+    for (let b = 1; b < 7; b++) {
+      const r = (5.55 + (b * (8.45 - 5.55)) / 7) * k;
+      g.beginPath();
+      g.arc(c, c, r, a0 + 0.03, a1 - 0.03);
+      g.stroke();
+    }
+  }
+  // Les néons de la piste.
+  g.strokeStyle = lueur ? "#38d9ff" : "#7fe9ff";
+  g.lineWidth = 6;
+  for (const r of [9.25, 11.95]) {
+    g.beginPath();
+    g.arc(c, c, r * k, 0, Math.PI * 2);
+    g.stroke();
+  }
+  g.lineWidth = 4;
+  g.setLineDash([26, 30]);
+  g.beginPath();
+  g.arc(c, c, 10.6 * k, 0, Math.PI * 2);
+  g.strokeStyle = lueur ? "#000" : "#cfd3d8";
+  g.stroke();
+  g.setLineDash([]);
+}
+function solArene() {
+  const geo = new THREE.RingGeometry(A.vortex - 0.02, R_SOL, 120, 48).rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position;
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i);
+    pos.setY(i, hauteur(Math.hypot(x, z)));
+    uv.setXY(i, 0.5 + x / (2 * R_SOL), 0.5 - z / (2 * R_SOL));
+  }
+  geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+    map: toile(2048, 2048, (g, l) => dessinerSol(g, l, false)),
+    emissiveMap: toile(1024, 1024, (g, l) => dessinerSol(g, l, true)),
+    emissive: 0xffffff, emissiveIntensity: 1.1, roughness: 0.6, metalness: 0.2,
+  }));
+  m.receiveShadow = true;
+  return m;
+}
+scene.add(solArene());
+
+// Le tourbillon de lave au centre : il tourne, il brûle (et c'est la bouche
+// de la cheminée : l'avion en jaillit à la fin de la course).
+const texSpirale = toile(512, 512, (g, l) => {
+  const c = l / 2;
+  const grad = g.createRadialGradient(c, c, 0, c, c, c);
+  grad.addColorStop(0, "#fff3b0");
+  grad.addColorStop(0.25, "#ffb02a");
+  grad.addColorStop(0.7, "#e2470e");
+  grad.addColorStop(1, "#6b1606");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, l, l);
+  g.lineCap = "round";
+  for (let bras = 0; bras < 4; bras++) {
+    g.strokeStyle = bras % 2 ? "rgba(90,14,4,0.75)" : "rgba(255,230,140,0.75)";
+    g.lineWidth = 16;
+    g.beginPath();
+    for (let t = 0; t < 1; t += 0.02) {
+      const a = bras * (Math.PI / 2) + t * 5.5;
+      const r = 20 + t * (c - 26);
+      g[t ? "lineTo" : "moveTo"](c + Math.cos(a) * r, c + Math.sin(a) * r);
+    }
+    g.stroke();
+  }
+});
+const tourbillon = new THREE.Mesh(new THREE.CircleGeometry(A.vortex + 0.05, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: texSpirale, emissiveMap: texSpirale, emissive: 0xffffff, emissiveIntensity: 1.6 }));
+{
+  const pos = tourbillon.geometry.attributes.position;
+  for (let i = 0; i < pos.count; i++) pos.setY(i, hauteur(Math.hypot(pos.getX(i), pos.getZ(i))) + 0.02);
+}
+scene.add(tourbillon);
+
+// ----------------------------------------------------------- particules --
+// Étincelles (chocs) et fumée (voitures abîmées), dans deux petits stocks.
+const etincelles = (() => {
+  const N = 240;
+  const pos = new Float32Array(N * 3);
+  const vit = new Float32Array(N * 3);
+  const vie = new Float32Array(N);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffd27a, size: 0.16, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  pts.frustumCulled = false;
+  scene.add(pts);
+  let i0 = 0;
+  return {
+    lancer(x, y, z, n, force = 6, couleur = null) {
+      for (let k = 0; k < n; k++) {
+        const i = i0++ % N;
+        pos.set([x, y, z], i * 3);
+        vit.set([(Math.random() - 0.5) * force, Math.random() * force * 0.8, (Math.random() - 0.5) * force], i * 3);
+        vie[i] = 0.4 + Math.random() * 0.4;
+      }
+    },
+    animer(dt) {
+      for (let i = 0; i < N; i++) {
+        if (vie[i] <= 0) { pos[i * 3 + 1] = -99; continue; }
+        vie[i] -= dt;
+        vit[i * 3 + 1] -= 14 * dt;
+        for (let a = 0; a < 3; a++) pos[i * 3 + a] += vit[i * 3 + a] * dt;
+      }
+      geo.attributes.position.needsUpdate = true;
+    },
+  };
+})();
+const fumee = (() => {
+  const c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const g = c.getContext("2d");
+  const grad = g.createRadialGradient(32, 32, 2, 32, 32, 32);
+  grad.addColorStop(0, "rgba(255,255,255,0.9)");
+  grad.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(c);
+  const stock = [];
+  for (let k = 0; k < 110; k++) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: 0x333333, transparent: true, depthWrite: false, opacity: 0 }));
+    s.userData.vie = 0;
+    scene.add(s);
+    stock.push(s);
+  }
+  let i0 = 0;
+  return {
+    lancer(x, y, z, noir, taille = 0.6) {
+      const s = stock[i0++ % stock.length];
+      s.position.set(x + (Math.random() - 0.5) * 0.4, y, z + (Math.random() - 0.5) * 0.4);
+      s.material.color.setHex(noir ? 0x222222 : 0x9a9a9a);
+      s.userData.vie = 1;
+      s.scale.setScalar(taille);
+      s.userData.monte = taille > 1 ? 3.5 : 1.6;
+    },
+    animer(dt) {
+      for (const s of stock) {
+        if (s.userData.vie <= 0) { s.material.opacity = 0; continue; }
+        s.userData.vie -= dt * 0.7;
+        s.position.y += dt * s.userData.monte;
+        s.scale.multiplyScalar(1 + dt * 1.1);
+        s.material.opacity = 0.55 * s.userData.vie;
+      }
+    },
+  };
+})();
+
+// --------------------------------------------------------------- toupies --
+// Des toupies d'acier (génériques) : une pointe, un disque d'attaque à
+// quatre lames, un cœur lumineux. Elles tournent, glissent vers le fond de la
+// cuvette et chassent la voiture la plus proche.
+function construireToupie(couleur) {
+  const g = new THREE.Group();
+  const acier = new THREE.MeshStandardMaterial({ color: 0xb9c0c9, metalness: 0.9, roughness: 0.25 });
+  const sombre = new THREE.MeshStandardMaterial({ color: 0x2a2e35, metalness: 0.7, roughness: 0.4 });
+  const vive = new THREE.MeshStandardMaterial({ color: couleur, emissive: couleur, emissiveIntensity: 1.2 });
+  const pointe = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.55, 16).rotateX(Math.PI), sombre);
+  pointe.position.y = 0.28;
+  const disque = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.75, 0.22, 28), acier);
+  disque.position.y = 0.66;
+  const anneau = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.07, 8, 32).rotateX(Math.PI / 2), vive);
+  anneau.position.y = 0.79;
+  const coeur = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), vive);
+  coeur.position.y = 0.78;
+  g.add(pointe, disque, anneau, coeur);
+  for (let k = 0; k < 4; k++) {
+    const lame = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.16, 0.2), acier);
+    const a = (k * Math.PI) / 2;
+    lame.position.set(Math.cos(a) * 0.98, 0.66, Math.sin(a) * 0.98);
+    lame.rotation.y = -a + 0.6;
+    g.add(lame);
+  }
+  const halo = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.4, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: couleur, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }));
+  halo.position.y = 0.05;
+  g.add(halo);
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
+
+// --------------------------------------------------------------- voitures --
+const COULEURS = ["#22d3ee", "#ff3fd8", "#facc15", "#4ade80", "#fb923c", "#a78bfa"];
+const NOMS = ["Toi", "Rouille", "Bielle", "Turbo", "Piston", "Durite"];
+const RAYON_V = 0.62; // deux cercles par voiture, à ±0,62 m du centre
+const VIE = 100;
+let voitures = [];
+let toupies = [];
+let temps = 0;
+let etat = "intro"; // intro, decompte, jeu, fin
+let tEtat = 0;
+let vueVolcan = params.get("vue") === "volcan";
+
+function nouvelleVoiture(i, n) {
+  const modele = i === 0 ? MON_MODELE : ["citadine", "berline", "sportive"][(i * 7) % 3];
+  const g = construireVoiture(modele, { leger: i !== 0 });
+  const u = g.userData;
+  const a = (i / n) * Math.PI * 2 + 0.3;
+  const r = 8.4;
+  const groupe = new THREE.Group();
+  groupe.add(g);
+  const halo = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.35, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: COULEURS[i], transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }));
+  halo.position.y = 0.04;
+  groupe.add(halo);
+  // La barre de vie au-dessus.
+  const c = document.createElement("canvas");
+  c.width = 128;
+  c.height = 20;
+  const tex = new THREE.CanvasTexture(c);
+  const barre = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+  barre.scale.set(1.6, 0.25, 1);
+  barre.position.y = 2.1;
+  barre.renderOrder = 9;
+  groupe.add(barre);
+  scene.add(groupe);
+  return {
+    i, nom: NOMS[i], couleur: COULEURS[i], modele, groupe, g, u, halo, barre, tex, c,
+    x: Math.cos(a) * r, z: Math.sin(a) * r, vx: 0, vz: 0, cap: Math.atan2(-Math.cos(a), -Math.sin(a)),
+    vie: VIE, vieAffichee: -1, boost: 1, enBoost: 0, ko: false, recul: 0, bloque: 0, cible: null, tCible: 0,
+    entrees: { gaz: false, frein: false, dir: 0, boost: false }, dernierChoc: new Map(), choc: 0, vf: 0,
+  };
+}
+function dessinerVie(v) {
+  const k = Math.max(0, Math.round(v.vie));
+  if (k === v.vieAffichee) return;
+  v.vieAffichee = k;
+  const g = v.c.getContext("2d");
+  g.clearRect(0, 0, 128, 20);
+  g.fillStyle = "#000a";
+  g.fillRect(0, 0, 128, 20);
+  g.fillStyle = k > 50 ? "#4ade80" : k > 25 ? "#facc15" : "#ef4444";
+  g.fillRect(3, 3, (122 * k) / VIE, 14);
+  v.tex.needsUpdate = true;
+}
+function abimer(v, degats, x, y, z) {
+  if (v.ko || etat !== "jeu" || degats <= 0) return;
+  v.vie -= degats;
+  v.choc = 0.25;
+  if (v.vie <= 0) {
+    v.vie = 0;
+    v.ko = true;
+    etincelles.lancer(v.x, hauteur(Math.hypot(v.x, v.z)) + 0.8, v.z, 40, 10);
+    // L'épave : tout noircit (les matériaux de chaque voiture sont à elle).
+    v.g.traverse((o) => {
+      if (!o.isMesh) return;
+      const liste = Array.isArray(o.material) ? o.material : [o.material];
+      const neufs = liste.map((m) => {
+        const c = m.clone();
+        if (c.color) c.color.multiplyScalar(0.28);
+        if (c.emissive) c.emissiveIntensity = 0;
+        return c;
+      });
+      o.material = Array.isArray(o.material) ? neufs : neufs[0];
+    });
+    v.halo.visible = false;
+    if (v.i === 0) annoncer("💥 KO", `${placeDe(v)}e sur ${voitures.length}`, 2.5);
+  }
+}
+const vivants = () => voitures.filter((v) => !v.ko);
+const placeDe = (v) => vivants().length + 1;
+
+// ------------------------------------------------------------- physique --
+const avant = (cap) => ({ x: Math.sin(cap), z: Math.cos(cap) });
+function versLeCentre(x, z) {
+  const r = Math.hypot(x, z) || 1e-6;
+  return { r, nx: x / r, nz: z / r };
+}
+function rouler(v, dt) {
+  const e = v.ko ? { gaz: false, frein: false, dir: 0, boost: false } : v.entrees;
+  const f = avant(v.cap);
+  const d = { x: Math.cos(v.cap), z: -Math.sin(v.cap) };
+  let vf = v.vx * f.x + v.vz * f.z;
+  let vl = v.vx * d.x + v.vz * d.z;
+  // Boost : une poussée d'une seconde, qui se recharge en 4 s.
+  if (e.boost && v.boost >= 1 && v.enBoost <= 0) {
+    v.enBoost = 1;
+    v.boost = 0;
+  }
+  v.enBoost -= dt;
+  if (v.enBoost <= 0) v.boost = Math.min(1, v.boost + dt / 4);
+  const max = v.enBoost > 0 ? 25 : 17;
+  if (e.gaz) vf += (v.enBoost > 0 ? 30 : 13) * dt;
+  else if (e.frein) vf -= (vf > 0.5 ? 24 : 9) * dt;
+  else vf *= 1 - 0.7 * dt;
+  vf = Math.max(-7, Math.min(max, vf));
+  if (v.ko) vf *= 1 - 2.5 * dt;
+  vl *= Math.exp(-(v.ko ? 3 : 5.5) * dt); // l'adhérence (un peu de glisse)
+  const vitesse = Math.abs(vf);
+  v.cap += e.dir * 2.7 * dt * Math.min(1, vitesse / 4) * Math.sign(vf || 1) * (v.enBoost > 0 ? 0.75 : 1);
+  v.vf = vf;
+  v.vx = f.x * vf + d.x * vl;
+  v.vz = f.z * vf + d.z * vl;
+  // La cuvette : la pente ramène tout vers le centre.
+  const c = versLeCentre(v.x, v.z);
+  const g = 9.8 * Math.sin(Math.atan(pente(c.r)));
+  v.vx -= c.nx * g * dt;
+  v.vz -= c.nz * g * dt;
+  v.x += v.vx * dt;
+  v.z += v.vz * dt;
+  murs(v, 1);
+  // Le tourbillon brûle : on y perd de la vie, et il recrache vers le bord.
+  const rv = Math.hypot(v.x, v.z);
+  if (rv < A.vortex - 0.2 && etat === "jeu") {
+    abimer(v, 20 * dt);
+    v.vx += (v.x / (rv || 1)) * 9 * dt;
+    v.vz += (v.z / (rv || 1)) * 9 * dt;
+    if (Math.random() < 0.3) etincelles.lancer(v.x, hauteur(rv) + 0.3, v.z, 2, 3);
+  }
+}
+// Le mur du fond : on rebondit (et on s'abîme un peu si c'est violent).
+function murs(o, voiture) {
+  const c = versLeCentre(o.x, o.z);
+  const lim = voiture ? LIMITE : LIMITE - 0.2;
+  if (c.r <= lim) return;
+  o.x = c.nx * lim;
+  o.z = c.nz * lim;
+  const vr = o.vx * c.nx + o.vz * c.nz;
+  if (vr > 0) {
+    o.vx -= (voiture ? 1.35 : 1.9) * vr * c.nx;
+    o.vz -= (voiture ? 1.35 : 1.9) * vr * c.nz;
+    if (voiture && vr > 10) {
+      abimer(o, (vr - 10) * 0.6);
+      etincelles.lancer(o.x, hauteur(lim) + 0.5, o.z, 8, 5);
+    }
+  }
+}
+// Deux voitures se touchent : chacune est faite de deux cercles (avant et
+// arrière). Qui tape de l'avant fait mal ; qui prend sur le flanc prend cher.
+function cercles(v) {
+  const f = avant(v.cap);
+  return [
+    { x: v.x + f.x * 0.62, z: v.z + f.z * 0.62, avant: true },
+    { x: v.x - f.x * 0.62, z: v.z - f.z * 0.62, avant: false },
+  ];
+}
+function chocVoitures(a, b) {
+  let meilleur = null;
+  for (const ca of cercles(a)) for (const cb of cercles(b)) {
+    const dx = cb.x - ca.x, dz = cb.z - ca.z;
+    const d = Math.hypot(dx, dz);
+    if (d < RAYON_V * 2 && (!meilleur || d < meilleur.d)) meilleur = { d, dx, dz, ca, cb };
+  }
+  if (!meilleur) return;
+  const { d, ca, cb } = meilleur;
+  const nx = meilleur.dx / (d || 1e-6), nz = meilleur.dz / (d || 1e-6);
+  const recouvre = RAYON_V * 2 - d;
+  const ma = a.ko ? 1.6 : 1, mb = b.ko ? 1.6 : 1; // les épaves sont lourdes
+  a.x -= nx * recouvre * (mb / (ma + mb)); a.z -= nz * recouvre * (mb / (ma + mb));
+  b.x += nx * recouvre * (ma / (ma + mb)); b.z += nz * recouvre * (ma / (ma + mb));
+  const vn = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz;
+  if (vn >= 0) return;
+  const j = (-(1 + 0.35) * vn) / (1 / ma + 1 / mb);
+  a.vx -= (j / ma) * nx; a.vz -= (j / ma) * nz;
+  b.vx += (j / mb) * nx; b.vz += (j / mb) * nz;
+  const impact = -vn;
+  if (impact < 4) return;
+  // Qui attaque ? L'avant tourné vers l'autre.
+  const fa = avant(a.cap), fb = avant(b.cap);
+  const attA = ca.avant && fa.x * nx + fa.z * nz > 0.55;
+  const attB = cb.avant && -(fb.x * nx + fb.z * nz) > 0.55;
+  const base = (impact - 4) * 1.25;
+  abimer(a, base * (attA ? 0.35 : attB ? 1.6 : 1));
+  abimer(b, base * (attB ? 0.35 : attA ? 1.6 : 1));
+  // Le choc fait pivoter celui qui le prend sur le flanc.
+  if (attA && !attB) b.cap += (Math.random() < 0.5 ? -1 : 1) * Math.min(1.2, impact / 14);
+  if (attB && !attA) a.cap += (Math.random() < 0.5 ? -1 : 1) * Math.min(1.2, impact / 14);
+  const px = (ca.x + cb.x) / 2, pz = (ca.z + cb.z) / 2;
+  etincelles.lancer(px, hauteur(Math.hypot(px, pz)) + 0.6, pz, Math.min(30, 6 + impact * 1.5), 4 + impact * 0.3);
+  if (a.i === 0 || b.i === 0) secousse = Math.min(0.6, impact / 30);
+}
+// Une toupie frappe une voiture : grosse poussée, gros dégâts.
+function chocToupie(t, v) {
+  const dx = v.x - t.x, dz = v.z - t.z;
+  const d = Math.hypot(dx, dz);
+  if (d > 1.0 + 0.95) {
+    // l'arrière de la voiture aussi
+    const c = cercles(v)[1];
+    if (Math.hypot(c.x - t.x, c.z - t.z) > 1.0 + RAYON_V) return;
+  }
+  const nx = dx / (d || 1e-6), nz = dz / (d || 1e-6);
+  const recouvre = Math.max(0, 1.95 - d);
+  v.x += nx * recouvre; v.z += nz * recouvre;
+  const vn = (v.vx - t.vx) * nx + (v.vz - t.vz) * nz;
+  if (vn > 2) return; // déjà en train de s'éloigner
+  const dernier = v.dernierChoc.get(t) ?? -9;
+  const force = 11 + Math.max(0, -vn) * 0.5;
+  v.vx += nx * force; v.vz += nz * force;
+  t.vx -= nx * 3.5; t.vz -= nz * 3.5;
+  // L'élan de rotation de la toupie dévie la voiture sur le côté.
+  v.vx += -nz * 5 * t.sens; v.vz += nx * 5 * t.sens;
+  v.cap += t.sens * 1.4;
+  if (temps - dernier > 0.7) {
+    abimer(v, 9 + Math.max(0, -vn) * 0.4);
+    v.dernierChoc.set(t, temps);
+    etincelles.lancer(t.x + nx, hauteur(Math.hypot(t.x, t.z)) + 0.7, t.z + nz, 30, 9);
+    if (v.i === 0) secousse = 0.6;
+  }
+}
+function bougerToupie(t, dt) {
+  const c = versLeCentre(t.x, t.z);
+  const g = 9.8 * Math.sin(Math.atan(pente(c.r)));
+  t.vx -= c.nx * g * dt * 0.8;
+  t.vz -= c.nz * g * dt * 0.8;
+  // Elle chasse la voiture vivante la plus proche (de plus en plus vite).
+  let cible = null, dmin = 1e9;
+  for (const v of voitures) {
+    if (v.ko) continue;
+    const d = Math.hypot(v.x - t.x, v.z - t.z);
+    if (d < dmin) { dmin = d; cible = v; }
+  }
+  const rage = 1 + Math.min(1.5, temps / 60);
+  if (cible && etat === "jeu") {
+    t.vx += ((cible.x - t.x) / dmin) * 3.2 * rage * dt;
+    t.vz += ((cible.z - t.z) / dmin) * 3.2 * rage * dt;
+  }
+  // Une dérive de côté (la toupie « roule » sur sa pointe).
+  t.vx += -c.nz * t.sens * 1.2 * dt;
+  t.vz += c.nx * t.sens * 1.2 * dt;
+  const s = Math.hypot(t.vx, t.vz);
+  const max = 8.5 * rage;
+  if (s > max) { t.vx *= max / s; t.vz *= max / s; }
+  t.x += t.vx * dt;
+  t.z += t.vz * dt;
+  murs(t, 0);
+}
+function chocToupies(a, b) {
+  const dx = b.x - a.x, dz = b.z - a.z;
+  const d = Math.hypot(dx, dz);
+  if (d > 2) return;
+  const nx = dx / (d || 1e-6), nz = dz / (d || 1e-6);
+  a.x -= nx * (2 - d) / 2; a.z -= nz * (2 - d) / 2;
+  b.x += nx * (2 - d) / 2; b.z += nz * (2 - d) / 2;
+  const vn = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz;
+  if (vn >= 0) return;
+  a.vx += vn * nx * 1.1 - nx * 4; a.vz += vn * nz * 1.1 - nz * 4;
+  b.vx -= vn * nx * 1.1 - nx * 4; b.vz -= vn * nz * 1.1 - nz * 4;
+  etincelles.lancer((a.x + b.x) / 2, hauteur(Math.hypot(a.x, a.z)) + 0.7, (a.z + b.z) / 2, 26, 10);
+}
+
+// ---------------------------------------------------------------- robots --
+// Ils foncent sur la voiture la plus proche (en visant où elle va), boostent
+// quand ils sont alignés, évitent les toupies et reculent s'ils sont coincés.
+function piloterRobot(v, dt) {
+  const e = v.entrees;
+  v.tCible -= dt;
+  if (!v.cible || v.cible.ko || v.tCible <= 0) {
+    let best = null, dmin = 1e9;
+    for (const o of voitures) {
+      if (o === v || o.ko) continue;
+      const d = Math.hypot(o.x - v.x, o.z - v.z) * (o.i === 0 ? 0.85 : 1);
+      if (d < dmin) { dmin = d; best = o; }
+    }
+    v.cible = best;
+    v.tCible = 2 + Math.random() * 2;
+  }
+  if (!v.cible) { e.gaz = false; e.dir = 0; return; }
+  const t = v.cible;
+  const d = Math.hypot(t.x - v.x, t.z - v.z);
+  const avance = Math.min(0.8, d / 20);
+  let gx = t.x + t.vx * avance - v.x, gz = t.z + t.vz * avance - v.z;
+  // Fuir une toupie trop proche devant.
+  for (const tp of toupies) {
+    const dx = tp.x - v.x, dz = tp.z - v.z;
+    const dt2 = Math.hypot(dx, dz);
+    if (dt2 < 5) { gx -= (dx / dt2) * 9; gz -= (dz / dt2) * 9; }
+  }
+  const voulu = Math.atan2(gx, gz);
+  let ecart = voulu - v.cap;
+  ecart = Math.atan2(Math.sin(ecart), Math.cos(ecart));
+  if (v.recul > 0) {
+    v.recul -= dt;
+    e.gaz = false; e.frein = true; e.dir = -Math.sign(ecart);
+    return;
+  }
+  e.dir = Math.max(-1, Math.min(1, ecart * 2.2));
+  e.gaz = Math.abs(ecart) < 2.2;
+  e.frein = !e.gaz;
+  e.boost = Math.abs(ecart) < 0.2 && d < 11 && d > 3;
+  if (Math.abs(v.vf) < 1.2 && e.gaz) {
+    v.bloque += dt;
+    if (v.bloque > 1.2) { v.recul = 0.7; v.bloque = 0; }
+  } else v.bloque = 0;
+}
+
+// ---------------------------------------------------------------- entrées --
+const touches = new Set();
+addEventListener("keydown", (e) => { touches.add(e.key.toLowerCase()); if (e.key.startsWith("Arrow") || e.key === " ") e.preventDefault(); });
+addEventListener("keyup", (e) => touches.delete(e.key.toLowerCase()));
+const tactile = { gauche: false, droite: false, gaz: false, frein: false, boost: false };
+document.querySelectorAll(".tactile button").forEach((b) => {
+  const k = b.dataset.t;
+  const on = (x) => (e) => { e.preventDefault(); tactile[k] = x; };
+  b.addEventListener("pointerdown", on(true));
+  b.addEventListener("pointerup", on(false));
+  b.addEventListener("pointerleave", on(false));
+  b.addEventListener("pointercancel", on(false));
+});
+function lireJoueur(v) {
+  const t = (...k) => k.some((x) => touches.has(x));
+  v.entrees.gaz = t("arrowup", "z", "w") || tactile.gaz;
+  v.entrees.frein = t("arrowdown", "s") || tactile.frein;
+  v.entrees.dir = (t("arrowleft", "q", "a") || tactile.gauche ? 1 : 0) - (t("arrowright", "d") || tactile.droite ? 1 : 0);
+  v.entrees.boost = t("shift") || tactile.boost;
+}
+
+// ------------------------------------------------------------------- HUD --
+const hud = document.getElementById("hud");
+function majHud() {
+  hud.replaceChildren(...voitures.map((v) => {
+    const l = document.createElement("div");
+    l.className = "j" + (v.ko ? " ko" : "");
+    const p = document.createElement("span");
+    p.className = "p";
+    p.style.background = v.couleur;
+    const n = document.createElement("span");
+    n.textContent = `${v.nom}${v.i === 0 ? " 🎮" : ""}`;
+    const b = document.createElement("span");
+    b.className = "barre";
+    const i = document.createElement("i");
+    i.style.width = `${(100 * v.vie) / VIE}%`;
+    i.style.background = v.vie > 50 ? "#4ade80" : v.vie > 25 ? "#facc15" : "#ef4444";
+    b.append(i);
+    l.append(p, n, b);
+    return l;
+  }));
+}
+const annonceEl = document.getElementById("annonce");
+let tAnnonce = 0;
+function annoncer(texte, petit = "", duree = 1.4) {
+  annonceEl.textContent = texte;
+  if (petit) {
+    const s = document.createElement("small");
+    s.textContent = petit;
+    annonceEl.append(s);
+  }
+  tAnnonce = duree;
+}
+
+// ---------------------------------------------------------------- partie --
+function nouvellePartie() {
+  for (const v of voitures) scene.remove(v.groupe);
+  for (const t of toupies) scene.remove(t.groupe);
+  const n = NB_ROBOTS + 1;
+  voitures = Array.from({ length: n }, (_, i) => nouvelleVoiture(i, n));
+  toupies = Array.from({ length: NB_TOUPIES }, (_, k) => {
+    const a = (k / Math.max(1, NB_TOUPIES)) * Math.PI * 2;
+    const groupe = construireToupie([0xff3b3b, 0x3bb0ff, 0xb46bff, 0x5cff8a, 0xffc83b, 0xff6bd5][k]);
+    scene.add(groupe);
+    return { groupe, x: Math.cos(a) * 2.5, z: Math.sin(a) * 2.5, vx: -Math.sin(a) * 4, vz: Math.cos(a) * 4, sens: k % 2 ? 1 : -1, spin: 0 };
+  });
+  temps = 0;
+  etat = "intro";
+  tEtat = 0;
+  annonceEl.textContent = "";
+  majHud();
+}
+
+let secousse = 0;
+// Derrière la voiture, sans sortir de l'arène (plus haut contre le mur).
+function poursuite(v) {
+  const f = avant(camCap);
+  const y = hauteur(Math.hypot(v.x, v.z));
+  const pos = new THREE.Vector3(v.x - f.x * 6.2, y + 3.2, v.z - f.z * 6.2);
+  const r = Math.hypot(pos.x, pos.z);
+  const lim = A.rayon - 1.2;
+  if (r > lim) {
+    pos.x *= lim / r;
+    pos.z *= lim / r;
+    pos.y += (r - lim) * 0.6;
+  }
+  pos.y = Math.max(pos.y, hauteur(Math.hypot(pos.x, pos.z)) + 1.8);
+  return { pos, regard: new THREE.Vector3(v.x + f.x * 3, y + 0.8, v.z + f.z * 3) };
+}
+const cible = new THREE.Vector3();
+const regard = new THREE.Vector3();
+let camCap = 0;
+function poser(v, dt) {
+  const r = Math.hypot(v.x, v.z);
+  const y = hauteur(r);
+  v.groupe.position.set(v.x, y, v.z);
+  // Suivre la pente : on penche la voiture selon la normale du sol.
+  const p = pente(r);
+  const n = new THREE.Vector3(-(v.x / (r || 1)) * p, 1, -(v.z / (r || 1)) * p).normalize();
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), n);
+  const qy = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), v.cap);
+  v.groupe.quaternion.copy(q.multiply(qy));
+  // Un petit sursaut au choc.
+  v.g.position.y = v.choc > 0 ? Math.sin(v.choc * 25) * 0.06 : 0;
+  v.choc = Math.max(0, v.choc - dt);
+  for (const roue of v.u.roues) roue.rotation.x += (v.vf * dt) / (roue.userData.r ?? 0.2);
+  for (const pv of v.u.pivots) pv.rotation.y = v.entrees.dir * 0.42;
+  v.u.feu.emissiveIntensity = v.entrees.frein ? 2.2 : 0.3;
+  dessinerVie(v);
+  // Fumée : grise quand la voiture est abîmée, noire pour l'épave.
+  if ((v.vie < 45 || v.ko) && Math.random() < (v.ko ? 0.25 : 0.12)) {
+    const f = avant(v.cap);
+    fumee.lancer(v.x + f.x * 0.9, y + 0.7, v.z + f.z * 0.9, v.ko || v.vie < 20);
+  }
+  // Flamme de boost.
+  if (v.enBoost > 0 && Math.random() < 0.6) {
+    const f = avant(v.cap);
+    etincelles.lancer(v.x - f.x * 1.3, y + 0.35, v.z - f.z * 1.3, 2, 2);
+  }
+}
+
+let avant0 = performance.now();
+function boucle(maintenant) {
+  const dt = Math.min(0.05, (maintenant - avant0) / 1000);
+  avant0 = maintenant;
+  tEtat += dt;
+  const moi = voitures[0];
+  if (etat === "intro" && tEtat > 3.6) { etat = "decompte"; tEtat = 0; }
+  if (etat === "decompte") {
+    const k = 3 - Math.floor(tEtat);
+    annonceEl.textContent = k > 0 ? String(k) : "";
+    if (tEtat >= 3) { etat = "jeu"; tEtat = 0; annoncer("GO !", "Tamponne-les tous · évite les toupies", 1.2); }
+  }
+  if (etat === "jeu") temps += dt;
+  lireJoueur(moi);
+  for (const v of voitures) if (v.i !== 0 && !v.ko) piloterRobot(v, dt);
+  const roule = etat === "jeu" || etat === "fin";
+  // Sous-pas : des chocs propres même à pleine vitesse.
+  const N = 3;
+  for (let s = 0; s < N; s++) {
+    const h = dt / N;
+    if (roule) for (const v of voitures) rouler(v, h);
+    for (const t of toupies) bougerToupie(t, h);
+    for (let a = 0; a < voitures.length; a++) for (let b = a + 1; b < voitures.length; b++) chocVoitures(voitures[a], voitures[b]);
+    for (const t of toupies) for (const v of voitures) if (!v.ko) chocToupie(t, v);
+    for (let a = 0; a < toupies.length; a++) for (let b = a + 1; b < toupies.length; b++) chocToupies(toupies[a], toupies[b]);
+  }
+  for (const v of voitures) poser(v, dt);
+  for (const t of toupies) {
+    t.spin += dt * 28;
+    const r = Math.hypot(t.x, t.z);
+    t.groupe.position.set(t.x, hauteur(r), t.z);
+    t.groupe.rotation.set(0, t.spin * t.sens, 0);
+    // Elle penche un peu dans le sens où elle file.
+    t.groupe.rotation.x = Math.sin(t.spin * 0.13) * 0.05 + t.vz * 0.01;
+    t.groupe.rotation.z = -t.vx * 0.01;
+  }
+  etincelles.animer(dt);
+  fumee.animer(dt);
+  // Fin : un seul survivant.
+  if (etat === "jeu" && vivants().length <= 1) {
+    etat = "fin";
+    tEtat = 0;
+    const g = vivants()[0];
+    if (g?.i === 0) annoncer("🏆 Dernier debout !", `${temps.toFixed(1)} s`, 99);
+    else annoncer(`🏆 ${g ? g.nom : "Personne"} gagne`, moi.ko ? "Rejoue pour ta revanche" : "", 99);
+  }
+  if (tAnnonce > 0) {
+    tAnnonce -= dt;
+    if (tAnnonce <= 0 && etat !== "decompte") annonceEl.textContent = "";
+  }
+  majHud();
+  document.getElementById("info").textContent = `🚗 ${vivants().length}/${voitures.length} en vie · ⏱ ${temps.toFixed(0)} s`;
+  document.getElementById("jauge").style.width = `${moi.boost * 100}%`;
+
+  // Caméra : l'intro descend dans le cratère ; ensuite, derrière la voiture
+  // (ou au-dessus de l'arène quand on est KO, ou en « vue du volcan »).
+  const vuHaut = vueVolcan || moi.ko;
+  if (etat === "intro") {
+    // Vue de dessus, puis trois-quarts, puis on plonge derrière sa voiture.
+    const k = Math.min(1, tEtat / 3.6);
+    const e = k * k * (3 - 2 * k);
+    const fin = poursuite(moi);
+    camCap = moi.cap;
+    const a = Math.atan2(moi.z, moi.x) + 0.6;
+    const p0 = new THREE.Vector3(Math.cos(a) * 3, A.fond + 75, Math.sin(a) * 3);
+    const p1 = new THREE.Vector3(Math.cos(a) * 40, A.fond + 30, Math.sin(a) * 40);
+    camera.position.copy(p0).multiplyScalar((1 - e) ** 2).addScaledVector(p1, 2 * e * (1 - e)).addScaledVector(fin.pos, e * e);
+    regard.set(0, A.fond, 0).lerp(fin.regard, e * e);
+  } else if (vuHaut) {
+    const a = (vueVolcan ? temps * 0.06 + 0.8 : temps * 0.15) + maintenant * 0.00004;
+    cible.set(Math.cos(a) * (vueVolcan ? 70 : 17), vueVolcan ? A.fond + 42 : A.fond + 16, Math.sin(a) * (vueVolcan ? 70 : 17));
+    regard.set(0, A.fond + (vueVolcan ? 2 : 0), 0);
+    camera.position.lerp(cible, 1 - Math.exp(-3 * dt));
+  } else {
+    let ecart = moi.cap - camCap;
+    ecart = Math.atan2(Math.sin(ecart), Math.cos(ecart));
+    camCap += ecart * (1 - Math.exp(-4 * dt));
+    const c = poursuite(moi);
+    regard.copy(c.regard);
+    camera.position.lerp(c.pos, 1 - Math.exp(-8 * dt));
+  }
+  if (secousse > 0) {
+    camera.position.x += (Math.random() - 0.5) * secousse * 0.5;
+    camera.position.y += (Math.random() - 0.5) * secousse * 0.5;
+    secousse = Math.max(0, secousse - dt * 1.5);
+  }
+  camera.lookAt(regard);
+  lueur.intensity = 50 + Math.sin(maintenant * 0.003) * 10;
+  // La lave coule, le tourbillon tourne, les portails s'éteignent au départ.
+  texLave.offset.set(maintenant * 0.00002, maintenant * 0.00004);
+  tourbillon.rotation.y -= dt * 1.6;
+  const ouvert = etat === "intro" || etat === "decompte" ? 1 : Math.max(0, 1 - tEtat * 1.5);
+  for (const p of portails) p.champ.material.opacity = 0.22 * ouvert + 0.04;
+  // Les fumerolles du cratère.
+  if (Math.random() < dt * 6) {
+    const a = Math.floor(Math.random() * 3) * 2.1 + 0.5;
+    fumee.lancer(Math.cos(a) * (V.bord - 2), V.haut - 1, Math.sin(a) * (V.bord - 2), false, 3);
+  }
+  moteur.render(scene, camera);
+  requestAnimationFrame(boucle);
+}
+
+document.getElementById("rejouer").addEventListener("click", (e) => { e.currentTarget.blur(); nouvellePartie(); });
+document.getElementById("vue").addEventListener("click", (e) => {
+  vueVolcan = !vueVolcan;
+  e.currentTarget.textContent = vueVolcan ? "🎮 Vue pilote" : "🌋 Vue du volcan";
+  e.currentTarget.blur();
+});
+addEventListener("resize", () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  moteur.setSize(innerWidth, innerHeight);
+});
+// Pour les essais automatiques.
+window.arene = { voitures: () => voitures.map((v) => ({ nom: v.nom, vie: Math.round(v.vie), ko: v.ko, x: +v.x.toFixed(1), z: +v.z.toFixed(1) })), etat: () => etat, temps: () => temps, rapide: (k) => { for (const v of voitures) if (v.i !== 0) v.vie = Math.min(v.vie, k); } };
+nouvellePartie();
+requestAnimationFrame(boucle);
+document.body.dataset.pret = "1";
+</script>
+</body>
+</html>
