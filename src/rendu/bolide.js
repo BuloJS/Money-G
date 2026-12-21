@@ -94,7 +94,7 @@ function plaqueFlanc(points, x) {
   return geo;
 }
 
-function toile(l, h, dessiner) {
+export function toile(l, h, dessiner) {
   const c = document.createElement("canvas");
   c.width = l;
   c.height = h;
@@ -204,7 +204,7 @@ function janteCinq() {
 
 // Un pneu au flanc arrondi (tour d'un profil), axe sur x.
 let geoPneuRond = null;
-function pneuRond() {
+export function pneuRond() {
   if (geoPneuRond) return geoPneuRond;
   const l = 0.11;
   const r0 = ROUE * 0.62;
