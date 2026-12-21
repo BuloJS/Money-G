@@ -55,7 +55,7 @@ import { construireVoiture } from "../src/rendu/carrosserie.js";
 import { preparerReflets } from "../src/rendu/reflets.js";
 
 const params = new URLSearchParams(location.search);
-const NB_ROBOTS = Math.min(5, Math.max(1, +(params.get("robots") ?? 5)));
+const NB_ROBOTS = Math.min(5, Math.max(1, +(params.get("robots") ?? 2)));
 const NB_TOUPIES = Math.min(6, Math.max(0, +(params.get("toupies") ?? 3)));
 const AUTO = params.get("auto") === "1"; // essais : ta voiture conduite par le robot
 const MON_MODELE = ["citadine", "berline", "sportive"].includes(params.get("modele")) ? params.get("modele") : "berline";
@@ -65,29 +65,56 @@ const MON_MODELE = ["citadine", "berline", "sportive"].includes(params.get("mode
 // douve de lave tout autour de l'arène, quatre ponts en croix qui y mènent,
 // des tribunes en gradins, et au fond la cuvette de combat, en anneaux,
 // avec un tourbillon de lave au centre (la bouche de la cheminée de l'avion).
-// L'arène fait 24 m de rayon (4 fois la surface de la première maquette).
-const E = 2; // l'agrandissement (le dessin du sol est fait pour 12 m)
-const A = { rayon: 24, fond: 9, mur: 20, banc: 4, creux: 2.2, bosse: 5, vortex: 3.4 }; // fond = hauteur du centre
+// L'arène fait 34 m de rayon (deux fois la surface de la version à 24 m),
+// sur trois niveaux comme le concept : la cuvette du tourbillon au centre,
+// l'anneau des grilles 3 m plus haut, la piste du bord encore 3 m plus haut,
+// reliés par des pentes raides (à fond, on décolle en haut ou en bas).
+const A = { rayon: 34, fond: 9, vortex: 3.4 }; // fond = hauteur du centre
+const NIV = { r0: 13, r1: 17, r2: 24, r3: 28, banc: 31, h1: 3, h2: 3, bosse: 3, creux: 1.2 };
 const LIMITE = A.rayon - 0.4; // le centre d'une voiture ne va pas plus loin
+const PONT = { demi: 2.1, largeur: 4.6 }; // le couloir roulable des ponts
 const T = { r0: A.rayon + 0.7, r1: A.rayon + 8, marches: 7 }; // les tribunes
 const LAVE = { r0: T.r1, r1: T.r1 + 7, y: A.fond + 3 }; // la douve
-const V = { bord: LAVE.r1 + 6, haut: A.fond + 15, pied: LAVE.r1 + 40 }; // le cratère et le cône
+const V = { bord: LAVE.r1 + 6, haut: A.fond + 16, pied: LAVE.r1 + 44 }; // le cratère et le cône
 const PORTES = [0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2]; // les quatre ponts
-// La hauteur du sol de l'arène à r du centre : le creux du tourbillon, une
-// cuvette douce, puis un virage relevé tout autour (on peut y rouler).
-function hauteur(r) {
+const TUNNEL = LAVE.r1 + 2.6; // au-delà, on entre dans le tunnel : on ressort en face
+const lisse = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+// Le profil des niveaux à r du centre (sans le virage relevé du bord).
+function profil(r) {
   const k = Math.min(r, A.rayon);
-  let y = A.fond + A.creux * (k / A.mur) ** 2 + (k > A.mur ? A.bosse * ((k - A.mur) / A.banc) ** 2 : 0);
+  let y = A.fond + NIV.creux * (Math.min(k, NIV.r0) / NIV.r0) ** 2;
   if (k < A.vortex) y -= 0.35 * (1 - k / A.vortex) ** 2;
+  y += NIV.h1 * lisse((k - NIV.r0) / (NIV.r1 - NIV.r0));
+  y += NIV.h2 * lisse((k - NIV.r2) / (NIV.r3 - NIV.r2));
   return y;
 }
-function pente(r) {
-  const k = Math.min(r, A.rayon);
-  let p = (2 * A.creux * k) / (A.mur * A.mur) + (k > A.mur ? (2 * A.bosse * (k - A.mur)) / (A.banc * A.banc) : 0);
-  if (k < A.vortex) p += (0.7 / A.vortex) * (1 - k / A.vortex);
-  return p;
+const HAUT_PISTE = profil(A.rayon); // la piste du bord = le niveau des ponts
+const HAUT_BORD = HAUT_PISTE + NIV.bosse; // le haut du virage relevé (pied des tribunes)
+// La porte la plus proche : distance au travers de son axe, et avancée.
+function porteProche(x, z) {
+  let d = 1e9, along = 0, a = 0;
+  for (const p of PORTES) {
+    const al = x * Math.cos(p) + z * Math.sin(p);
+    if (al <= 0) continue;
+    const tr = Math.abs(-x * Math.sin(p) + z * Math.cos(p));
+    if (tr < d) { d = tr; along = al; a = p; }
+  }
+  return { d, along, a };
 }
-const HAUT_PISTE = hauteur(A.rayon); // le haut du virage relevé = le niveau des ponts
+// La hauteur du sol en (x, z) : les niveaux, le virage relevé du bord (qui
+// s'efface devant les portes), et les ponts.
+function sol(x, z) {
+  const r = Math.hypot(x, z);
+  const p = porteProche(x, z);
+  if (r > A.rayon - 0.6 && p.d < PONT.largeur / 2 + 0.3) return HAUT_PISTE;
+  let y = profil(r);
+  if (r > NIV.banc) y += NIV.bosse * ((Math.min(r, A.rayon) - NIV.banc) / (A.rayon - NIV.banc)) ** 2 * (1 - lisse((3.6 - p.d) / 1.6));
+  return y;
+}
+function gradient(x, z) {
+  const e = 0.15;
+  return [(sol(x + e, z) - sol(x - e, z)) / (2 * e), (sol(x, z + e) - sol(x, z - e)) / (2 * e)];
+}
 
 const moteur = new THREE.WebGLRenderer({ antialias: true });
 moteur.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -97,18 +124,18 @@ document.body.appendChild(moteur.domElement);
 preparerReflets(moteur);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x6fa6c9);
-scene.fog = new THREE.Fog(0x8fb3c9, 180, 520);
-const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 900);
+scene.fog = new THREE.Fog(0x8fb3c9, 260, 760);
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 1300);
 scene.add(new THREE.HemisphereLight(0xcfe6ff, 0x6a3a22, 1.25));
 const soleil = new THREE.DirectionalLight(0xfff1d6, 2.1);
 soleil.position.set(18, 50, 12);
 soleil.castShadow = true;
-Object.assign(soleil.shadow.camera, { left: -28, right: 28, top: 28, bottom: -28, near: 10, far: 110 });
-soleil.shadow.mapSize.set(4096, 4096);
+Object.assign(soleil.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 10, far: 130 });
+soleil.shadow.mapSize.setScalar(matchMedia("(pointer: coarse)").matches ? 2048 : 4096);
 soleil.target.position.set(0, A.fond, 0);
 scene.add(soleil, soleil.target);
 // La lueur de la lave, par en dessous et tout autour.
-const lueur = new THREE.PointLight(0xff6a1f, 90, 30, 1.6);
+const lueur = new THREE.PointLight(0xff6a1f, 90, 26, 1.6);
 lueur.position.set(0, A.fond + 1.2, 0);
 scene.add(lueur);
 for (const a of PORTES) {
@@ -256,7 +283,7 @@ function tribunes() {
   const beton = new THREE.MeshStandardMaterial({ color: 0x9aa0a8, roughness: 0.85, flatShading: true, side: THREE.DoubleSide });
   const sieges = new THREE.MeshStandardMaterial({ color: 0x5a6f8c, roughness: 0.7, flatShading: true, side: THREE.DoubleSide });
   const sombre = new THREE.MeshStandardMaterial({ color: 0x5b6068, roughness: 0.9, flatShading: true, side: THREE.DoubleSide });
-  const trou = 0.17 / E; // la demi-ouverture d'une porte (rad)
+  const trou = 3.4 / A.rayon; // la demi-ouverture d'une porte (rad)
   const pas = (T.r1 - T.r0) / T.marches;
   const public_ = [];
   for (const a0 of PORTES) {
@@ -265,32 +292,32 @@ function tribunes() {
     const phi = Math.PI / 2 - debut - long;
     for (let m = 0; m < T.marches; m++) {
       const r = T.r0 + m * pas;
-      const y = HAUT_PISTE + 0.4 + m * 0.75;
-      const marche = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(r, y - 0.75 - (m ? 0 : 3)), new THREE.Vector2(r, y), new THREE.Vector2(r + pas, y)], 40, phi, long), m % 2 ? beton : sieges);
+      const y = HAUT_BORD + 0.4 + m * 0.75;
+      const marche = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(r, y - 0.75 - (m ? 0 : 3)), new THREE.Vector2(r, y), new THREE.Vector2(r + pas, y)], 60, phi, long), m % 2 ? beton : sieges);
       marche.receiveShadow = true;
       g.add(marche);
       // Le public sur cette marche.
-      for (let s = 0; s < 44; s++) {
+      for (let s = 0; s < 60; s++) {
         if (bruit(m, s, a0) < 0.35) continue;
-        const a = debut + (s + 0.5) * (long / 44);
+        const a = debut + (s + 0.5) * (long / 60);
         public_.push([Math.cos(a) * (r + pas * 0.55), y + 0.25, Math.sin(a) * (r + pas * 0.55), bruit(s, m, a0)]);
       }
     }
     // Le mur du fond, jusqu'à la lave.
-    const yHaut = HAUT_PISTE + 0.4 + (T.marches - 1) * 0.75;
-    g.add(new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(T.r1, LAVE.y - 1), new THREE.Vector2(T.r1, yHaut + 1.2)], 40, phi, long), sombre));
+    const yHaut = HAUT_BORD + 0.4 + (T.marches - 1) * 0.75;
+    g.add(new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(T.r1, LAVE.y - 1), new THREE.Vector2(T.r1, yHaut + 1.2)], 60, phi, long), sombre));
     // Piliers : deux par arc, et aux portes.
     for (const a of [debut, debut + long / 3, debut + (2 * long) / 3, debut + long]) {
-      const p = new THREE.Mesh(new THREE.BoxGeometry(0.7, yHaut - HAUT_PISTE + 2, T.r1 - T.r0 + 0.4), sombre);
-      p.position.set(Math.cos(a) * (T.r0 + T.r1) / 2, (yHaut + HAUT_PISTE) / 2 + 0.6, Math.sin(a) * (T.r0 + T.r1) / 2);
+      const p = new THREE.Mesh(new THREE.BoxGeometry(0.7, yHaut - HAUT_BORD + 2, T.r1 - T.r0 + 0.4), sombre);
+      p.position.set(Math.cos(a) * (T.r0 + T.r1) / 2, (yHaut + HAUT_BORD) / 2 + 0.6, Math.sin(a) * (T.r0 + T.r1) / 2);
       p.rotation.y = -a;
       p.castShadow = true;
       g.add(p);
     }
     // Le muret du bord de piste, avec son néon bleu.
-    const muret = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(A.rayon + 0.25, HAUT_PISTE - 0.5), new THREE.Vector2(A.rayon + 0.25, HAUT_PISTE + 0.9), new THREE.Vector2(T.r0, HAUT_PISTE + 0.9)], 40, phi, long), sombre);
+    const muret = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(A.rayon + 0.25, HAUT_BORD - 0.5), new THREE.Vector2(A.rayon + 0.25, HAUT_BORD + 0.9), new THREE.Vector2(T.r0, HAUT_BORD + 0.9)], 60, phi, long), sombre);
     g.add(muret);
-    const neon = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(A.rayon + 0.2, HAUT_PISTE + 0.78), new THREE.Vector2(A.rayon + 0.2, HAUT_PISTE + 0.9)], 40, phi, long), new THREE.MeshBasicMaterial({ color: 0x38d9ff, side: THREE.DoubleSide }));
+    const neon = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(A.rayon + 0.2, HAUT_BORD + 0.78), new THREE.Vector2(A.rayon + 0.2, HAUT_BORD + 0.9)], 60, phi, long), new THREE.MeshBasicMaterial({ color: 0x38d9ff, side: THREE.DoubleSide }));
     g.add(neon);
   }
   // Le public : un seul maillage instancié.
@@ -313,6 +340,33 @@ scene.add(gradins);
 // Les quatre ponts en croix (route à bords néon, piles dans la lave), leur
 // tunnel dans la roche, et le portail néon qui ferme l'arène au départ.
 const portails = [];
+const tunnels = []; // les textures des portails de tunnel (elles tournent)
+function texPortail() {
+  const t = toile(256, 256, (g, l) => {
+    const c = l / 2;
+    const grad = g.createRadialGradient(c, c, 0, c, c, c);
+    grad.addColorStop(0, "#ffffff");
+    grad.addColorStop(0.3, "#9fe8ff");
+    grad.addColorStop(0.75, "#6a3cff");
+    grad.addColorStop(1, "#1a0b3a");
+    g.fillStyle = grad;
+    g.fillRect(0, 0, l, l);
+    g.lineCap = "round";
+    for (let bras = 0; bras < 5; bras++) {
+      g.strokeStyle = "rgba(255,255,255,0.55)";
+      g.lineWidth = 6;
+      g.beginPath();
+      for (let t = 0; t < 1; t += 0.02) {
+        const a = (bras * Math.PI * 2) / 5 + t * 5;
+        const r = 8 + t * (c - 12);
+        g[t ? "lineTo" : "moveTo"](c + Math.cos(a) * r, c + Math.sin(a) * r);
+      }
+      g.stroke();
+    }
+  });
+  t.center.set(0.5, 0.5);
+  return t;
+}
 function ponts() {
   const g = new THREE.Group();
   const route = new THREE.MeshStandardMaterial({ color: 0x3a3e46, roughness: 0.8 });
@@ -338,13 +392,18 @@ function ponts() {
       c.position.set(0, (HAUT_PISTE + LAVE.y) / 2 - 0.4, z);
       p.add(c);
     }
-    // Le tunnel dans la roche, au bout du pont.
-    const tunnel = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 2.8, 4, 16, 1, true, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2), pile);
-    tunnel.position.set(0, HAUT_PISTE, LAVE.r1 + 3);
-    const fond = new THREE.Mesh(new THREE.CircleGeometry(2.75, 16, 0, Math.PI), noir);
-    fond.position.set(0, HAUT_PISTE, LAVE.r1 + 4.9);
-    fond.rotation.y = Math.PI;
-    p.add(tunnel, fond);
+    // La bouche du tunnel, au pied de la roche : une arche néon et un
+    // portail qui tourbillonne (on y entre ici, on ressort en face).
+    const zBouche = LAVE.r1 + 0.5;
+    const arche = new THREE.Mesh(new THREE.TorusGeometry(2.75, 0.28, 8, 28, Math.PI), new THREE.MeshBasicMaterial({ color: 0xc04bff }));
+    arche.position.set(0, HAUT_PISTE, zBouche);
+    const voute = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, 3, 18, 1, true, -Math.PI / 2, Math.PI).rotateX(Math.PI / 2), pile);
+    voute.position.set(0, HAUT_PISTE, zBouche + 1.2);
+    const tex = texPortail();
+    const portail = new THREE.Mesh(new THREE.CircleGeometry(2.6, 32, 0, Math.PI), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.92, side: THREE.DoubleSide }));
+    portail.position.set(0, HAUT_PISTE, zBouche + 0.1);
+    p.add(arche, voute, portail);
+    tunnels.push(tex);
     // Le portail : un anneau néon debout, bleu ou violet, et son champ de force.
     const couleur = k % 2 ? 0xc04bff : 0x38d9ff;
     const anneau = new THREE.Mesh(new THREE.TorusGeometry(2.35, 0.16, 10, 40), new THREE.MeshBasicMaterial({ color: couleur }));
@@ -365,10 +424,10 @@ scene.add(ponts());
 {
   const mat = new THREE.MeshStandardMaterial({ color: 0x2b2f36, metalness: 0.6, roughness: 0.4 });
   const ampoule = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff2c8, emissiveIntensity: 2.2 });
-  for (let k = 0; k < 12; k++) {
-    const a = (k / 12) * Math.PI * 2 + Math.PI / 12;
+  for (let k = 0; k < 16; k++) {
+    const a = (k / 16) * Math.PI * 2 + Math.PI / 16;
     const p = new THREE.Group();
-    const y0 = HAUT_PISTE + 0.4 + (T.marches - 1) * 0.75;
+    const y0 = HAUT_BORD + 0.4 + (T.marches - 1) * 0.75;
     const mat1 = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 7, 6), mat);
     mat1.position.y = 3.5;
     const tete = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.9, 0.25), ampoule);
@@ -384,12 +443,12 @@ scene.add(ponts());
   }
 }
 
-// Le sol de l'arène, en anneaux : la bordure de plaques autour du
-// tourbillon, l'anneau des grilles de lave (douze panneaux qui brillent),
-// puis la piste relevée, grise, aux bords néon.
+// Le sol de l'arène, en anneaux et en niveaux : la margelle et les plaques
+// de la cuvette, la première pente (liserés orange), l'anneau des grilles de
+// lave, la deuxième pente (liserés bleus), la piste du bord aux néons.
 const R_SOL = A.rayon + 0.3;
 function dessinerSol(g, l, lueur) {
-  const c = l / 2, k = (c / R_SOL) * E; // dessiné en mètres de la maquette à 12 m
+  const c = l / 2, k = c / R_SOL;
   const anneau = (r0, r1, couleur) => {
     g.fillStyle = couleur;
     g.beginPath();
@@ -404,78 +463,88 @@ function dessinerSol(g, l, lueur) {
     g.arc(c, c, r0 * k, a1, a0, true);
     g.fill();
   };
-  g.fillStyle = lueur ? "#000" : "#444850";
-  g.fillRect(0, 0, l, l);
-  if (!lueur) {
-    anneau(A.vortex / E, 2.4, "#8d939b"); // la margelle
-    anneau(2.4, 5.0, "#5d636c"); // les plaques
-    anneau(5.0, 5.3, "#9aa0a8");
-    anneau(8.7, 9.1, "#9aa0a8");
-    anneau(9.1, R_SOL / E, "#4a4e56"); // la piste relevée
-    // Joints des plaques.
-    g.strokeStyle = "#3b4047";
-    g.lineWidth = 3;
-    for (let s = 0; s < 12; s++) {
-      const a = (s / 12) * Math.PI * 2;
-      g.beginPath();
-      g.moveTo(c + Math.cos(a) * 2.4 * k, c + Math.sin(a) * 2.4 * k);
-      g.lineTo(c + Math.cos(a) * 5 * k, c + Math.sin(a) * 5 * k);
-      g.stroke();
-    }
-    g.beginPath();
-    g.arc(c, c, 3.7 * k, 0, Math.PI * 2);
-    g.stroke();
-    // Rayures de la piste.
-    for (let s = 0; s < 1400; s++) {
-      g.fillStyle = `rgba(255,255,255,${bruit(s, 1, 9) * 0.05})`;
-      const a = bruit(s, 2, 9) * Math.PI * 2, r = (9.2 + bruit(s, 3, 9) * 3) * k;
-      g.fillRect(c + Math.cos(a) * r, c + Math.sin(a) * r, 6, 2);
-    }
-  }
-  // L'anneau des grilles : 12 panneaux orange, séparés par des rayons gris.
-  for (let s = 0; s < 12; s++) {
-    const a0 = (s / 12) * Math.PI * 2 + 0.06, a1 = ((s + 1) / 12) * Math.PI * 2 - 0.06;
-    if (!lueur) secteur(5.3, 8.7, a0 - 0.06, a0, "#8d939b");
-    secteur(5.55, 8.45, a0 + 0.03, a1 - 0.03, lueur ? "#ff6a10" : "#ff8a2a");
-    // Les barreaux de la grille.
-    g.strokeStyle = lueur ? "#000" : "#2a1a12";
-    g.lineWidth = 5;
-    for (let b = 1; b < 7; b++) {
-      const r = (5.55 + (b * (8.45 - 5.55)) / 7) * k;
-      g.beginPath();
-      g.arc(c, c, r, a0 + 0.03, a1 - 0.03);
-      g.stroke();
-    }
-  }
-  // Les néons de la piste.
-  g.strokeStyle = lueur ? "#38d9ff" : "#7fe9ff";
-  g.lineWidth = 6;
-  for (const r of [9.25, 11.95]) {
+  const cercle = (r, couleur, epaisseur, tirets = null) => {
+    g.strokeStyle = couleur;
+    g.lineWidth = epaisseur;
+    g.setLineDash(tirets ?? []);
     g.beginPath();
     g.arc(c, c, r * k, 0, Math.PI * 2);
     g.stroke();
+    g.setLineDash([]);
+  };
+  g.fillStyle = lueur ? "#000" : "#444850";
+  g.fillRect(0, 0, l, l);
+  if (!lueur) {
+    anneau(A.vortex, 4.8, "#8d939b"); // la margelle
+    anneau(4.8, 12.6, "#5d636c"); // les plaques de la cuvette
+    anneau(12.6, 13, "#9aa0a8");
+    anneau(13, NIV.r1, "#363a41"); // la première pente
+    anneau(NIV.r1, NIV.r2, "#5d636c"); // le niveau des grilles
+    anneau(NIV.r2, NIV.r3, "#363a41"); // la deuxième pente
+    anneau(NIV.r3, R_SOL, "#4a4e56"); // la piste du bord
+    // Joints des plaques.
+    g.strokeStyle = "#3b4047";
+    g.lineWidth = 4;
+    for (let s = 0; s < 16; s++) {
+      const a = (s / 16) * Math.PI * 2;
+      g.beginPath();
+      g.moveTo(c + Math.cos(a) * 4.8 * k, c + Math.sin(a) * 4.8 * k);
+      g.lineTo(c + Math.cos(a) * 12.6 * k, c + Math.sin(a) * 12.6 * k);
+      g.stroke();
+    }
+    cercle(8.7, "#3b4047", 4);
+    // Des chevrons sur les pentes (le sens de la montée).
+    for (const [r0, r1] of [[13, NIV.r1], [NIV.r2, NIV.r3]]) {
+      for (let s = 0; s < 48; s++) {
+        const a = (s / 48) * Math.PI * 2;
+        g.strokeStyle = "#2a2d33";
+        g.lineWidth = 10;
+        g.beginPath();
+        g.moveTo(c + Math.cos(a - 0.03) * (r0 + 0.6) * k, c + Math.sin(a - 0.03) * (r0 + 0.6) * k);
+        g.lineTo(c + Math.cos(a) * (r1 - 0.6) * k, c + Math.sin(a) * (r1 - 0.6) * k);
+        g.lineTo(c + Math.cos(a + 0.03) * (r0 + 0.6) * k, c + Math.sin(a + 0.03) * (r0 + 0.6) * k);
+        g.stroke();
+      }
+    }
+    // Rayures de la piste.
+    for (let s = 0; s < 3000; s++) {
+      g.fillStyle = `rgba(255,255,255,${bruit(s, 1, 9) * 0.05})`;
+      const a = bruit(s, 2, 9) * Math.PI * 2, r = (NIV.r3 + bruit(s, 3, 9) * 6) * k;
+      g.fillRect(c + Math.cos(a) * r, c + Math.sin(a) * r, 8, 2);
+    }
+    cercle((NIV.r3 + A.rayon) / 2, "#cfd3d8", 5, [30, 36]);
   }
-  g.lineWidth = 4;
-  g.setLineDash([26, 30]);
-  g.beginPath();
-  g.arc(c, c, 10.6 * k, 0, Math.PI * 2);
-  g.strokeStyle = lueur ? "#000" : "#cfd3d8";
-  g.stroke();
-  g.setLineDash([]);
+  // L'anneau des grilles : 16 panneaux orange, séparés par des rayons gris.
+  for (let s = 0; s < 16; s++) {
+    const a0 = (s / 16) * Math.PI * 2 + 0.04, a1 = ((s + 1) / 16) * Math.PI * 2 - 0.04;
+    if (!lueur) secteur(NIV.r1, NIV.r2, a0 - 0.04, a0, "#8d939b");
+    secteur(NIV.r1 + 0.7, NIV.r2 - 0.7, a0 + 0.02, a1 - 0.02, lueur ? "#ff6a10" : "#ff8a2a");
+    g.strokeStyle = lueur ? "#000" : "#2a1a12";
+    g.lineWidth = 7;
+    for (let b = 1; b < 9; b++) {
+      const r = (NIV.r1 + 0.7 + (b * (NIV.r2 - NIV.r1 - 1.4)) / 9) * k;
+      g.beginPath();
+      g.arc(c, c, r, a0 + 0.02, a1 - 0.02);
+      g.stroke();
+    }
+  }
+  // Les liserés lumineux des pentes et les néons de la piste.
+  for (const r of [13.1, NIV.r1 - 0.1]) cercle(r, lueur ? "#ff7a1a" : "#ffb070", 7);
+  for (const r of [NIV.r2 + 0.1, NIV.r3 - 0.1, A.rayon - 0.1]) cercle(r, lueur ? "#38d9ff" : "#7fe9ff", 8);
 }
 function solArene() {
-  const geo = new THREE.RingGeometry(A.vortex - 0.02, R_SOL, 120, 48).rotateX(-Math.PI / 2);
+  const geo = new THREE.RingGeometry(A.vortex - 0.02, R_SOL, 180, 110).rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
   const uv = geo.attributes.uv;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i);
-    pos.setY(i, hauteur(Math.hypot(x, z)));
+    pos.setY(i, sol(x, z));
     uv.setXY(i, 0.5 + x / (2 * R_SOL), 0.5 - z / (2 * R_SOL));
   }
   geo.computeVertexNormals();
   const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
     map: toile(2048, 2048, (g, l) => dessinerSol(g, l, false)),
-    emissiveMap: toile(1024, 1024, (g, l) => dessinerSol(g, l, true)),
+    emissiveMap: toile(2048, 2048, (g, l) => dessinerSol(g, l, true)),
     emissive: 0xffffff, emissiveIntensity: 1.1, roughness: 0.6, metalness: 0.2,
   }));
   m.receiveShadow = true;
@@ -510,7 +579,7 @@ const texSpirale = toile(512, 512, (g, l) => {
 const tourbillon = new THREE.Mesh(new THREE.CircleGeometry(A.vortex + 0.05, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: texSpirale, emissiveMap: texSpirale, emissive: 0xffffff, emissiveIntensity: 1.6 }));
 {
   const pos = tourbillon.geometry.attributes.position;
-  for (let i = 0; i < pos.count; i++) pos.setY(i, hauteur(Math.hypot(pos.getX(i), pos.getZ(i))) + 0.02);
+  for (let i = 0; i < pos.count; i++) pos.setY(i, sol(pos.getX(i), pos.getZ(i)) + 0.02);
 }
 scene.add(tourbillon);
 
@@ -636,7 +705,7 @@ function nouvelleVoiture(i, n) {
   const g = construireVoiture(modele, { leger: i !== 0 });
   const u = g.userData;
   const a = (i / n) * Math.PI * 2 + 0.3;
-  const r = A.rayon * 0.72;
+  const r = (NIV.r1 + NIV.r2) / 2;
   const groupe = new THREE.Group();
   groupe.add(g);
   const halo = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.35, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: COULEURS[i], transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }));
@@ -655,7 +724,7 @@ function nouvelleVoiture(i, n) {
   scene.add(groupe);
   return {
     i, nom: NOMS[i], couleur: COULEURS[i], modele, groupe, g, u, halo, barre, tex, c,
-    x: Math.cos(a) * r, z: Math.sin(a) * r, vx: 0, vz: 0, cap: Math.atan2(-Math.cos(a), -Math.sin(a)),
+    x: Math.cos(a) * r, z: Math.sin(a) * r, y: sol(Math.cos(a) * r, Math.sin(a) * r), vy: 0, air: false, teleporte: false, vx: 0, vz: 0, cap: Math.atan2(-Math.cos(a), -Math.sin(a)),
     vie: VIE, vieAffichee: -1, boost: 1, enBoost: 0, ko: false, recul: 0, bloque: 0, cible: null, tCible: 0,
     entrees: { gaz: false, frein: false, dir: 0, boost: false }, dernierChoc: new Map(), choc: 0, vf: 0,
   };
@@ -679,7 +748,7 @@ function abimer(v, degats, x, y, z) {
   if (v.vie <= 0) {
     v.vie = 0;
     v.ko = true;
-    etincelles.lancer(v.x, hauteur(Math.hypot(v.x, v.z)) + 0.8, v.z, 40, 10);
+    etincelles.lancer(v.x, v.y + 0.8, v.z, 40, 10);
     // L'épave : tout noircit (les matériaux de chaque voiture sont à elle).
     v.g.traverse((o) => {
       if (!o.isMesh) return;
@@ -707,10 +776,6 @@ function versLeCentre(x, z) {
 }
 function rouler(v, dt) {
   const e = v.ko ? { gaz: false, frein: false, dir: 0, boost: false } : v.entrees;
-  const f = avant(v.cap);
-  const d = { x: Math.cos(v.cap), z: -Math.sin(v.cap) };
-  let vf = v.vx * f.x + v.vz * f.z;
-  let vl = v.vx * d.x + v.vz * d.z;
   // Boost : une poussée d'une seconde, qui se recharge en 4 s.
   if (e.boost && v.boost >= 1 && v.enBoost <= 0) {
     v.enBoost = 1;
@@ -718,38 +783,99 @@ function rouler(v, dt) {
   }
   v.enBoost -= dt;
   if (v.enBoost <= 0) v.boost = Math.min(1, v.boost + dt / 4);
-  const max = v.enBoost > 0 ? 25 : 17;
-  if (e.gaz) vf += (v.enBoost > 0 ? 30 : 13) * dt;
-  else if (e.frein) vf -= (vf > 0.5 ? 24 : 9) * dt;
-  else vf *= 1 - 0.7 * dt;
-  vf = Math.max(-7, Math.min(max, vf));
-  if (v.ko) vf *= 1 - 2.5 * dt;
-  vl *= Math.exp(-(v.ko ? 3 : 5.5) * dt); // l'adhérence (un peu de glisse)
-  const vitesse = Math.abs(vf);
-  v.cap += e.dir * 2.7 * dt * Math.min(1, vitesse / 4) * Math.sign(vf || 1) * (v.enBoost > 0 ? 0.75 : 1);
-  v.vf = vf;
-  v.vx = f.x * vf + d.x * vl;
-  v.vz = f.z * vf + d.z * vl;
-  // La cuvette : la pente ramène tout vers le centre.
-  const c = versLeCentre(v.x, v.z);
-  const g = 9.8 * Math.sin(Math.atan(pente(c.r)));
-  v.vx -= c.nx * g * dt;
-  v.vz -= c.nz * g * dt;
+  if (!v.air) {
+    const f = avant(v.cap);
+    const d = { x: Math.cos(v.cap), z: -Math.sin(v.cap) };
+    let vf = v.vx * f.x + v.vz * f.z;
+    let vl = v.vx * d.x + v.vz * d.z;
+    const max = v.enBoost > 0 ? 25 : 17;
+    if (e.gaz) vf += (v.enBoost > 0 ? 30 : 13) * dt;
+    else if (e.frein) vf -= (vf > 0.5 ? 24 : 9) * dt;
+    else vf *= 1 - 0.7 * dt;
+    vf = Math.max(-7, Math.min(max, vf));
+    if (v.ko) vf *= 1 - 2.5 * dt;
+    vl *= Math.exp(-(v.ko ? 3 : 5.5) * dt); // l'adhérence (un peu de glisse)
+    v.cap += e.dir * 2.7 * dt * Math.min(1, Math.abs(vf) / 4) * Math.sign(vf || 1) * (v.enBoost > 0 ? 0.75 : 1);
+    v.vf = vf;
+    v.vx = f.x * vf + d.x * vl;
+    v.vz = f.z * vf + d.z * vl;
+    // La pente : on glisse vers le bas (la cuvette ramène vers le centre).
+    const [gx, gz] = gradient(v.x, v.z);
+    const k = 9.8 / Math.sqrt(1 + gx * gx + gz * gz);
+    v.vx -= gx * k * dt;
+    v.vz -= gz * k * dt;
+  } else {
+    // En l'air : un peu de contrôle de la rotation, rien d'autre.
+    v.cap += e.dir * 1.3 * dt;
+  }
   v.x += v.vx * dt;
   v.z += v.vz * dt;
   murs(v, 1);
+  vertical(v, dt);
   // Le tourbillon brûle : on y perd de la vie, et il recrache vers le bord.
   const rv = Math.hypot(v.x, v.z);
-  if (rv < A.vortex - 0.2 && etat === "jeu") {
+  if (rv < A.vortex - 0.2 && !v.air && etat === "jeu") {
     abimer(v, 20 * dt);
     v.vx += (v.x / (rv || 1)) * 9 * dt;
     v.vz += (v.z / (rv || 1)) * 9 * dt;
-    if (Math.random() < 0.3) etincelles.lancer(v.x, hauteur(rv) + 0.3, v.z, 2, 3);
+    if (Math.random() < 0.3) etincelles.lancer(v.x, v.y + 0.3, v.z, 2, 3);
   }
 }
-// Le mur du fond : on rebondit (et on s'abîme un peu si c'est violent).
+// La hauteur : on suit le sol tant qu'il ne se dérobe pas plus vite que la
+// chute ; en haut d'une pente, à fond, on décolle (et on retombe).
+function vertical(v, dt) {
+  const h = sol(v.x, v.z);
+  const libre = v.y + v.vy * dt - 4.9 * dt * dt;
+  if (libre > h + 0.03) {
+    v.air = true;
+    v.y = libre;
+    v.vy -= 9.8 * dt;
+    return;
+  }
+  if (v.air) {
+    // La réception : un gros choc abîme un peu.
+    if (v.vy < -9) abimer(v, (-v.vy - 9) * 1.2);
+    if (v.vy < -5) {
+      etincelles.lancer(v.x, h + 0.2, v.z, 10, 4);
+      if (v.i === 0) secousse = Math.min(0.5, -v.vy / 25);
+    }
+  }
+  v.air = false;
+  v.vy = Math.max(-12, Math.min(9, (h - v.y) / dt));
+  v.y = h;
+}
+// Les murs : le bord de l'arène (on rebondit, on s'abîme si c'est violent),
+// sauf devant les portes, où l'on part sur le pont ; au bout du pont, le
+// tunnel : on ressort par le tunnel d'en face, lancé vers l'arène.
 function murs(o, voiture) {
   const c = versLeCentre(o.x, o.z);
+  if (voiture) {
+    const p = porteProche(o.x, o.z);
+    if (p.d < PONT.demi + 0.4 && p.along > A.rayon - 2.5) {
+      if (p.along > A.rayon - 0.6 && p.d > PONT.demi) {
+        // Le parapet du pont.
+        const nx = -Math.sin(p.a), nz = Math.cos(p.a);
+        const cote = Math.sign(-o.x * Math.sin(p.a) + o.z * Math.cos(p.a));
+        o.x -= nx * cote * (p.d - PONT.demi);
+        o.z -= nz * cote * (p.d - PONT.demi);
+        const vt = (o.vx * nx + o.vz * nz) * cote;
+        if (vt > 0) { o.vx -= nx * cote * vt * 1.4; o.vz -= nz * cote * vt * 1.4; }
+      }
+      if (p.along > TUNNEL) {
+        // Le tunnel : on réapparaît en face (même vitesse, même direction,
+        // donc tourné vers l'arène).
+        const k = (TUNNEL - 1.2) / p.along;
+        o.x = -o.x * k;
+        o.z = -o.z * k;
+        o.y = HAUT_PISTE;
+        o.vy = 0;
+        o.air = false;
+        o.teleporte = true;
+        etincelles.lancer(o.x, HAUT_PISTE + 1, o.z, 30, 6);
+      }
+      return;
+    }
+  }
   const lim = voiture ? LIMITE : A.rayon - TR - 0.2;
   if (c.r <= lim) return;
   o.x = c.nx * lim;
@@ -760,7 +886,7 @@ function murs(o, voiture) {
     o.vz -= (voiture ? 1.35 : 1.9) * vr * c.nz;
     if (voiture && vr > 10) {
       abimer(o, (vr - 10) * 0.6);
-      etincelles.lancer(o.x, hauteur(lim) + 0.5, o.z, 8, 5);
+      etincelles.lancer(o.x, sol(o.x, o.z) + 0.5, o.z, 8, 5);
     }
   }
 }
@@ -774,6 +900,7 @@ function cercles(v) {
   ];
 }
 function chocVoitures(a, b) {
+  if (Math.abs(a.y - b.y) > 1.2) return; // l'une passe par-dessus l'autre
   let meilleur = null;
   for (const ca of cercles(a)) for (const cb of cercles(b)) {
     const dx = cb.x - ca.x, dz = cb.z - ca.z;
@@ -805,11 +932,12 @@ function chocVoitures(a, b) {
   if (attA && !attB) b.cap += (Math.random() < 0.5 ? -1 : 1) * Math.min(1.2, impact / 14);
   if (attB && !attA) a.cap += (Math.random() < 0.5 ? -1 : 1) * Math.min(1.2, impact / 14);
   const px = (ca.x + cb.x) / 2, pz = (ca.z + cb.z) / 2;
-  etincelles.lancer(px, hauteur(Math.hypot(px, pz)) + 0.6, pz, Math.min(30, 6 + impact * 1.5), 4 + impact * 0.3);
+  etincelles.lancer(px, (a.y + b.y) / 2 + 0.6, pz, Math.min(30, 6 + impact * 1.5), 4 + impact * 0.3);
   if (a.i === 0 || b.i === 0) secousse = Math.min(0.6, impact / 30);
 }
 // Une toupie frappe une voiture : grosse poussée, gros dégâts.
 function chocToupie(t, v) {
+  if (v.y - sol(t.x, t.z) > 1.4) return; // sautée par-dessus !
   const dx = v.x - t.x, dz = v.z - t.z;
   const d = Math.hypot(dx, dz);
   if (d > TR + 0.95) {
@@ -832,15 +960,15 @@ function chocToupie(t, v) {
   if (temps - dernier > 0.7) {
     abimer(v, 8 + Math.max(0, -vn) * 0.3);
     v.dernierChoc.set(t, temps);
-    etincelles.lancer(t.x + nx, hauteur(Math.hypot(t.x, t.z)) + 0.7, t.z + nz, 30, 9);
+    etincelles.lancer(t.x + nx, sol(t.x, t.z) + 0.7, t.z + nz, 30, 9);
     if (v.i === 0) secousse = 0.6;
   }
 }
 function bougerToupie(t, dt) {
   const c = versLeCentre(t.x, t.z);
-  const g = 9.8 * Math.sin(Math.atan(pente(c.r)));
-  t.vx -= c.nx * g * dt * 0.8;
-  t.vz -= c.nz * g * dt * 0.8;
+  const [gx, gz] = gradient(t.x, t.z);
+  t.vx -= gx * 9.8 * 0.15 * dt;
+  t.vz -= gz * 9.8 * 0.15 * dt;
   // Elle chasse la voiture vivante la plus proche (de plus en plus vite).
   let cible = null, dmin = 1e9;
   for (const v of voitures) {
@@ -874,7 +1002,7 @@ function chocToupies(a, b) {
   if (vn >= 0) return;
   a.vx += vn * nx * 1.1 - nx * 2.5; a.vz += vn * nz * 1.1 - nz * 2.5;
   b.vx -= vn * nx * 1.1 - nx * 2.5; b.vz -= vn * nz * 1.1 - nz * 2.5;
-  etincelles.lancer((a.x + b.x) / 2, hauteur(Math.hypot(a.x, a.z)) + 0.7, (a.z + b.z) / 2, 26, 10);
+  etincelles.lancer((a.x + b.x) / 2, sol(a.x, a.z) + 0.7, (a.z + b.z) / 2, 26, 10);
 }
 
 // ---------------------------------------------------------------- robots --
@@ -987,7 +1115,7 @@ function nouvellePartie() {
     const groupe = construireToupie([0xff3b3b, 0x3bb0ff, 0xb46bff, 0x5cff8a, 0xffc83b, 0xff6bd5][k]);
     groupe.scale.setScalar(TR / 0.97);
     scene.add(groupe);
-    return { groupe, x: Math.cos(a) * 7, z: Math.sin(a) * 7, vx: -Math.sin(a) * 2.5, vz: Math.cos(a) * 2.5, sens: k % 2 ? 1 : -1, spin: 0 };
+    return { groupe, x: Math.cos(a) * 8, z: Math.sin(a) * 8, vx: -Math.sin(a) * 2.5, vz: Math.cos(a) * 2.5, sens: k % 2 ? 1 : -1, spin: 0 };
   });
   temps = 0;
   etat = "intro";
@@ -1000,31 +1128,32 @@ let secousse = 0;
 // Derrière la voiture, sans sortir de l'arène (plus haut contre le mur).
 function poursuite(v) {
   const f = avant(camCap);
-  const y = hauteur(Math.hypot(v.x, v.z));
+  const y = v.y;
   const pos = new THREE.Vector3(v.x - f.x * 6.2, y + 3.2, v.z - f.z * 6.2);
   const r = Math.hypot(pos.x, pos.z);
   const lim = A.rayon - 1.2;
-  if (r > lim) {
+  const surPont = porteProche(pos.x, pos.z).d < PONT.demi + 0.5;
+  if (r > lim && !surPont) {
     pos.x *= lim / r;
     pos.z *= lim / r;
     pos.y += (r - lim) * 0.6;
   }
-  pos.y = Math.max(pos.y, hauteur(Math.hypot(pos.x, pos.z)) + 1.8);
+  pos.y = Math.max(pos.y, sol(pos.x, pos.z) + 1.8);
   return { pos, regard: new THREE.Vector3(v.x + f.x * 3, y + 0.8, v.z + f.z * 3) };
 }
 const cible = new THREE.Vector3();
 const regard = new THREE.Vector3();
 let camCap = 0;
 function poser(v, dt) {
-  const r = Math.hypot(v.x, v.z);
-  const y = hauteur(r);
+  const y = v.y;
   v.groupe.position.set(v.x, y, v.z);
-  // Suivre la pente : on penche la voiture selon la normale du sol.
-  const p = pente(r);
-  const n = new THREE.Vector3(-(v.x / (r || 1)) * p, 1, -(v.z / (r || 1)) * p).normalize();
+  // Suivre la pente : on penche la voiture selon la normale du sol (en
+  // douceur, et à plat en l'air).
+  const [gx, gz] = v.air ? [0, 0] : gradient(v.x, v.z);
+  const n = new THREE.Vector3(-gx, 1, -gz).normalize();
   const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), n);
   const qy = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), v.cap);
-  v.groupe.quaternion.copy(q.multiply(qy));
+  v.groupe.quaternion.slerp(q.multiply(qy), v.teleporte ? 1 : 1 - Math.exp(-(v.air ? 4 : 14) * dt));
   // Un petit sursaut au choc.
   v.g.position.y = v.choc > 0 ? Math.sin(v.choc * 25) * 0.06 : 0;
   v.choc = Math.max(0, v.choc - dt);
@@ -1074,7 +1203,7 @@ function boucle(maintenant) {
   for (const t of toupies) {
     t.spin += dt * 28;
     const r = Math.hypot(t.x, t.z);
-    t.groupe.position.set(t.x, hauteur(r), t.z);
+    t.groupe.position.set(t.x, sol(t.x, t.z), t.z);
     t.groupe.rotation.set(0, t.spin * t.sens, 0);
     // Elle penche un peu dans le sens où elle file.
     t.groupe.rotation.x = Math.sin(t.spin * 0.13) * 0.05 + t.vz * 0.01;
@@ -1108,22 +1237,24 @@ function boucle(maintenant) {
     const fin = poursuite(moi);
     camCap = moi.cap;
     const a = Math.atan2(moi.z, moi.x) + 0.6;
-    const p0 = new THREE.Vector3(Math.cos(a) * 3, A.fond + 130, Math.sin(a) * 3);
-    const p1 = new THREE.Vector3(Math.cos(a) * 70, A.fond + 45, Math.sin(a) * 70);
+    const p0 = new THREE.Vector3(Math.cos(a) * 3, A.fond + 170, Math.sin(a) * 3);
+    const p1 = new THREE.Vector3(Math.cos(a) * 95, A.fond + 60, Math.sin(a) * 95);
     camera.position.copy(p0).multiplyScalar((1 - e) ** 2).addScaledVector(p1, 2 * e * (1 - e)).addScaledVector(fin.pos, e * e);
     regard.set(0, A.fond, 0).lerp(fin.regard, e * e);
   } else if (vuHaut) {
     const a = (vueVolcan ? temps * 0.06 + 0.8 : temps * 0.15) + maintenant * 0.00004;
-    cible.set(Math.cos(a) * (vueVolcan ? 120 : 32), vueVolcan ? A.fond + 70 : A.fond + 26, Math.sin(a) * (vueVolcan ? 120 : 32));
+    cible.set(Math.cos(a) * (vueVolcan ? 160 : 44), vueVolcan ? A.fond + 95 : A.fond + 36, Math.sin(a) * (vueVolcan ? 160 : 44));
     regard.set(0, A.fond + (vueVolcan ? 2 : 0), 0);
     camera.position.lerp(cible, 1 - Math.exp(-3 * dt));
   } else {
     let ecart = moi.cap - camCap;
     ecart = Math.atan2(Math.sin(ecart), Math.cos(ecart));
     camCap += ecart * (1 - Math.exp(-4 * dt));
+    if (moi.teleporte) camCap = moi.cap;
     const c = poursuite(moi);
     regard.copy(c.regard);
-    camera.position.lerp(c.pos, 1 - Math.exp(-8 * dt));
+    if (moi.teleporte) camera.position.copy(c.pos); // sorti du tunnel d'en face
+    else camera.position.lerp(c.pos, 1 - Math.exp(-8 * dt));
   }
   if (secousse > 0) {
     camera.position.x += (Math.random() - 0.5) * secousse * 0.5;
@@ -1131,10 +1262,12 @@ function boucle(maintenant) {
     secousse = Math.max(0, secousse - dt * 1.5);
   }
   camera.lookAt(regard);
+  for (const v of voitures) v.teleporte = false;
   lueur.intensity = 50 + Math.sin(maintenant * 0.003) * 10;
   // La lave coule, le tourbillon tourne, les portails s'éteignent au départ.
   texLave.offset.set(maintenant * 0.00002, maintenant * 0.00004);
   tourbillon.rotation.y -= dt * 1.6;
+  for (const t of tunnels) t.rotation += dt * 2.5;
   const ouvert = etat === "intro" || etat === "decompte" ? 1 : Math.max(0, 1 - tEtat * 1.5);
   for (const p of portails) p.champ.material.opacity = 0.22 * ouvert + 0.04;
   // Les fumerolles du cratère.
@@ -1158,7 +1291,8 @@ addEventListener("resize", () => {
   moteur.setSize(innerWidth, innerHeight);
 });
 // Pour les essais automatiques.
-window.arene = { voitures: () => voitures.map((v) => ({ nom: v.nom, vie: Math.round(v.vie), ko: v.ko, x: +v.x.toFixed(1), z: +v.z.toFixed(1) })), etat: () => etat, temps: () => temps, rapide: (k) => { for (const v of voitures) if (v.i !== 0) v.vie = Math.min(v.vie, k); } };
+window.arene = { voitures: () => voitures.map((v) => ({ nom: v.nom, vie: Math.round(v.vie), ko: v.ko, x: +v.x.toFixed(1), z: +v.z.toFixed(1), y: +v.y.toFixed(2), air: v.air })),
+  placer: (x, z, cap, vitesse) => { const v = voitures[0]; Object.assign(v, { x, z, cap, y: sol(x, z), vy: 0, air: false, vx: Math.sin(cap) * vitesse, vz: Math.cos(cap) * vitesse, teleporte: true }); }, etat: () => etat, temps: () => temps, rapide: (k) => { for (const v of voitures) if (v.i !== 0) v.vie = Math.min(v.vie, k); } };
 nouvellePartie();
 requestAnimationFrame(boucle);
 document.body.dataset.pret = "1";
