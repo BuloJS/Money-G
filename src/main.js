@@ -1822,6 +1822,7 @@ function entrerSalle(code, nom) {
     surEtat: (e, detail) => {
       if (!amis) return;
       amis.etat = e;
+      if (e === "erreur") amis.raison = detail ?? "réseau";
       if (e === "ouvert") direSalut();
       if (e === "erreur") annoncer(`📡 Connexion impossible (${detail ?? "réseau"})`);
       if (!amis.enCourse) majSalle();
@@ -1986,22 +1987,25 @@ function majSalle() {
     amis.rang = moi.rang;
     monde.course.relancer({ engin: enginAmis, modele: modeleAmis, rang: moi.rang, couleur: COULEURS_JOUEURS[moi.rang], compte: Infinity, fantome: null });
   }
-  const signature = JSON.stringify([amis.etat, hote, amis.armes, amis.mode, joueurs.map((j) => [j.id, j.nom, j.engin, j.modele])]);
+  const signature = JSON.stringify([amis.etat, amis.raison, hote, amis.armes, amis.mode, joueurs.map((j) => [j.id, j.nom, j.engin, j.modele])]);
   if (signature === amis.signature && !$("#course").hidden) return;
   amis.signature = signature;
   amis.vueSalle = true;
   const code = document.createElement("p");
   code.className = "code";
   code.textContent = amis.code;
-  const liste = listeJoueurs(joueurs.map((j) => ({ ...j, droite: j.id === hote ? "hôte" : "" })));
+  const connecte = amis.etat === "ouvert";
+  // Pas encore relié : on ne sait pas qui est là, personne n'est « hôte ».
+  const liste = listeJoueurs(joueurs.map((j) => ({ ...j, droite: connecte && j.id === hote ? "hôte" : "" })));
   const etat = document.createElement("p");
   etat.className = "petit";
   etat.textContent = amis.etat === "ouvert"
     ? `Donne ce code à tes amis (${joueurs.length}/${MAX_JOUEURS}).${hote === amis.moi.id ? "" : " L'hôte donnera le départ."}`
-    : amis.etat === "erreur" ? "📡 Pas de connexion à la salle." : "📡 Connexion…";
+    : amis.etat === "erreur" ? `📡 Pas de connexion à la salle (${amis.raison ?? "réseau"}). Vérifie ta connexion, puis ressors et reviens.`
+    : amis.etat === "coupe" ? "📡 Connexion perdue, nouvel essai…" : "📡 Connexion…";
   const boutons = [{ texte: "🔗 Partager", action: partagerSalle }, { texte: "⬆️ Surface", action: quitterBalade }];
   const lignes = [code, liste, etat];
-  if (hote === amis.moi.id) {
+  if (connecte && hote === amis.moi.id) {
     boutons.unshift({ texte: amis.mode === "arene" ? "🌋 Lancer l'arène" : "🚦 Lancer la course", action: lancerPartie });
     const m = document.createElement("button");
     m.type = "button";
