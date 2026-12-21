@@ -608,7 +608,8 @@ body.parachute .pilotage-ejecter { opacity: 0.4; pointer-events: none; }
 .pilotage-esquive.g { right: calc(50% + 34px); }
 .pilotage-esquive.d { left: calc(50% + 34px); }
 .pilotage-esquive:active { transform: scale(0.94); }
-.pilotage[data-engin="arene"] .pilotage-aide { bottom: calc(176px + env(safe-area-inset-bottom)); }
+/* Dans l'arène, rien au milieu de l'écran : pas de texte d'aide. */
+.pilotage[data-engin="arene"] .pilotage-aide { display: none; }
 
 /* La lunette du sniper : tout noir autour d'un rond, une croix, le temps qui file. */
 .viseur {
