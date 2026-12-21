@@ -2,7 +2,8 @@
 // Garage accolé à droite dès le niveau 1 (toit-terrasse au niveau 3) ; la voiture déclarée est garée devant.
 
 import * as THREE from "three";
-import { materiaux, couleurs, bloc, cylindre, corps, toit } from "./blocs.js";
+import { materiaux, couleurs, bloc, corps, toit } from "./blocs.js";
+import { construireVoiture as construireCarrosserie } from "./carrosserie.js";
 
 export function construireMaison(niveau, materiau, details = {}) {
   const g = construireCorps(niveau, materiau);
@@ -67,8 +68,6 @@ function construireCorps(niveau, materiau) {
 
 const GARAGE = { x: 4.1, w: 2.5, d: 3.2, h: 1.9 };
 const gravier = new THREE.MeshStandardMaterial({ color: 0xcfc4ad, roughness: 1 });
-const pneu = new THREE.MeshStandardMaterial({ color: 0x24262a, roughness: 0.8 });
-const phare = new THREE.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xffe9a8, emissiveIntensity: 0.6 });
 
 function construireGarage(m, ouvert, terrasse) {
   const { x, w, d, h } = GARAGE;
@@ -98,32 +97,8 @@ function construireGarage(m, ouvert, terrasse) {
   return g;
 }
 
-// Trois silhouettes, selon le modèle tiré de la valeur (voir VOITURES).
-const MODELES = {
-  citadine: { l: 1.55, la: 0.9, h: 0.42, cl: 0.95, ch: 0.42, cz: -0.1, couleur: couleurs.vert },
-  berline: { l: 2.05, la: 0.95, h: 0.42, cl: 1.1, ch: 0.38, cz: -0.1, couleur: couleurs.bleu },
-  sportive: { l: 2.15, la: 1.0, h: 0.34, cl: 0.85, ch: 0.28, cz: -0.25, couleur: couleurs.rouge, aileron: true },
-};
-
+// La voiture garée : la même carrosserie que celle qu'on conduit (le modèle
+// suit la valeur, voir VOITURES), sans pilote.
 export function construireVoiture(modele) {
-  const c = MODELES[modele] ?? MODELES.citadine;
-  const g = new THREE.Group();
-  const garde = 0.16;
-  g.add(bloc(c.la, c.h, c.l, c.couleur, 0, garde, 0));
-  g.add(bloc(c.la * 0.86, c.ch, c.cl, c.couleur, 0, garde + c.h, c.cz));
-  g.add(bloc(c.la * 0.88, c.ch * 0.7, c.cl * 0.9, couleurs.vitre, 0, garde + c.h + 0.04, c.cz));
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      const r = cylindre(0.19, 0.16, pneu, sx * (c.la / 2 - 0.02), 0, sz * (c.l / 2 - 0.38), 12);
-      r.rotation.z = Math.PI / 2;
-      r.position.y = 0.19;
-      g.add(r);
-    }
-    g.add(bloc(0.2, 0.09, 0.04, phare, sx * (c.la / 2 - 0.18), garde + c.h * 0.5, c.l / 2));
-  }
-  if (c.aileron) {
-    g.add(bloc(c.la * 0.9, 0.05, 0.25, couleurs.metal, 0, garde + c.h + 0.18, -c.l / 2 + 0.15));
-    for (const sx of [-0.3, 0.3]) g.add(bloc(0.05, 0.18, 0.05, couleurs.metal, sx, garde + c.h, -c.l / 2 + 0.15));
-  }
-  return g;
+  return construireCarrosserie(modele, { garee: true });
 }

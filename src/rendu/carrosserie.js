@@ -353,8 +353,9 @@ export const ECHELLE = 0.6;
 export const ECHELLE_JEU = 0.55;
 // La voiture du jeu : la maquette à l'échelle du jeu ; `leger` pour les
 // voitures des autres (maillage plus grossier).
-export function construireVoiture(modele, { leger = false } = {}) {
-  return construireMaquette(MAQUETTES[modele] ? modele : "citadine", { echelle: ECHELLE_JEU, detail: leger ? 0.55 : 0.8 });
+// `garee` : sans personne au volant (la voiture devant la maison).
+export function construireVoiture(modele, { leger = false, garee = false } = {}) {
+  return construireMaquette(MAQUETTES[modele] ? modele : "citadine", { echelle: ECHELLE_JEU, detail: leger || garee ? 0.55 : 0.8, avecPilote: !garee });
 }
 
 export const MAQUETTES = {
@@ -548,7 +549,7 @@ const grilleLosanges = () => {
   return t;
 };
 
-export function construireMaquette(modele, { echelle = ECHELLE, detail = 1 } = {}) {
+export function construireMaquette(modele, { echelle = ECHELLE, detail = 1, avecPilote = true } = {}) {
   const fin = (k) => 2 * Math.max(8, Math.round((k * detail) / 2));
   const b = MAQUETTES[modele] ?? MAQUETTES.citadine;
   const g = new THREE.Group();
@@ -623,6 +624,7 @@ export function construireMaquette(modele, { echelle = ECHELLE, detail = 1 } = {
   });
   qui.scale.setScalar(1.1);
   qui.position.set(0.36, P.y, P.z);
+  qui.visible = avecPilote;
   corps.add(qui);
 
   const ctx = { b, corps, caisse, cabine, ajouter, repere, z0, z1, yc, W, peinture, verre, noir, noirMat, gris, chrome, blanc, phare, feu, orange, optique, matPlaque, mat, vernis };
