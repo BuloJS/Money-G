@@ -772,6 +772,8 @@ export function creerArene() {
   let camCap = 0;
   let secousse = 0;
   let tOrbite = 0;
+  let hauteurCam = 0;
+  let fovBase = 62;
   const regard = new THREE.Vector3();
   const vise = new THREE.Vector3();
 
@@ -876,9 +878,14 @@ export function creerArene() {
 
   // Derrière la voiture, sans sortir de l'arène (plus haut contre le mur),
   // sous la voûte des tunnels et jamais derrière leur portail.
+  // La même caméra que le mode libre (rendu/voiture.js) : la distance et la
+  // hauteur de l'engin, reculée en l'air, le regard plus loin quand on va vite.
   function poursuite(v) {
+    const cam = modeles.get(v.id)?.u?.camera ?? {};
+    const D = cam.distance ?? 5, H = cam.hauteur ?? 1.9;
+    const recul = D + (v.enLair ? Math.min(1.6, (v.tAir ?? 0) * 1.6) : 0);
     const f = { x: Math.sin(camCap), z: Math.cos(camCap) };
-    const pos = new THREE.Vector3(v.x - f.x * 6.2, v.y + 3.2, v.z - f.z * 6.2);
+    const pos = new THREE.Vector3(v.x - f.x * recul, hauteurCam + H, v.z - f.z * recul);
     const r = Math.hypot(pos.x, pos.z);
     const lim = A.rayon - 1.2;
     const pc = porteProche(pos.x, pos.z);
@@ -896,10 +903,12 @@ export function creerArene() {
         pos.z -= Math.sin(pc.a) * trop;
       }
     }
-    return { pos, regard: new THREE.Vector3(v.x + f.x * 3, v.y + 0.8, v.z + f.z * 3) };
+    const loin = 3.5 + Math.max(0, v.v) * 0.12;
+    return { pos, regard: new THREE.Vector3(v.x + f.x * loin, (hauteurCam + v.y) / 2 + 0.6, v.z + f.z * loin) };
   }
 
   function cadrer(dt) {
+    if (intro > 0) hauteurCam = moi.y;
     const fin = poursuite(moi);
     if (intro > 0) {
       // Vue de dessus, puis trois-quarts, puis on plonge derrière sa voiture.
@@ -920,13 +929,21 @@ export function creerArene() {
       camera.position.lerp(vise, 1 - Math.exp(-2 * dt));
       regard.set(0, A.fond, 0);
     } else {
-      camCap += Math.atan2(Math.sin(moi.cap - camCap), Math.cos(moi.cap - camCap)) * (1 - Math.exp(-4 * dt));
-      if (moi.teleporte) camCap = moi.cap;
+      camCap += Math.atan2(Math.sin(moi.cap - camCap), Math.cos(moi.cap - camCap)) * Math.min(1, dt * 4);
+      // En l'air, la caméra monte moins vite que la voiture : on la voit s'envoler.
+      hauteurCam += (moi.y - hauteurCam) * Math.min(1, dt * (moi.enLair ? 2.5 : 8));
+      if (moi.teleporte) {
+        camCap = moi.cap;
+        hauteurCam = moi.y;
+      }
       const c = poursuite(moi);
       regard.copy(c.regard);
       if (moi.teleporte) camera.position.copy(c.pos);
-      else camera.position.lerp(c.pos, 1 - Math.exp(-8 * dt));
+      else camera.position.lerp(c.pos, Math.min(1, dt * 6));
     }
+    const fov = moi.ko || p.fin || intro > 0 ? fovBase : fovBase + (moi.booste ? 8 : 0) + Math.max(0, moi.v - 8) * 0.5;
+    camera.fov += (fov - camera.fov) * Math.min(1, dt * 3);
+    camera.updateProjectionMatrix();
     if (secousse > 0) {
       camera.position.x += (Math.random() - 0.5) * secousse * 0.5;
       camera.position.y += (Math.random() - 0.5) * secousse * 0.5;
@@ -1055,7 +1072,8 @@ export function creerArene() {
 
   function redimensionner(l, h) {
     camera.aspect = l / h;
-    camera.fov = camera.aspect < 0.8 ? 74 : 62;
+    fovBase = camera.aspect < 0.8 ? 72 : 60;
+    camera.fov = fovBase;
     camera.updateProjectionMatrix();
   }
 

@@ -180,7 +180,6 @@ export const RAYON_CERCLE = 0.62; // deux cercles par voiture, à ±0,62 m du ce
 export const SAUT_ARENE = 8; // de quoi passer au-dessus d'une voiture ou d'une toupie
 export const ESQUIVE = { elan: 9, bond: 5, recharge: 1.1, tonneau: 0.5, protege: 0.45 };
 const GRAVITE_ARENE = 14;
-const PENTE = 10; // l'accélération dans les pentes (la cuvette ramène vers le centre)
 const VOLANT = { tourner: 5, redresser: 8 };
 const VIRAGE = 1.9;
 const FREINAGE = 14;
@@ -280,7 +279,7 @@ export function pasVoitureArene(e, entrees, dt, monde) {
       const a = (booste ? ACCELERATION.boost : ACCELERATION.normale) * m.accel;
       const k = Math.max(0, e.v) / pointe;
       e.v = Math.min(pointe, e.v + a * (1 - k * k) * dt + (e.v < 0 ? 4 * dt : 0));
-    } else if (e.v > pointe) e.v += (pointe - e.v) * Math.min(1, dt * (c.gaz ? 0.4 : 0.8));
+    } else if (e.v > pointe) e.v += (pointe - e.v) * Math.min(1, dt * (c.gaz ? 0.2 : 0.6));
     else e.v = e.v > 0 ? Math.max(0, e.v - ROUE_LIBRE * dt) : Math.min(0, e.v + ROUE_LIBRE * dt);
     if (e.ko) e.v *= 1 - 2.5 * dt;
     const va = Math.abs(e.v);
@@ -295,24 +294,23 @@ export function pasVoitureArene(e, entrees, dt, monde) {
     const glisse = angle(e.cap - e.dir);
     if (Math.abs(glisse) > 0.1) e.v = Math.max(0, e.v - Math.abs(Math.sin(glisse)) * 5 * m.glisse * dt);
     // La poussée de côté (chocs, esquive) s'efface avec l'adhérence ; la
-    // pente pousse vers le bas.
+    // pente, comme en mode libre, courbe la trajectoire vers le bas.
     const k = Math.exp(-(e.ko ? 2 : 4) * dt);
     e.px *= k;
     e.pz *= k;
-    const { gx, gz } = penteArene(e.x, e.z);
-    const g = PENTE / Math.sqrt(1 + gx * gx + gz * gz);
-    const ux = Math.sin(e.dir), uz = Math.cos(e.dir);
-    const vx = ux * e.v + e.px - gx * g * dt;
-    const vz = uz * e.v + e.pz - gz * g * dt;
-    poserVitesse(e, vx, vz);
-  } else {
-    // En l'air : un peu de rotation, rien d'autre.
-    e.cap = angle(e.cap - sens * 1.5 * dt);
+    pesanteurArene(e, dt);
   }
 
-  const { vx, vz } = vitesseDe(e);
-  e.x += vx * dt;
-  e.z += vz * dt;
+  // Comme en mode libre : la vitesse se compte le long du sol (dans une
+  // pente, on avance moins à l'horizontale).
+  let horizontal = 1;
+  if (!e.enLair) {
+    const { gx, gz } = penteArene(e.x, e.z);
+    const montee = gx * Math.sin(e.dir) + gz * Math.cos(e.dir);
+    horizontal = 1 / Math.sqrt(1 + montee * montee);
+  }
+  e.x += (Math.sin(e.dir) * e.v * horizontal + e.px) * dt;
+  e.z += (Math.cos(e.dir) * e.v * horizontal + e.pz) * dt;
   murs(e, evenements);
   bumpers(e, monde.panneaux, evenements);
   tremplins(e, evenements);
@@ -326,6 +324,34 @@ export function pasVoitureArene(e, entrees, dt, monde) {
     e.brule = true;
   } else e.brule = false;
   return evenements;
+}
+
+// La pesanteur du mode libre (core/voiture.js) : elle ajoute la descente à
+// la vitesse et tourne la trajectoire vers le bas, sans pousser de côté.
+function pesanteurArene(e, dt) {
+  const { gx, gz } = penteArene(e.x, e.z);
+  const s2 = gx * gx + gz * gz;
+  if (s2 < 1e-4) return;
+  const k = (GRAVITE_ARENE / Math.sqrt(1 + s2)) * dt;
+  if (e.v < 0) {
+    e.v = Math.max(-8, e.v - (gx * Math.sin(e.cap) + gz * Math.cos(e.cap)) * k);
+    return;
+  }
+  const vx = Math.sin(e.dir) * e.v - gx * k;
+  const vz = Math.cos(e.dir) * e.v - gz * k;
+  const v = Math.hypot(vx, vz);
+  if (v < 0.05) {
+    e.v = 0;
+    return;
+  }
+  const dir = Math.atan2(vx, vz);
+  if (Math.cos(dir - e.cap) >= 0) {
+    e.dir = dir;
+    e.v = Math.min(40, v);
+  } else {
+    e.dir = angle(dir + Math.PI); // elle redescend en marche arrière
+    e.v = -Math.min(8, v);
+  }
 }
 
 function decollerArene(e, vy) {
