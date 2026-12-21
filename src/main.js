@@ -20,7 +20,7 @@ import { creerMonde } from "./rendu/monde.js";
 import { COULEURS_JOUEURS } from "./rendu/souterrain.js";
 import { classement, tempsRestant } from "./core/souterrain.js";
 import { ARMES, REGLES } from "./core/armes.js";
-import { ENGINS_COURSE, MAX_JOUEURS, codeValide, lireCode, lireMessage, nettoyerPseudo, nouveauCode, nouvelId, salle } from "./core/salle.js";
+import { ENGINS_COURSE, MODELES_COURSE, MAX_JOUEURS, codeValide, lireCode, lireMessage, nettoyerPseudo, nouveauCode, nouvelId, salle } from "./core/salle.js";
 import { ouvrirCanal } from "./reseau/course.js";
 import { heureActuelle } from "./rendu/ciel.js";
 import { saisonDe } from "./core/saisons.js";
@@ -1135,10 +1135,11 @@ function carteModes() {
 }
 
 function choixEnginSolo(apres = null) {
-  return boutonsEngins(course.engin, (e) => {
+  return boutonsEngins(course.engin, course.modele, (e, m) => {
     course.engin = e;
+    course.modele = m;
     if (apres) apres(e);
-    else monde.course.relancer({ engin: e, modele: course.modele, rang: 0, compte: Infinity, fantome: null, armes: false, robots: 0 });
+    else monde.course.relancer({ engin: e, modele: m, rang: 0, compte: Infinity, fantome: null, armes: false, robots: 0 });
   });
 }
 
@@ -1272,11 +1273,11 @@ function lignesVolLibre() {
     const tous = amis.joueurs.map((id) => {
       const p = id === amis.moi.id ? { s: 0, fini: amis.fini } : amis.positions.get(id) ?? { s: 0, fini: null };
       const j = noms.get(id);
-      return { id, s: p.s, fini: p.fini, nom: j?.nom ?? "Parti", engin: j?.engin, rang: amis.joueurs.indexOf(id) };
+      return { id, s: p.s, fini: p.fini, nom: j?.nom ?? "Parti", engin: j?.engin, modele: j?.modele, rang: amis.joueurs.indexOf(id) };
     });
     return classement(tous).map((j, k) => ({ ...j, place: k + 1, droite: j.fini !== null ? chrono(j.fini) : noms.has(j.id) ? "en course…" : "parti" }));
   }
-  return volLibre.lignes ?? [{ id: "moi", nom: "Toi", fini: volLibre.temps, rang: 0, engin: course?.engin, place: 1, droite: chrono(volLibre.temps) }];
+  return volLibre.lignes ?? [{ id: "moi", nom: "Toi", fini: volLibre.temps, rang: 0, engin: course?.engin, modele: course?.modele, place: 1, droite: chrono(volLibre.temps) }];
 }
 
 function majVolLibre() {
@@ -1284,7 +1285,7 @@ function majVolLibre() {
   const hote = estHote();
   const lignes = lignesVolLibre();
   const engin = amis ? enginAmis : course?.engin;
-  const signature = JSON.stringify([lignes.map((l) => [l.id, l.droite]), hote, volLibre.replie, volLibre.compte, engin]);
+  const signature = JSON.stringify([lignes.map((l) => [l.id, l.droite]), hote, volLibre.replie, volLibre.compte, engin, amis ? modeleAmis : course?.modele]);
   if (signature === volLibre.signature) return;
   volLibre.signature = signature;
   const moiId = amis ? amis.moi.id : "moi";
@@ -1306,14 +1307,17 @@ function majVolLibre() {
   if (!volLibre.replie) {
     if (volLibre.note) enfants.push(poserTexte(document.createElement("p"), volLibre.note));
     if (volLibre.mode === "amis" || volLibre.mode === "bagarre") enfants.push(listeJoueurs(lignes, moiId));
-    const choix = boutonsEngins(engin, (e) => {
+    const modeleChoisi = amis ? modeleAmis : course?.modele;
+    const choix = boutonsEngins(engin, modeleChoisi, (e, m) => {
       if (amis) {
         enginAmis = e;
+        choisirModeleAmis(m);
         amis.moi.engin = e;
+        amis.moi.modele = m;
         const moi = amis.presents.get(amis.moi.id);
-        if (moi) moi.engin = e;
+        if (moi) Object.assign(moi, { engin: e, modele: m });
         direSalut();
-      } else if (course) course.engin = e;
+      } else if (course) Object.assign(course, { engin: e, modele: m });
       majVolLibre();
     });
     enfants.push(...champ(volLibre.mode === "amis" ? "Engin pour la revanche" : "Engin pour rejouer", choix));
@@ -1385,7 +1389,7 @@ async function revenirSousTerre() {
   ambianceVehicule();
   const rang = amis ? Math.max(0, amis.joueurs.indexOf(amis.moi.id)) : 0;
   const engin = amis ? enginAmis : course?.engin ?? "voiture";
-  const modele = amis ? "sportive" : course?.modele ?? "citadine";
+  const modele = amis ? modeleAmis : course?.modele ?? "citadine";
   fermerVolLibre();
   await monde.relayer("course", {
     engin, modele, rang, couleur: COULEURS_JOUEURS[rang], fantome: null, compte: Infinity,
@@ -1521,6 +1525,21 @@ const CLE_PSEUDO = "money-g:pseudo";
 const PARAMS_COURSE = new URLSearchParams(location.search);
 let amis = null;
 let enginAmis = "voiture";
+const CLE_MODELE = "money-g:modele-course";
+let modeleAmis = (() => {
+  try {
+    const m = localStorage.getItem(CLE_MODELE);
+    return MODELES_COURSE.includes(m) ? m : "sportive";
+  } catch {
+    return "sportive";
+  }
+})();
+function choisirModeleAmis(m) {
+  modeleAmis = m;
+  try {
+    localStorage.setItem(CLE_MODELE, m);
+  } catch {}
+}
 
 // Lien à partager : ?demo&salle=CODE ouvre directement la course, code rempli.
 function lienSalle(code) {
@@ -1548,9 +1567,9 @@ async function courseAmis(codeInvite = "") {
   if (!DEMO || monde.dedans() || monde.pilote()) return;
   ouvrir(null);
   fermerFiche();
-  course = { engin: enginAmis, modele: "sportive", record: null };
+  course = { engin: enginAmis, modele: modeleAmis, record: null };
   const ok = await monde.piloter("course", {
-    engin: enginAmis, modele: "sportive", rang: 0, couleur: COULEURS_JOUEURS[0], compte: Infinity,
+    engin: enginAmis, modele: modeleAmis, rang: 0, couleur: COULEURS_JOUEURS[0], compte: Infinity,
     commandes: lireCommandes, surEvenement: surEvenementCourse,
   });
   if (!ok) return;
@@ -1559,20 +1578,34 @@ async function courseAmis(codeInvite = "") {
   carteAccueilAmis(codeInvite);
 }
 
-function boutonsEngins(choisi, surChoix) {
+const ICONES_ENGINS = { voiture: "🏎️", moto: "🏍️", scooter: "🛵", kart: "🏁" };
+// Les choix de la grille : les trois voitures, puis les autres engins.
+const CHOIX_ENGINS = [
+  { engin: "voiture", modele: "citadine", icone: "🚙", nom: "Citadine" },
+  { engin: "voiture", modele: "berline", icone: "🚗", nom: "Fastback" },
+  { engin: "voiture", modele: "sportive", icone: "🏎️", nom: "GT" },
+  ...ENGINS_COURSE.filter((e) => e !== "voiture").map((engin) => ({ engin, icone: ICONES_ENGINS[engin], nom: { moto: "Moto", scooter: "Scooter", kart: "Kart" }[engin] })),
+];
+const iconeJoueur = (j) => (j.engin === "voiture" ? CHOIX_ENGINS.find((c) => c.modele === j.modele)?.icone : ICONES_ENGINS[j.engin]) ?? "";
+
+// `surChoix(engin, modele)` ; le modèle ne change que si l'engin est une voiture.
+function boutonsEngins(choisi, modele, surChoix) {
   const d = document.createElement("div");
   d.className = "engins";
-  const icones = { voiture: "🏎️", moto: "🏍️", scooter: "🛵", kart: "🏁" };
-  for (const e of ENGINS_COURSE) {
+  for (const c of CHOIX_ENGINS) {
     const b = document.createElement("button");
     b.type = "button";
-    b.textContent = icones[e];
-    b.title = e;
-    b.setAttribute("aria-label", e);
-    b.setAttribute("aria-pressed", String(e === choisi));
+    const icone = document.createElement("span");
+    icone.textContent = c.icone;
+    const nom = document.createElement("small");
+    nom.textContent = c.nom;
+    b.append(icone, nom);
+    b.title = c.nom;
+    b.setAttribute("aria-label", c.nom);
+    b.setAttribute("aria-pressed", String(c.engin === choisi && (c.engin !== "voiture" || c.modele === modele)));
     b.addEventListener("click", () => {
       for (const x of d.children) x.setAttribute("aria-pressed", String(x === b));
-      surChoix(e);
+      surChoix(c.engin, c.modele ?? modele);
     });
     d.append(b);
   }
@@ -1612,9 +1645,10 @@ function carteAccueilAmis(codeInvite = "") {
   };
   montrerCarteCourse("🏁 Course entre amis", [
     ...champ("Pseudo", pseudo),
-    ...champ("Engin", boutonsEngins(enginAmis, (e) => {
+    ...champ("Engin", boutonsEngins(enginAmis, modeleAmis, (e, m) => {
       enginAmis = e;
-      monde.course.relancer({ engin: e, rang: 0, compte: Infinity });
+      choisirModeleAmis(m);
+      monde.course.relancer({ engin: e, modele: m, rang: 0, compte: Infinity });
     })),
     ...champ("Code d'une course (pour la rejoindre)", code),
     note,
@@ -1637,7 +1671,7 @@ function carteAccueilAmis(codeInvite = "") {
 
 function entrerSalle(code, nom) {
   quitterSalle();
-  const moi = { id: nouvelId(), nom, engin: enginAmis, depuis: Date.now(), partie: 0 };
+  const moi = { id: nouvelId(), nom, engin: enginAmis, modele: modeleAmis, depuis: Date.now(), partie: 0 };
   amis = { code, moi, presents: new Map([[moi.id, { ...moi, vu: Date.now() }]]), positions: new Map(), partie: 0, enCourse: false, joueurs: [], rang: -1, fini: null, etat: "connexion", minuterie: null, dernierEnvoi: 0, armes: true };
   const local = PARAMS_COURSE.get("course") === "local";
   amis.canal = ouvrirCanal(code, {
@@ -1657,7 +1691,7 @@ function entrerSalle(code, nom) {
 
 function direSalut() {
   const m = amis.moi;
-  amis.canal.envoyer("salut", { id: m.id, nom: m.nom, engin: m.engin, depuis: m.depuis, partie: amis.partie });
+  amis.canal.envoyer("salut", { id: m.id, nom: m.nom, engin: m.engin, modele: m.modele, depuis: m.depuis, partie: amis.partie });
   amis.dernierSalut = Date.now();
 }
 
@@ -1742,7 +1776,7 @@ function tictacAmis() {
     const p = amis.positions.get(j.id);
     if (!p || p.ile) continue; // (sorti du volcan : il vole au-dessus des îles)
     const rang = amis.enCourse ? amis.joueurs.indexOf(j.id) : j.rang;
-    autres.push({ ...p, nom: j.nom, engin: j.engin, modele: "sportive", couleur: COULEURS_JOUEURS[rang] ?? COULEURS_JOUEURS[0] });
+    autres.push({ ...p, nom: j.nom, engin: j.engin, modele: j.modele ?? "sportive", couleur: COULEURS_JOUEURS[rang] ?? COULEURS_JOUEURS[0] });
   }
   monde.course.adversaires(autres);
   if (!amis.enCourse && !$("#course").hidden && amis.vueSalle) majSalle();
@@ -1779,9 +1813,9 @@ function majSalle() {
   const moi = joueurs.find((j) => j.id === amis.moi.id);
   if (moi && moi.rang !== amis.rang) {
     amis.rang = moi.rang;
-    monde.course.relancer({ engin: enginAmis, rang: moi.rang, couleur: COULEURS_JOUEURS[moi.rang], compte: Infinity, fantome: null });
+    monde.course.relancer({ engin: enginAmis, modele: modeleAmis, rang: moi.rang, couleur: COULEURS_JOUEURS[moi.rang], compte: Infinity, fantome: null });
   }
-  const signature = JSON.stringify([amis.etat, hote, amis.armes, joueurs.map((j) => [j.id, j.nom, j.engin])]);
+  const signature = JSON.stringify([amis.etat, hote, amis.armes, joueurs.map((j) => [j.id, j.nom, j.engin, j.modele])]);
   if (signature === amis.signature && !$("#course").hidden) return;
   amis.signature = signature;
   amis.vueSalle = true;
@@ -1820,8 +1854,7 @@ function listeJoueurs(lignes, moiId = amis?.moi.id) {
     p.className = "pastille";
     p.style.background = COULEURS_JOUEURS[j.rang] ?? "#888";
     const nom = document.createElement("span");
-    const icones = { voiture: "🏎️", moto: "🏍️", scooter: "🛵", kart: "🏁" };
-    nom.textContent = `${j.place ? `${j.place}. ` : ""}${icones[j.engin] ?? ""} ${j.nom}${j.id === moiId && moiId !== "moi" ? " (toi)" : ""}`;
+    nom.textContent = `${j.place ? `${j.place}. ` : ""}${iconeJoueur(j)} ${j.nom}${j.id === moiId && moiId !== "moi" ? " (toi)" : ""}`;
     const d = document.createElement("b");
     d.textContent = j.droite ?? "";
     li.append(p, nom, d);
@@ -1857,7 +1890,7 @@ async function demarrerPartie(partie, joueurs, avecArmes = true) {
   const rang = joueurs.indexOf(amis.moi.id);
   cacherCarteCourse();
   armeMontree = null;
-  monde.course.relancer({ engin: enginAmis, rang, couleur: COULEURS_JOUEURS[rang], compte: 3, fantome: null, armes: avecArmes, robots: 0, moiId: amis.moi.id });
+  monde.course.relancer({ engin: enginAmis, modele: modeleAmis, rang, couleur: COULEURS_JOUEURS[rang], compte: 3, fantome: null, armes: avecArmes, robots: 0, moiId: amis.moi.id });
 }
 
 function placeDansCourse() {

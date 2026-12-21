@@ -10,6 +10,8 @@ export const MAX_JOUEURS = 6;
 export const ABSENT_APRES = 6000; // ms sans nouvelles : parti
 const LETTRES = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // ni I ni O
 export const ENGINS_COURSE = ["voiture", "moto", "scooter", "kart"];
+// Les carrosseries de la voiture (le look seulement : mêmes performances).
+export const MODELES_COURSE = ["citadine", "berline", "sportive"];
 
 export function nouveauCode(hasard = Math.random) {
   let c = "";
@@ -37,6 +39,7 @@ export function lireMessage(evenement, m) {
   if (evenement === "salut") {
     return {
       id, nom: nettoyerPseudo(m.nom), engin: ENGINS_COURSE.includes(m.engin) ? m.engin : "voiture",
+      modele: MODELES_COURSE.includes(m.modele) ? m.modele : "sportive",
       depuis: nombre(m.depuis, Date.now(), 1e14), partie: nombre(m.partie, 0, 1e6),
     };
   }

@@ -30,6 +30,8 @@ test("un message mal formé est ignoré, les nombres fous sont remis à zéro", 
   const s = lireMessage("salut", { id: "abcdef1234", nom: "x".repeat(40), engin: "fusée", depuis: 5 });
   assert.equal(s.nom.length, 12);
   assert.equal(s.engin, "voiture");
+  assert.equal(s.modele, "sportive");
+  assert.equal(lireMessage("salut", { id: "abcdef1234", nom: "a", engin: "voiture", modele: "berline" }).modele, "berline");
 });
 
 test("la salle : l'ordre d'arrivée donne l'hôte et les places ; 6 au plus ; les absents partent", () => {
