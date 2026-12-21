@@ -57,6 +57,7 @@ import { preparerReflets } from "../src/rendu/reflets.js";
 const params = new URLSearchParams(location.search);
 const NB_ROBOTS = Math.min(5, Math.max(1, +(params.get("robots") ?? 5)));
 const NB_TOUPIES = Math.min(6, Math.max(0, +(params.get("toupies") ?? 3)));
+const AUTO = params.get("auto") === "1"; // essais : ta voiture conduite par le robot
 const MON_MODELE = ["citadine", "berline", "sportive"].includes(params.get("modele")) ? params.get("modele") : "berline";
 
 // ------------------------------------------------------------ le volcan --
@@ -64,23 +65,25 @@ const MON_MODELE = ["citadine", "berline", "sportive"].includes(params.get("mode
 // douve de lave tout autour de l'arène, quatre ponts en croix qui y mènent,
 // des tribunes en gradins, et au fond la cuvette de combat, en anneaux,
 // avec un tourbillon de lave au centre (la bouche de la cheminée de l'avion).
-const A = { rayon: 12, fond: 9, mur: 10, vortex: 1.9 }; // fond = hauteur du centre de l'arène
-const LIMITE = 11.6; // le centre d'une voiture ne va pas plus loin
-const T = { r0: 12.7, r1: 19, marches: 6 }; // les tribunes
-const LAVE = { r0: 19, r1: 25.5, y: A.fond + 3 }; // la douve
-const V = { bord: 31, haut: A.fond + 13, pied: 58 }; // le cratère et le cône
+// L'arène fait 24 m de rayon (4 fois la surface de la première maquette).
+const E = 2; // l'agrandissement (le dessin du sol est fait pour 12 m)
+const A = { rayon: 24, fond: 9, mur: 20, banc: 4, creux: 2.2, bosse: 5, vortex: 3.4 }; // fond = hauteur du centre
+const LIMITE = A.rayon - 0.4; // le centre d'une voiture ne va pas plus loin
+const T = { r0: A.rayon + 0.7, r1: A.rayon + 8, marches: 7 }; // les tribunes
+const LAVE = { r0: T.r1, r1: T.r1 + 7, y: A.fond + 3 }; // la douve
+const V = { bord: LAVE.r1 + 6, haut: A.fond + 15, pied: LAVE.r1 + 40 }; // le cratère et le cône
 const PORTES = [0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2]; // les quatre ponts
 // La hauteur du sol de l'arène à r du centre : le creux du tourbillon, une
 // cuvette douce, puis un virage relevé tout autour (on peut y rouler).
 function hauteur(r) {
   const k = Math.min(r, A.rayon);
-  let y = A.fond + 1.4 * (k / A.mur) ** 2 + (k > A.mur ? 4 * ((k - A.mur) / 2) ** 2 : 0);
+  let y = A.fond + A.creux * (k / A.mur) ** 2 + (k > A.mur ? A.bosse * ((k - A.mur) / A.banc) ** 2 : 0);
   if (k < A.vortex) y -= 0.35 * (1 - k / A.vortex) ** 2;
   return y;
 }
 function pente(r) {
   const k = Math.min(r, A.rayon);
-  let p = (2 * 1.4 * k) / (A.mur * A.mur) + (k > A.mur ? 2 * (k - A.mur) : 0);
+  let p = (2 * A.creux * k) / (A.mur * A.mur) + (k > A.mur ? (2 * A.bosse * (k - A.mur)) / (A.banc * A.banc) : 0);
   if (k < A.vortex) p += (0.7 / A.vortex) * (1 - k / A.vortex);
   return p;
 }
@@ -94,23 +97,24 @@ document.body.appendChild(moteur.domElement);
 preparerReflets(moteur);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x6fa6c9);
-scene.fog = new THREE.Fog(0x8fb3c9, 110, 320);
-const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 600);
+scene.fog = new THREE.Fog(0x8fb3c9, 180, 520);
+const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 900);
 scene.add(new THREE.HemisphereLight(0xcfe6ff, 0x6a3a22, 1.25));
 const soleil = new THREE.DirectionalLight(0xfff1d6, 2.1);
 soleil.position.set(18, 50, 12);
 soleil.castShadow = true;
-Object.assign(soleil.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 10, far: 90 });
-soleil.shadow.mapSize.set(2048, 2048);
+Object.assign(soleil.shadow.camera, { left: -28, right: 28, top: 28, bottom: -28, near: 10, far: 110 });
+soleil.shadow.mapSize.set(4096, 4096);
 soleil.target.position.set(0, A.fond, 0);
 scene.add(soleil, soleil.target);
 // La lueur de la lave, par en dessous et tout autour.
-const lueur = new THREE.PointLight(0xff6a1f, 55, 22, 1.6);
+const lueur = new THREE.PointLight(0xff6a1f, 90, 30, 1.6);
 lueur.position.set(0, A.fond + 1.2, 0);
 scene.add(lueur);
 for (const a of PORTES) {
-  const l = new THREE.PointLight(0xff5a10, 40, 26, 1.5);
-  l.position.set(Math.cos(a + Math.PI / 4) * 22, LAVE.y + 2, Math.sin(a + Math.PI / 4) * 22);
+  const l = new THREE.PointLight(0xff5a10, 70, 40, 1.4);
+  const rl = (LAVE.r0 + LAVE.r1) / 2;
+  l.position.set(Math.cos(a + Math.PI / 4) * rl, LAVE.y + 2, Math.sin(a + Math.PI / 4) * rl);
   scene.add(l);
 }
 
@@ -252,7 +256,7 @@ function tribunes() {
   const beton = new THREE.MeshStandardMaterial({ color: 0x9aa0a8, roughness: 0.85, flatShading: true, side: THREE.DoubleSide });
   const sieges = new THREE.MeshStandardMaterial({ color: 0x5a6f8c, roughness: 0.7, flatShading: true, side: THREE.DoubleSide });
   const sombre = new THREE.MeshStandardMaterial({ color: 0x5b6068, roughness: 0.9, flatShading: true, side: THREE.DoubleSide });
-  const trou = 0.17; // la demi-ouverture d'une porte (rad)
+  const trou = 0.17 / E; // la demi-ouverture d'une porte (rad)
   const pas = (T.r1 - T.r0) / T.marches;
   const public_ = [];
   for (const a0 of PORTES) {
@@ -262,19 +266,19 @@ function tribunes() {
     for (let m = 0; m < T.marches; m++) {
       const r = T.r0 + m * pas;
       const y = HAUT_PISTE + 0.4 + m * 0.75;
-      const marche = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(r, y - 0.75 - (m ? 0 : 3)), new THREE.Vector2(r, y), new THREE.Vector2(r + pas, y)], 22, phi, long), m % 2 ? beton : sieges);
+      const marche = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(r, y - 0.75 - (m ? 0 : 3)), new THREE.Vector2(r, y), new THREE.Vector2(r + pas, y)], 40, phi, long), m % 2 ? beton : sieges);
       marche.receiveShadow = true;
       g.add(marche);
       // Le public sur cette marche.
-      for (let s = 0; s < 22; s++) {
+      for (let s = 0; s < 44; s++) {
         if (bruit(m, s, a0) < 0.35) continue;
-        const a = debut + (s + 0.5) * (long / 22);
+        const a = debut + (s + 0.5) * (long / 44);
         public_.push([Math.cos(a) * (r + pas * 0.55), y + 0.25, Math.sin(a) * (r + pas * 0.55), bruit(s, m, a0)]);
       }
     }
     // Le mur du fond, jusqu'à la lave.
     const yHaut = HAUT_PISTE + 0.4 + (T.marches - 1) * 0.75;
-    g.add(new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(T.r1, LAVE.y - 1), new THREE.Vector2(T.r1, yHaut + 1.2)], 22, phi, long), sombre));
+    g.add(new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(T.r1, LAVE.y - 1), new THREE.Vector2(T.r1, yHaut + 1.2)], 40, phi, long), sombre));
     // Piliers : deux par arc, et aux portes.
     for (const a of [debut, debut + long / 3, debut + (2 * long) / 3, debut + long]) {
       const p = new THREE.Mesh(new THREE.BoxGeometry(0.7, yHaut - HAUT_PISTE + 2, T.r1 - T.r0 + 0.4), sombre);
@@ -284,9 +288,9 @@ function tribunes() {
       g.add(p);
     }
     // Le muret du bord de piste, avec son néon bleu.
-    const muret = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(A.rayon + 0.25, HAUT_PISTE - 0.5), new THREE.Vector2(A.rayon + 0.25, HAUT_PISTE + 0.9), new THREE.Vector2(T.r0, HAUT_PISTE + 0.9)], 22, phi, long), sombre);
+    const muret = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(A.rayon + 0.25, HAUT_PISTE - 0.5), new THREE.Vector2(A.rayon + 0.25, HAUT_PISTE + 0.9), new THREE.Vector2(T.r0, HAUT_PISTE + 0.9)], 40, phi, long), sombre);
     g.add(muret);
-    const neon = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(A.rayon + 0.2, HAUT_PISTE + 0.78), new THREE.Vector2(A.rayon + 0.2, HAUT_PISTE + 0.9)], 22, phi, long), new THREE.MeshBasicMaterial({ color: 0x38d9ff, side: THREE.DoubleSide }));
+    const neon = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(A.rayon + 0.2, HAUT_PISTE + 0.78), new THREE.Vector2(A.rayon + 0.2, HAUT_PISTE + 0.9)], 40, phi, long), new THREE.MeshBasicMaterial({ color: 0x38d9ff, side: THREE.DoubleSide }));
     g.add(neon);
   }
   // Le public : un seul maillage instancié.
@@ -361,8 +365,8 @@ scene.add(ponts());
 {
   const mat = new THREE.MeshStandardMaterial({ color: 0x2b2f36, metalness: 0.6, roughness: 0.4 });
   const ampoule = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff2c8, emissiveIntensity: 2.2 });
-  for (let k = 0; k < 8; k++) {
-    const a = (k / 8) * Math.PI * 2 + Math.PI / 4 / 2 + 0.25;
+  for (let k = 0; k < 12; k++) {
+    const a = (k / 12) * Math.PI * 2 + Math.PI / 12;
     const p = new THREE.Group();
     const y0 = HAUT_PISTE + 0.4 + (T.marches - 1) * 0.75;
     const mat1 = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 7, 6), mat);
@@ -385,7 +389,7 @@ scene.add(ponts());
 // puis la piste relevée, grise, aux bords néon.
 const R_SOL = A.rayon + 0.3;
 function dessinerSol(g, l, lueur) {
-  const c = l / 2, k = c / R_SOL;
+  const c = l / 2, k = (c / R_SOL) * E; // dessiné en mètres de la maquette à 12 m
   const anneau = (r0, r1, couleur) => {
     g.fillStyle = couleur;
     g.beginPath();
@@ -403,11 +407,11 @@ function dessinerSol(g, l, lueur) {
   g.fillStyle = lueur ? "#000" : "#444850";
   g.fillRect(0, 0, l, l);
   if (!lueur) {
-    anneau(A.vortex, 2.4, "#8d939b"); // la margelle
+    anneau(A.vortex / E, 2.4, "#8d939b"); // la margelle
     anneau(2.4, 5.0, "#5d636c"); // les plaques
     anneau(5.0, 5.3, "#9aa0a8");
     anneau(8.7, 9.1, "#9aa0a8");
-    anneau(9.1, R_SOL, "#4a4e56"); // la piste relevée
+    anneau(9.1, R_SOL / E, "#4a4e56"); // la piste relevée
     // Joints des plaques.
     g.strokeStyle = "#3b4047";
     g.lineWidth = 3;
@@ -618,7 +622,8 @@ function construireToupie(couleur) {
 const COULEURS = ["#22d3ee", "#ff3fd8", "#facc15", "#4ade80", "#fb923c", "#a78bfa"];
 const NOMS = ["Toi", "Rouille", "Bielle", "Turbo", "Piston", "Durite"];
 const RAYON_V = 0.62; // deux cercles par voiture, à ±0,62 m du centre
-const VIE = 100;
+const TR = 1.75; // le rayon d'une toupie (1,8 fois la première maquette)
+const VIE = 200;
 let voitures = [];
 let toupies = [];
 let temps = 0;
@@ -631,7 +636,7 @@ function nouvelleVoiture(i, n) {
   const g = construireVoiture(modele, { leger: i !== 0 });
   const u = g.userData;
   const a = (i / n) * Math.PI * 2 + 0.3;
-  const r = 8.4;
+  const r = A.rayon * 0.72;
   const groupe = new THREE.Group();
   groupe.add(g);
   const halo = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.35, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: COULEURS[i], transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }));
@@ -745,7 +750,7 @@ function rouler(v, dt) {
 // Le mur du fond : on rebondit (et on s'abîme un peu si c'est violent).
 function murs(o, voiture) {
   const c = versLeCentre(o.x, o.z);
-  const lim = voiture ? LIMITE : LIMITE - 0.2;
+  const lim = voiture ? LIMITE : A.rayon - TR - 0.2;
   if (c.r <= lim) return;
   o.x = c.nx * lim;
   o.z = c.nz * lim;
@@ -788,12 +793,12 @@ function chocVoitures(a, b) {
   a.vx -= (j / ma) * nx; a.vz -= (j / ma) * nz;
   b.vx += (j / mb) * nx; b.vz += (j / mb) * nz;
   const impact = -vn;
-  if (impact < 4) return;
+  if (impact < 5) return;
   // Qui attaque ? L'avant tourné vers l'autre.
   const fa = avant(a.cap), fb = avant(b.cap);
   const attA = ca.avant && fa.x * nx + fa.z * nz > 0.55;
   const attB = cb.avant && -(fb.x * nx + fb.z * nz) > 0.55;
-  const base = (impact - 4) * 1.25;
+  const base = (impact - 5) * 0.9;
   abimer(a, base * (attA ? 0.35 : attB ? 1.6 : 1));
   abimer(b, base * (attB ? 0.35 : attA ? 1.6 : 1));
   // Le choc fait pivoter celui qui le prend sur le flanc.
@@ -807,25 +812,25 @@ function chocVoitures(a, b) {
 function chocToupie(t, v) {
   const dx = v.x - t.x, dz = v.z - t.z;
   const d = Math.hypot(dx, dz);
-  if (d > 1.0 + 0.95) {
+  if (d > TR + 0.95) {
     // l'arrière de la voiture aussi
     const c = cercles(v)[1];
-    if (Math.hypot(c.x - t.x, c.z - t.z) > 1.0 + RAYON_V) return;
+    if (Math.hypot(c.x - t.x, c.z - t.z) > TR + RAYON_V) return;
   }
   const nx = dx / (d || 1e-6), nz = dz / (d || 1e-6);
-  const recouvre = Math.max(0, 1.95 - d);
+  const recouvre = Math.max(0, TR + 0.95 - d);
   v.x += nx * recouvre; v.z += nz * recouvre;
   const vn = (v.vx - t.vx) * nx + (v.vz - t.vz) * nz;
   if (vn > 2) return; // déjà en train de s'éloigner
   const dernier = v.dernierChoc.get(t) ?? -9;
-  const force = 11 + Math.max(0, -vn) * 0.5;
+  const force = 12 + Math.max(0, -vn) * 0.4;
   v.vx += nx * force; v.vz += nz * force;
   t.vx -= nx * 3.5; t.vz -= nz * 3.5;
   // L'élan de rotation de la toupie dévie la voiture sur le côté.
   v.vx += -nz * 5 * t.sens; v.vz += nx * 5 * t.sens;
   v.cap += t.sens * 1.4;
   if (temps - dernier > 0.7) {
-    abimer(v, 9 + Math.max(0, -vn) * 0.4);
+    abimer(v, 8 + Math.max(0, -vn) * 0.3);
     v.dernierChoc.set(t, temps);
     etincelles.lancer(t.x + nx, hauteur(Math.hypot(t.x, t.z)) + 0.7, t.z + nz, 30, 9);
     if (v.i === 0) secousse = 0.6;
@@ -843,16 +848,16 @@ function bougerToupie(t, dt) {
     const d = Math.hypot(v.x - t.x, v.z - t.z);
     if (d < dmin) { dmin = d; cible = v; }
   }
-  const rage = 1 + Math.min(1.5, temps / 60);
+  const rage = 1 + Math.min(0.6, temps / 120);
   if (cible && etat === "jeu") {
-    t.vx += ((cible.x - t.x) / dmin) * 3.2 * rage * dt;
-    t.vz += ((cible.z - t.z) / dmin) * 3.2 * rage * dt;
+    t.vx += ((cible.x - t.x) / dmin) * 1.6 * rage * dt;
+    t.vz += ((cible.z - t.z) / dmin) * 1.6 * rage * dt;
   }
   // Une dérive de côté (la toupie « roule » sur sa pointe).
   t.vx += -c.nz * t.sens * 1.2 * dt;
   t.vz += c.nx * t.sens * 1.2 * dt;
   const s = Math.hypot(t.vx, t.vz);
-  const max = 8.5 * rage;
+  const max = 4.6 * rage;
   if (s > max) { t.vx *= max / s; t.vz *= max / s; }
   t.x += t.vx * dt;
   t.z += t.vz * dt;
@@ -861,14 +866,14 @@ function bougerToupie(t, dt) {
 function chocToupies(a, b) {
   const dx = b.x - a.x, dz = b.z - a.z;
   const d = Math.hypot(dx, dz);
-  if (d > 2) return;
+  if (d > 2 * TR) return;
   const nx = dx / (d || 1e-6), nz = dz / (d || 1e-6);
-  a.x -= nx * (2 - d) / 2; a.z -= nz * (2 - d) / 2;
-  b.x += nx * (2 - d) / 2; b.z += nz * (2 - d) / 2;
+  a.x -= nx * (2 * TR - d) / 2; a.z -= nz * (2 * TR - d) / 2;
+  b.x += nx * (2 * TR - d) / 2; b.z += nz * (2 * TR - d) / 2;
   const vn = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz;
   if (vn >= 0) return;
-  a.vx += vn * nx * 1.1 - nx * 4; a.vz += vn * nz * 1.1 - nz * 4;
-  b.vx -= vn * nx * 1.1 - nx * 4; b.vz -= vn * nz * 1.1 - nz * 4;
+  a.vx += vn * nx * 1.1 - nx * 2.5; a.vz += vn * nz * 1.1 - nz * 2.5;
+  b.vx -= vn * nx * 1.1 - nx * 2.5; b.vz -= vn * nz * 1.1 - nz * 2.5;
   etincelles.lancer((a.x + b.x) / 2, hauteur(Math.hypot(a.x, a.z)) + 0.7, (a.z + b.z) / 2, 26, 10);
 }
 
@@ -897,7 +902,7 @@ function piloterRobot(v, dt) {
   for (const tp of toupies) {
     const dx = tp.x - v.x, dz = tp.z - v.z;
     const dt2 = Math.hypot(dx, dz);
-    if (dt2 < 5) { gx -= (dx / dt2) * 9; gz -= (dz / dt2) * 9; }
+    if (dt2 < 7) { gx -= (dx / dt2) * 12; gz -= (dz / dt2) * 12; }
   }
   const voulu = Math.atan2(gx, gz);
   let ecart = voulu - v.cap;
@@ -980,8 +985,9 @@ function nouvellePartie() {
   toupies = Array.from({ length: NB_TOUPIES }, (_, k) => {
     const a = (k / Math.max(1, NB_TOUPIES)) * Math.PI * 2;
     const groupe = construireToupie([0xff3b3b, 0x3bb0ff, 0xb46bff, 0x5cff8a, 0xffc83b, 0xff6bd5][k]);
+    groupe.scale.setScalar(TR / 0.97);
     scene.add(groupe);
-    return { groupe, x: Math.cos(a) * 2.5, z: Math.sin(a) * 2.5, vx: -Math.sin(a) * 4, vz: Math.cos(a) * 4, sens: k % 2 ? 1 : -1, spin: 0 };
+    return { groupe, x: Math.cos(a) * 7, z: Math.sin(a) * 7, vx: -Math.sin(a) * 2.5, vz: Math.cos(a) * 2.5, sens: k % 2 ? 1 : -1, spin: 0 };
   });
   temps = 0;
   etat = "intro";
@@ -1051,7 +1057,7 @@ function boucle(maintenant) {
     if (tEtat >= 3) { etat = "jeu"; tEtat = 0; annoncer("GO !", "Tamponne-les tous · évite les toupies", 1.2); }
   }
   if (etat === "jeu") temps += dt;
-  lireJoueur(moi);
+  if (AUTO) { if (!moi.ko) piloterRobot(moi, dt); } else lireJoueur(moi);
   for (const v of voitures) if (v.i !== 0 && !v.ko) piloterRobot(v, dt);
   const roule = etat === "jeu" || etat === "fin";
   // Sous-pas : des chocs propres même à pleine vitesse.
@@ -1102,13 +1108,13 @@ function boucle(maintenant) {
     const fin = poursuite(moi);
     camCap = moi.cap;
     const a = Math.atan2(moi.z, moi.x) + 0.6;
-    const p0 = new THREE.Vector3(Math.cos(a) * 3, A.fond + 75, Math.sin(a) * 3);
-    const p1 = new THREE.Vector3(Math.cos(a) * 40, A.fond + 30, Math.sin(a) * 40);
+    const p0 = new THREE.Vector3(Math.cos(a) * 3, A.fond + 130, Math.sin(a) * 3);
+    const p1 = new THREE.Vector3(Math.cos(a) * 70, A.fond + 45, Math.sin(a) * 70);
     camera.position.copy(p0).multiplyScalar((1 - e) ** 2).addScaledVector(p1, 2 * e * (1 - e)).addScaledVector(fin.pos, e * e);
     regard.set(0, A.fond, 0).lerp(fin.regard, e * e);
   } else if (vuHaut) {
     const a = (vueVolcan ? temps * 0.06 + 0.8 : temps * 0.15) + maintenant * 0.00004;
-    cible.set(Math.cos(a) * (vueVolcan ? 70 : 17), vueVolcan ? A.fond + 42 : A.fond + 16, Math.sin(a) * (vueVolcan ? 70 : 17));
+    cible.set(Math.cos(a) * (vueVolcan ? 120 : 32), vueVolcan ? A.fond + 70 : A.fond + 26, Math.sin(a) * (vueVolcan ? 120 : 32));
     regard.set(0, A.fond + (vueVolcan ? 2 : 0), 0);
     camera.position.lerp(cible, 1 - Math.exp(-3 * dt));
   } else {
