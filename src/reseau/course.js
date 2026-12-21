@@ -30,8 +30,19 @@ export function ouvrirCanal(code, { local = false, surMessage, surEtat = () => {
   let ferme = false;
   let battement = null;
   let essais = 0;
+  let attente = null;
+  let raison = null;
   const brancher = () => {
     ws = new WebSocket(url);
+    // Pas de réponse du serveur en 10 s : on coupe et on réessaie.
+    clearTimeout(attente);
+    attente = setTimeout(() => {
+      if (joint || ferme) return;
+      raison = "le serveur ne répond pas";
+      try {
+        ws.close();
+      } catch {}
+    }, 10000);
     ws.onopen = () => {
       ws.send(JSON.stringify({
         topic: sujet, event: "phx_join", ref: String(++ref), join_ref: String(ref),
@@ -54,8 +65,13 @@ export function ouvrirCanal(code, { local = false, surMessage, surEtat = () => {
         if (m.payload?.status === "ok") {
           joint = true;
           essais = 0;
+          raison = null;
+          clearTimeout(attente);
           surEtat("ouvert");
-        } else surEtat("erreur", m.payload?.response?.reason ?? "refusé");
+        } else {
+          raison = m.payload?.response?.reason ?? "refusé";
+          surEtat("erreur", raison);
+        }
       } else if (m.event === "broadcast" && m.payload?.type === "broadcast") {
         surMessage(m.payload.event, m.payload.payload);
       } else if (m.event === "phx_error") surEtat("coupe");
@@ -67,7 +83,7 @@ export function ouvrirCanal(code, { local = false, surMessage, surEtat = () => {
       surEtat("coupe");
       // On réessaie un peu plus tard (5 fois au plus d'affilée).
       if (++essais <= 5) setTimeout(() => !ferme && brancher(), 1500 * essais);
-      else surEtat("erreur", "pas de connexion");
+      else surEtat("erreur", raison ?? "pas de connexion");
     };
   };
   brancher();
@@ -78,6 +94,7 @@ export function ouvrirCanal(code, { local = false, surMessage, surEtat = () => {
     },
     fermer() {
       ferme = true;
+      clearTimeout(attente);
       clearInterval(battement);
       try {
         if (ws?.readyState === 1) ws.send(JSON.stringify({ topic: sujet, event: "phx_leave", payload: {}, ref: String(++ref) }));
