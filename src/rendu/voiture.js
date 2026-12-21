@@ -13,7 +13,8 @@ import { solSous } from "../core/parachute.js";
 import { creerParticules } from "./jetski.js";
 import { construireParachutiste } from "./parachute.js";
 import { refleter } from "./reflets.js";
-import { BOLIDES, ROUE, construireBolide } from "./bolide.js";
+import { BOLIDES, ROUE } from "./bolide.js";
+import { construireVoiture } from "./carrosserie.js";
 import { construireEngin } from "./engins.js";
 import { creerLignesVitesse, creerTraces } from "./vitesse.js";
 
@@ -200,7 +201,7 @@ export function creerConduite(scene) {
     const cle = type === "voiture" ? modeleVoiture : type;
     if (modele !== cle) {
       if (auto) caisse.remove(auto);
-      auto = type === "voiture" ? construireBolide(modeleVoiture) : construireEngin(type);
+      auto = type === "voiture" ? construireVoiture(modeleVoiture) : construireEngin(type);
       const u = auto.userData;
       centre = u.centre ?? CENTRE;
       DISTANCE = u.camera?.distance ?? 5;
@@ -213,8 +214,8 @@ export function creerConduite(scene) {
       auto.position.y = -centre;
       // Un disque de flou de chaque côté de chaque roue.
       for (const roue of u.roues) {
-        const r = roue.userData.r ?? ROUE;
-        const l = roue.userData.l ?? 0.1;
+        const r = roue.userData.rFlou ?? roue.userData.r ?? ROUE;
+        const l = roue.userData.lFlou ?? roue.userData.l ?? 0.1;
         for (const sx of [-1, 1]) {
           const flou = new THREE.Mesh(new THREE.CircleGeometry(r * 1.01, 28).rotateY(Math.PI / 2), matFlou);
           flou.position.copy(roue.position);
@@ -422,7 +423,7 @@ export function creerConduite(scene) {
     // en l'air, elles pendent un peu sous la caisse, comme un jouet.
     const pendre = s.enLair ? -0.07 : 0;
     auto.position.y = -centre + ressort;
-    for (const p of u.essieux) p.position.y = p.userData.y0 - ressort + pendre;
+    for (const p of u.essieux) p.position.y = p.userData.y0 + (pendre - ressort) / (p.userData.k ?? 1);
     auto.scale.y = 1 + Math.max(-0.08, ressort * 0.5);
     const freine = entrees.frein || (entrees.gauche && entrees.droite) || acceleration < -6;
     u.feu.emissiveIntensity = freine ? 2.2 : 0.3 + nuit * 0.9;

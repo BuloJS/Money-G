@@ -338,7 +338,7 @@ function jante({ nb = 5, r0 = 0.36, r1 = 0.84, da = 0.42, ronds = false, rayon =
     }
     forme.holes.push(trou);
   }
-  const geo = new THREE.ExtrudeGeometry(forme, { depth: epaisseur, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 2, curveSegments: 10 });
+  const geo = new THREE.ExtrudeGeometry(forme, { depth: epaisseur, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 1, curveSegments: 6 });
   geo.rotateY(Math.PI / 2);
   cacheJantes.set(cle, geo);
   return geo;
@@ -349,6 +349,13 @@ function jante({ nb = 5, r0 = 0.36, r1 = 0.84, da = 0.42, ronds = false, rayon =
 // échelle : les trois gardent leurs proportions entre elles (la citadine est
 // plus petite que les deux autres, comme en vrai).
 export const ECHELLE = 0.6;
+// Dans le jeu : un peu plus petites, pour rester faciles à conduire.
+export const ECHELLE_JEU = 0.55;
+// La voiture du jeu : la maquette à l'échelle du jeu ; `leger` pour les
+// voitures des autres (maillage plus grossier).
+export function construireVoiture(modele, { leger = false } = {}) {
+  return construireMaquette(MAQUETTES[modele] ? modele : "citadine", { echelle: ECHELLE_JEU, detail: leger ? 0.55 : 0.8 });
+}
 
 export const MAQUETTES = {
   // Palier 1 : la citadine monospace des années 90 (3,43 × 1,63 × 1,42 m,
@@ -541,7 +548,8 @@ const grilleLosanges = () => {
   return t;
 };
 
-export function construireMaquette(modele, { echelle = ECHELLE } = {}) {
+export function construireMaquette(modele, { echelle = ECHELLE, detail = 1 } = {}) {
+  const fin = (k) => 2 * Math.max(8, Math.round((k * detail) / 2));
   const b = MAQUETTES[modele] ?? MAQUETTES.citadine;
   const g = new THREE.Group();
   const corps = new THREE.Group();
@@ -592,11 +600,11 @@ export function construireMaquette(modele, { echelle = ECHELLE } = {}) {
   // La caisse et l'habitacle.
   const arches = [b.av, b.ar].map((e) => ({ z: e.z, y: e.r, r: e.r + b.garde }));
   const caisse = volume(b.caisse.map((c) => ({ nb: b.nb, nt: b.nt, wt: b.wt, ...c })), { arches, xArche: b.xArche });
-  ajouter(mailler(caisse, { n: 120, m: 52, degrade: { bas: 0.25, haut: 0.62, sombre: 0.5 } }), peintureVolume);
+  ajouter(mailler(caisse, { n: fin(120), m: fin(52), degrade: { bas: 0.25, haut: 0.62, sombre: 0.5 } }), peintureVolume);
   const yc = b.ceinture;
   const cabine = volume(b.cabine.map((c) => ({ yb: yc - 0.1, ym: yc - 0.07, nb: 2, nt: b.ntc, wt: b.wtc, ...c })));
   const matsCabine = [peinture, verre, noir];
-  ajouter(mailler(cabine, { n: 80, m: 48, classer: classeur(b.vitres) }), matsCabine, 1);
+  ajouter(mailler(cabine, { n: fin(80), m: fin(48), classer: classeur(b.vitres) }), matsCabine, 1);
   // Joint noir sous les vitres latérales.
   for (const sx of [-1, 1]) ajouter(bandeFlanc(cabine, b.vitres.cote[0], b.vitres.cote[1] - 0.18, yc - 0.035, yc + 0.0, sx, { ecart: 0.004 }), noir);
 
@@ -650,7 +658,8 @@ export function construireMaquette(modele, { echelle = ECHELLE } = {}) {
       const rebord = new THREE.Mesh(geoRebord, modele === "citadine" ? matJante : chrome);
       rebord.position.x = sx * 0.07;
       roue.add(new THREE.Mesh(pneuRond(), pneu), new THREE.Mesh(geoFond, noirMat), jn, ecrou, rebord);
-      roue.userData = { r: e.r * echelle, l: e.pneu * echelle * 0.5 };
+      // r, l : la roue dans le monde ; rFlou, lFlou : dans le repère de ses pièces.
+      roue.userData = { r: e.r * echelle, l: e.pneu * echelle * 0.5, rFlou: ROUE, lFlou: 0.11 };
       const disque = new THREE.Mesh(geoDisque, acier);
       disque.position.x = sx * 0.025;
       taille.add(disque);
@@ -664,6 +673,7 @@ export function construireMaquette(modele, { echelle = ECHELLE } = {}) {
       corps.add(pivot);
       roues.push(roue);
       pivot.userData.y0 = e.r;
+      pivot.userData.k = echelle;
       essieux.push(pivot);
       if (avant) pivots.push(pivot);
     }
@@ -674,6 +684,8 @@ export function construireMaquette(modele, { echelle = ECHELLE } = {}) {
   g.userData = {
     roues, pivots, essieux, phare, feu, reperesFeux, pilote: qui.userData,
     longueur: L * echelle, largeur: W * echelle, essieu: ((b.av.z - b.ar.z) / 2) * echelle,
+    couleur: b.couleur, ombre: [W * echelle + 0.25, L * echelle + 0.35],
+    camera: { distance: 4.4 + L * echelle * 0.3, hauteur: 1.75 + W * echelle * 0.15 },
   };
   return g;
 }

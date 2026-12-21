@@ -21,7 +21,8 @@ import { creerDecorZones } from "./decorSouterrain.js";
 import { SURFACE, creerPlafond } from "./plafondSouterrain.js";
 import { HAUTE } from "./qualite.js";
 import { construireAvion } from "./avion.js";
-import { construireBolide, ROUE } from "./bolide.js";
+import { ROUE } from "./bolide.js";
+import { construireVoiture } from "./carrosserie.js";
 import { construireEngin } from "./engins.js";
 import { construireJetski, creerParticules } from "./jetski.js";
 import { creerLignesVitesse } from "./vitesse.js";
@@ -1026,7 +1027,7 @@ function creerBolide(type, modele, { couleur = COULEURS_JOUEURS[0], nom = null, 
   const caisse = new THREE.Group();
   caisse.rotation.order = "YXZ";
   groupe.add(caisse);
-  const auto = type === "voiture" ? construireBolide(modele ?? "sportive") : construireEngin(type);
+  const auto = type === "voiture" ? construireVoiture(modele ?? "sportive", { leger: fantome || !!nom }) : construireEngin(type);
   const u = auto.userData;
   const centre = u.centre ?? 0.35;
   auto.position.y = -centre;
