@@ -12,9 +12,9 @@ import { pilote } from "./engins.js";
 // Les trois modèles du garage : longueur, largeur, hauteur de caisse,
 // habitacle (début, fin, hauteur), couleur, aileron.
 export const BOLIDES = {
-  citadine: { L: 1.9, W: 1.02, h: 0.5, c0: -0.6, c1: 0.32, ch: 0.42, couleur: 0x2f9a57, numero: 3 },
-  berline: { L: 2.2, W: 1.06, h: 0.47, c0: -0.68, c1: 0.36, ch: 0.38, couleur: 0x2a54a6, numero: 5 },
-  sportive: { L: 2.3, W: 1.12, h: 0.38, c0: -0.55, c1: 0.22, ch: 0.32, couleur: 0xd23b32, numero: 7, aileron: true },
+  citadine: { L: 1.9, W: 1.02, h: 0.5, c0: -0.6, c1: 0.32, ch: 0.42, couleur: 0x2f9a57, numero: 3, jante: 0xf1efe8, accent: 0xffd23a },
+  berline: { L: 2.2, W: 1.06, h: 0.47, c0: -0.68, c1: 0.36, ch: 0.38, couleur: 0x2a54a6, numero: 5, jante: 0x3b4049, accent: 0x7fd8ff },
+  sportive: { L: 2.3, W: 1.12, h: 0.38, c0: -0.55, c1: 0.22, ch: 0.32, couleur: 0xd23b32, numero: 7, aileron: true, jante: 0xd6a83c, accent: 0xffffff },
 };
 export const ROUE = 0.25;
 const GARDE = 0.13;
@@ -67,6 +67,7 @@ function bord(contour, y, sens) {
 // `biseau` : le dessus réel déborde du contour de cette épaisseur.
 function ruban(contour, za, zb, x, largeur, biseau, n = 18) {
   const pos = [];
+  const uv = [];
   const idx = [];
   for (let i = 0; i <= n; i++) {
     const z = za + ((zb - za) * i) / n;
@@ -74,10 +75,12 @@ function ruban(contour, za, zb, x, largeur, biseau, n = 18) {
     const pente = (dessus(contour, z + 0.01) - dessus(contour, z - 0.01)) / 0.02;
     const y = dessus(contour, z) + (biseau + 0.006) * Math.hypot(1, Number.isFinite(pente) ? pente : 0);
     pos.push(x - largeur / 2, y, z, x + largeur / 2, y, z);
+    uv.push(0, i / n, 1, i / n);
     if (i < n) idx.push(2 * i, 2 * i + 2, 2 * i + 1, 2 * i + 1, 2 * i + 2, 2 * i + 3);
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
   geo.setIndex(idx);
   geo.computeVertexNormals();
   return geo;
@@ -113,6 +116,33 @@ const disqueNumero = (n) => toile(64, 64, (c) => {
   c.textBaseline = "middle";
   c.fillText(String(n), 32, 35);
 });
+
+// Le volume de la caisse : plus sombre vers le bas (l'ombre du dessous),
+// pleine teinte au-dessus de la ceinture. Des couleurs de sommets, sans
+// texture ni lumière en plus. `dy` : la hauteur où la géométrie sera posée.
+function degrader(geo, bas, haut, dy = 0, sombre = 0.58) {
+  const p = geo.attributes.position;
+  const c = [];
+  for (let i = 0; i < p.count; i++) {
+    const k = THREE.MathUtils.smoothstep(p.getY(i) + dy, bas, haut);
+    const f = sombre + (1 - sombre) * k;
+    c.push(f, f, f);
+  }
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(c, 3));
+  return geo;
+}
+
+// Le bandeau pare-soleil : « MONEY·G » en blanc sur une bande sombre.
+let bandeau = null;
+const texteBandeau = () => (bandeau ??= toile(256, 32, (c, l, h) => {
+  c.fillStyle = "#0b0f16";
+  c.fillRect(0, 0, l, h);
+  c.fillStyle = "#f4f1e6";
+  c.font = "900 22px system-ui, sans-serif";
+  c.textAlign = "center";
+  c.textBaseline = "middle";
+  c.fillText("MONEY · G", l / 2, h / 2 + 1);
+}));
 
 let plaque = null;
 const textePlaque = () => (plaque ??= toile(128, 32, (c, l, h) => {
@@ -196,11 +226,15 @@ export function construireBolide(modele) {
   const g = new THREE.Group();
   // Peinture vernie : la teinte, et un vernis net qui reflète le ciel.
   const peinture = peintureVernie(b.couleur, { rugosite: 0.3, metal: 0.2 });
+  // La même, avec le dégradé de volume (pour la caisse et les ailes).
+  const peintureVolume = peintureVernie(b.couleur, { rugosite: 0.3, metal: 0.2 });
+  peintureVolume.vertexColors = true;
+  const accent = new THREE.MeshStandardMaterial({ color: b.accent ?? 0xffffff, roughness: 0.35 });
   const noir = new THREE.MeshStandardMaterial({ color: 0x1b1e23, roughness: 0.7 });
   const noirMat = new THREE.MeshStandardMaterial({ color: 0x111316, roughness: 0.9 });
   const pneu = new THREE.MeshStandardMaterial({ color: 0x23252a, roughness: 0.92 });
   const chrome = refleter(new THREE.MeshStandardMaterial({ color: 0xe6eaef, roughness: 0.16, metalness: 0.95 }), 1.3);
-  const argent = refleter(new THREE.MeshStandardMaterial({ color: 0xc9ced6, roughness: 0.3, metalness: 0.75 }), 1);
+  const argent = refleter(new THREE.MeshStandardMaterial({ color: b.jante ?? 0xc9ced6, roughness: 0.28, metalness: 0.75 }), 1);
   const blancMat = refleter(new THREE.MeshStandardMaterial({ color: 0xf8f6f0, roughness: 0.32, side: THREE.DoubleSide }), 0.7);
   const rouge = new THREE.MeshStandardMaterial({ color: 0xd8262b, roughness: 0.4 });
   const { L, W, h } = b;
@@ -216,7 +250,7 @@ export function construireBolide(modele) {
     [z1 - 0.08, G + h * 0.6], [z1 - 0.4, G + h * 0.8], [b.c1 + 0.1, G + h * 0.95], [(b.c0 + b.c1) / 2, G + h * 1.0],
     [z0 + 0.24, G + h * 1.0], [z0 + 0.04, G + h * 0.9], [z0 - 0.01, G + h * 0.56], [z0 + 0.03, G + 0.14],
   ]);
-  const caisse = new THREE.Mesh(extruder(corps, W - 0.04, BISEAU), peinture);
+  const caisse = new THREE.Mesh(degrader(extruder(corps, W - 0.04, BISEAU), G, G + h * 0.62), peintureVolume);
   g.add(caisse);
 
   // L'habitacle : une bulle de verre fumé (on voit le pilote dedans), un toit
@@ -229,13 +263,31 @@ export function construireBolide(modele) {
   const Wc = W * 0.8;
   const BC = 0.07;
   const bulle = refleter(new THREE.MeshStandardMaterial({
-    color: 0x2b3f52, roughness: 0.04, metalness: 0.3, transparent: true, opacity: 0.42, depthWrite: false,
-  }), 1.6);
+    color: 0x0a141e, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.72, depthWrite: false,
+  }), 0.9);
   const vitrage = new THREE.Mesh(extruder(cabine, Wc, BC, 3), bulle);
   vitrage.renderOrder = 1;
   g.add(vitrage);
   // Le toit : un ruban couleur caisse sur le dessus de la bulle.
   g.add(new THREE.Mesh(ruban(cabine, b.c1 - 0.19, b.c0 + 0.25, 0, Wc - BC * 2 + 0.02, BC - 0.004, 14), peinture));
+  // Le bandeau en haut du pare-brise, et le même en haut de la lunette.
+  const matBandeau = new THREE.MeshStandardMaterial({ map: texteBandeau(), roughness: 0.5 });
+  const pareSoleil = new THREE.Mesh(ruban(cabine, b.c1 - 0.03, b.c1 - 0.17, 0, Wc - BC * 2 - 0.02, BC, 8), matBandeau);
+  const lunette = new THREE.Mesh(ruban(cabine, b.c0 + 0.24, b.c0 + 0.15, 0, Wc - BC * 2 - 0.04, BC, 6), matBandeau);
+  pareSoleil.renderOrder = lunette.renderOrder = 2;
+  // (Le texte se lit de devant, et de derrière sur la lunette.)
+  const retourner = (geo, u, v) => {
+    const a = geo.attributes.uv;
+    for (let i = 0; i < a.count; i++) a.setXY(i, u ? 1 - a.getX(i) : a.getX(i), v ? 1 - a.getY(i) : a.getY(i));
+    // Face visible vers l'extérieur (le ruban va de l'avant vers l'arrière).
+    const idx = geo.index.array;
+    for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2], idx[i + 1]];
+    geo.index.needsUpdate = true;
+    geo.computeVertexNormals();
+  };
+  retourner(pareSoleil.geometry, false, false);
+  retourner(lunette.geometry, true, true);
+  g.add(pareSoleil, lunette);
   const yBas = hc + 0.03;
   const yHaut = hc + b.ch * 0.86;
   const milieu = (b.c0 + b.c1) / 2 - 0.02;
@@ -271,6 +323,11 @@ export function construireBolide(modele) {
     g.add(new THREE.Mesh(ruban(cabine, b.c1 - 0.2, b.c0 + 0.24, x, 0.085, BC, 12), blancMat));
   }
 
+  // Deux ouïes sur le capot.
+  for (const x of [-0.3, 0.3]) {
+    for (const dz of [0, 0.07]) g.add(new THREE.Mesh(ruban(corps, z1 - 0.5 + dz, z1 - 0.46 + dz, x * (W / 1.12), 0.12, BISEAU + 0.002, 2), noirMat));
+  }
+
   // Flancs : bande, numéro, lignes de portes, prise d'air, rétroviseurs.
   const flanc = W / 2 - 0.02 + 0.004;
   const numero = new THREE.MeshStandardMaterial({ map: disqueNumero(b.numero), transparent: true, roughness: 0.5, side: THREE.DoubleSide });
@@ -278,7 +335,9 @@ export function construireBolide(modele) {
     const x = sx * flanc;
     const zA = -essieu + ROUE + 0.1;
     const zB = essieu - ROUE - 0.1;
-    g.add(new THREE.Mesh(plaqueFlanc([[zA, G + h * 0.44], [zB, G + h * 0.44], [zB - 0.04, G + h * 0.52], [zA, G + h * 0.52]], x), blancMat));
+    // Une flèche blanche qui file vers l'avant, un liseré de couleur dessous.
+    g.add(new THREE.Mesh(plaqueFlanc([[zA, G + h * 0.4], [zB - 0.06, G + h * 0.46], [zB + 0.06, G + h * 0.53], [zB - 0.1, G + h * 0.56], [zA + 0.06, G + h * 0.5]], x), blancMat));
+    g.add(new THREE.Mesh(plaqueFlanc([[zA, G + h * 0.33], [zB - 0.1, G + h * 0.385], [zB - 0.14, G + h * 0.405], [zA, G + h * 0.355]], x), accent));
     const disque = new THREE.Mesh(new THREE.CircleGeometry(0.12, 24), numero);
     disque.position.set(x + sx * 0.001, G + h * 0.66, (milieu + b.c1) / 2 + 0.02);
     disque.rotation.y = sx * Math.PI / 2;
@@ -305,14 +364,17 @@ export function construireBolide(modele) {
   // Ailes évasées : une lèvre ronde au-dessus de chaque roue, passage sombre dessous.
   const geoLevre = new THREE.TorusGeometry(ROUE + 0.07, 0.045, 8, 20, Math.PI).rotateY(Math.PI / 2);
   const geoAile = new THREE.CylinderGeometry(ROUE + 0.08, ROUE + 0.08, 0.2, 18, 1, true, 0, Math.PI).rotateZ(Math.PI / 2);
+  degrader(geoLevre, G, G + h * 0.62, ROUE);
+  degrader(geoAile, G, G + h * 0.62, ROUE);
   const peintureAile = peintureVernie(b.couleur, { rugosite: 0.3, metal: 0.2 });
   peintureAile.side = THREE.DoubleSide;
+  peintureAile.vertexColors = true;
   const geoPassage = new THREE.CircleGeometry(ROUE + 0.06, 18, 0, Math.PI).rotateY(Math.PI / 2);
   for (const sz of [1, -1]) {
     for (const sx of [-1, 1]) {
       const aile = new THREE.Mesh(geoAile, peintureAile);
       aile.position.set(sx * (W / 2 - 0.05), ROUE, sz * essieu);
-      const levre = new THREE.Mesh(geoLevre, peinture);
+      const levre = new THREE.Mesh(geoLevre, peintureVolume);
       levre.position.set(sx * (W / 2 + 0.04), ROUE, sz * essieu);
       const passage = new THREE.Mesh(geoPassage, noirMat);
       passage.position.set(sx * (W / 2 - 0.16), ROUE, sz * essieu);
@@ -371,19 +433,41 @@ export function construireBolide(modele) {
     const cercle = new THREE.Mesh(geoCercle, chrome);
     cercle.position.copy(p.position);
     cercle.rotation.x = -0.35;
-    // Feu de jour : un trait clair sous le phare.
+    // Feux de jour : un sourcil lumineux au-dessus du phare, un trait dessous.
     const jour = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.014, 0.01), phare);
     jour.position.set(sx * (W / 2 - 0.2), yPhare - 0.085, nez(yPhare - 0.085) + 0.004);
+    const ySourcil = yPhare + 0.085;
+    const sourcil = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.016, 0.014), phare);
+    sourcil.position.set(sx * (W / 2 - 0.21), ySourcil, nez(ySourcil) - 0.004);
+    sourcil.rotation.set(-0.55, 0, sx * 0.18);
     // Feu arrière : un bandeau rouge dans un cadre noir.
-    const cadreFeu = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.08, 0.02), noirMat);
-    const zFeu = poupe(G + h * 0.7);
-    cadreFeu.position.set(sx * (W / 2 - 0.22), G + h * 0.7, zFeu + 0.0);
-    const f = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.05, 0.02), feu);
-    f.position.set(sx * (W / 2 - 0.22), G + h * 0.7, zFeu - 0.008);
+    const yFeu = G + h * 0.7;
+    const cadreFeu = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.1, 0.024), noirMat);
+    const zFeu = poupe(yFeu);
+    cadreFeu.position.set(sx * (W / 2 - 0.22), yFeu, zFeu + 0.0);
+    // Trois segments rouges et un feu de recul blanc, côté intérieur.
+    const f = new THREE.Group();
+    for (let k = 0; k < 3; k++) {
+      const seg = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.062, 0.02), feu);
+      seg.position.set(sx * (W / 2 - 0.22) + sx * (0.1 - k * 0.075), yFeu + 0.006, zFeu - 0.01);
+      f.add(seg);
+    }
+    const recul = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.03, 0.02), blancMat);
+    recul.position.set(sx * (W / 2 - 0.22) - sx * 0.12, yFeu - 0.012, zFeu - 0.01);
+    f.add(recul);
     const repere = new THREE.Object3D(); // d'où partent les traînées en l'air
     repere.position.set(sx * (W / 2 - 0.1), G + h * 0.7, zFeu - 0.03);
     reperesFeux.push(repere);
-    g.add(p, cercle, jour, cadreFeu, f, repere);
+    g.add(p, cercle, jour, sourcil, cadreFeu, f, repere);
+  }
+
+  // Le bandeau lumineux qui relie les feux, sous le coffre (il s'allume avec eux).
+  {
+    const y = G + h * 0.7 + 0.03;
+    const large = W - 0.8;
+    const barre = new THREE.Mesh(new THREE.BoxGeometry(large, 0.016, 0.016), feu);
+    barre.position.set(0, y, poupe(y) - 0.004);
+    g.add(barre);
   }
 
   // Deux échappements chromés (les flammes du turbo en sortent).
@@ -440,6 +524,7 @@ export function construireBolide(modele) {
   const geoEcrou = new THREE.CylinderGeometry(ROUE * 0.12, ROUE * 0.14, 0.06, 6).rotateZ(Math.PI / 2);
   const geoEtrier = new THREE.BoxGeometry(0.04, 0.1, 0.07);
   const geoDisque = new THREE.CylinderGeometry(ROUE * 0.5, ROUE * 0.5, 0.012, 24).rotateZ(Math.PI / 2);
+  const geoRebord = new THREE.TorusGeometry(ROUE * 0.63, 0.012, 5, 24).rotateY(Math.PI / 2);
   const acier = refleter(new THREE.MeshStandardMaterial({ color: 0xa9aeb5, roughness: 0.35, metalness: 0.85 }), 1);
   const roues = [];
   const pivots = [];
@@ -456,7 +541,10 @@ export function construireBolide(modele) {
       jante.position.x = sx > 0 ? 0.045 : -0.075;
       const ecrou = new THREE.Mesh(geoEcrou, chrome);
       ecrou.position.x = sx * 0.075;
-      roue.add(new THREE.Mesh(pneuRond(), pneu), fond, jante, ecrou);
+      // Un rebord de jante poli, qui accroche la lumière.
+      const rebord = new THREE.Mesh(geoRebord, chrome);
+      rebord.position.x = sx > 0 ? 0.07 : -0.07;
+      roue.add(new THREE.Mesh(pneuRond(), pneu), fond, jante, ecrou, rebord);
       roue.userData = { r: ROUE, l: 0.11 };
       // Disque de frein, visible entre les branches.
       const disque = new THREE.Mesh(geoDisque, acier);

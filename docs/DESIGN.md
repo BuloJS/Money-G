@@ -541,6 +541,12 @@ Le matériau actuel d'un bâtiment et la déco posée se **déduisent du journal
      rétroviseurs sur pied, **calandre en nid d'abeille** cerclée de chrome, plaques
      « MONEY·G », phares ronds cerclés de chrome avec feux de jour, feux stop en bandeau dans
      un cadre noir, antenne, **deux échappements** d'où sortent les flammes du turbo.
+     Retouche de décembre 2026 : caisse plus sombre vers le bas (couleurs de sommets, sans
+     lumière en plus), **vitres teintées**, bandeau « MONEY · G » en haut du pare-brise et de
+     la lunette, **jantes à la couleur du modèle** (blanches, anthracite, dorées) avec un
+     rebord poli, deux ouïes sur le capot, une flèche blanche et un liseré de couleur sur les
+     flancs, des sourcils lumineux au-dessus des phares, des **feux arrière à trois
+     segments** avec feu de recul, reliés par un bandeau qui s'allume au freinage.
      Le **jet ski** : une vague de couleur et le logo « MG·JET » sur les flancs, un liston
      tout autour du pont, un pare-brise fumé galbé, un tableau de bord à deux cadrans qui
      s'éclairent la nuit, deux ouïes sur le capot, une selle bicolore à passepoil, des tapis
