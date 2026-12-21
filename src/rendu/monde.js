@@ -16,6 +16,7 @@ import { construireHorizon, creerBalade } from "./jetski.js";
 import { creerChevauchee } from "./monture.js";
 import { creerConduite } from "./voiture.js";
 import { creerCourse } from "./souterrain.js";
+import { creerArene } from "./arene.js";
 import { creerVol } from "./avion.js";
 import { construireArchipel } from "./circuit.js";
 import { DEPART_ENGIN, DEPART_GARAGE } from "../core/voiture.js";
@@ -324,7 +325,7 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
   horizon.add(dome.dome);
   scene.add(horizon);
   // La course souterraine a sa propre scène (la caverne), comme un intérieur.
-  const engins = { jetski: creerBalade(scene), monture: creerChevauchee(scene), voiture: creerConduite(scene), avion: creerVol(scene), course: creerCourse() };
+  const engins = { jetski: creerBalade(scene), monture: creerChevauchee(scene), voiture: creerConduite(scene), avion: creerVol(scene), course: creerCourse(), arene: creerArene() };
   let engin = null; // le nom de l'engin en route
   let commandes = null;
   let surEvenement = null;
@@ -441,6 +442,9 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
       obstacles = [...obstaclesTerre(), ...archipel.userData.obstacles, ...(voitureSortie ? [] : obstacleGaree())];
       const depart = options.depart ?? (voitureSortie ? DEPART_GARAGE : DEPART_ENGIN);
       engins.voiture.demarrer(options.modele, depart, obstacles, options.secret, options.engin ?? "voiture");
+    } else if (type === "arene") {
+      engins.arene.demarrer(options);
+      moteur.compile(engins.arene.scene, engins.arene.camera);
     } else if (type === "course") {
       engins.course.demarrer(options);
       // Toute la caverne préparée pendant le fondu : sinon le navigateur fige
@@ -525,12 +529,14 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
     const dt = Math.min(horloge.getDelta(), 0.1);
     const t = horloge.getElapsed();
     vue.animer(dt);
-    const sousTerre = engin === "course" && !enTransition;
+    // La caverne et l'arène ont chacune leur scène.
+    const aPart = engin === "course" || engin === "arene";
+    const sousTerre = aPart && !enTransition;
     if (dedans) {
       interieur.regler(ciel.etat.nuit);
       interieur.animer(dt, t, vue.camera);
     } else if (sousTerre) {
-      if (commandes) for (const ev of engins.course.animer(dt, t, commandes())) surEvenement?.(ev, engins.course.etat());
+      if (commandes) for (const ev of engins[engin].animer(dt, t, commandes())) surEvenement?.(ev, engins[engin].etat());
     } else {
       mer.userData.onduler(t);
       ecume.animer(t, ciel.etat.nuit);
@@ -565,11 +571,11 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
     }
     // La nuit, un peu plus d'exposition : les tons sombres sortent du « pied »
     // de la courbe (sinon l'herbe vire au vert fluo).
-    moteur.toneMappingExposure = engin === "course" ? 1.05 : 1.08 + 0.32 * ciel.etat.nuit;
-    const affichee = dedans ? interieur.scene : engin === "course" ? engins.course.scene : scene;
+    moteur.toneMappingExposure = aPart ? 1.05 : 1.08 + 0.32 * ciel.etat.nuit;
+    const affichee = dedans ? interieur.scene : aPart ? engins[engin].scene : scene;
     qualite.surImage(dt, affichee);
     if (dedans) moteur.render(interieur.scene, vue.camera);
-    else if (engin === "course") moteur.render(engins.course.scene, engins.course.camera);
+    else if (aPart) moteur.render(engins[engin].scene, engins[engin].camera);
     else {
       if (engin) {
         dome.suivre(engins[engin].camera);
@@ -583,7 +589,7 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
     mettreAJour, surligner, viser, tourner: vue.tourner, zoomer: vue.zoomer, moteur,
     parler, taire, afficherDecos, afficherCartes,
     entrer, sortir, majInterieur, dedans: () => dedans,
-    piloter, relayer, relancerVol, debarquer, pilote: () => engin, course: engins.course, vol: engins.avion, temps: () => horloge.getElapsed(), etatPilote: () => (engin ? engins[engin].etat() : null),
+    piloter, relayer, relancerVol, debarquer, pilote: () => engin, course: engins.course, arene: engins.arene, vol: engins.avion, temps: () => horloge.getElapsed(), etatPilote: () => (engin ? engins[engin].etat() : null),
     habitantAuHasard: habitants.auHasard,
     regler: ciel.regler,
     saison: saisons.regler,

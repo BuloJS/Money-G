@@ -51,6 +51,8 @@ export function lireMessage(evenement, m) {
       lat: nombre(m.lat, 0, 1000), roulis: nombre(m.roulis, 0, 100), vrille: nombre(m.vrille, 0, 1000), bouclier: m.bouclier ? 1 : 0, fini: m.fini === null || m.fini === undefined ? null : nombre(m.fini, null), partie: nombre(m.partie, 0, 1e6),
       // Sorti du volcan : en vol libre au-dessus des îles.
       ile: !!m.ile, phase: PHASES_VOL.includes(m.phase) ? m.phase : "vol", tire: !!m.tire,
+      // Dans l'arène du volcan : la vie et le KO.
+      arene: !!m.arene, vie: Math.max(0, Math.min(200, nombre(m.vie, 200, 1000))), ko: !!m.ko,
       para: m.para && typeof m.para === "object"
         ? { x: nombre(m.para.x), y: nombre(m.para.y), z: nombre(m.para.z), cap: nombre(m.para.cap, 0, 100), ouvert: !!m.para.ouvert }
         : null,
@@ -58,7 +60,7 @@ export function lireMessage(evenement, m) {
   }
   if (evenement === "go") {
     return {
-      id, partie: nombre(m.partie, 0, 1e6), armes: m.armes !== false,
+      id, partie: nombre(m.partie, 0, 1e6), armes: m.armes !== false, mode: m.mode === "arene" ? "arene" : "course",
       joueurs: Array.isArray(m.joueurs) ? m.joueurs.map(identifiant).filter(Boolean).slice(0, MAX_JOUEURS) : [],
     };
   }
@@ -87,6 +89,14 @@ export function lireMessage(evenement, m) {
   if (evenement === "boumvol") {
     const cle = typeof m.pid === "string" && /^[a-z0-9]{6,16}-[0-9]{1,6}$/.test(m.pid) ? m.pid : null;
     return { id, partie: nombre(m.partie, 0, 1e6), pid: cle, par: identifiant(m.par) };
+  }
+  // L'arène : l'hôte fait tourner les toupies et les grilles.
+  if (evenement === "arene") {
+    const t = Array.isArray(m.t) ? m.t.slice(0, 6).map((q) => (Array.isArray(q) ? q.slice(0, 4).map((x) => nombre(x, 0, 500)) : [0, 0, 0, 0])) : [];
+    const g = Array.isArray(m.g) && m.g.length === 16
+      ? m.g.map((q) => (Array.isArray(q) ? [Math.max(0, Math.min(4, Math.round(nombre(q[0])))), Math.max(0, Math.min(10, nombre(q[1])))] : [0, 0]))
+      : null;
+    return { id, partie: nombre(m.partie, 0, 1e6), t, g, temps: nombre(m.temps, 0, 1e5) };
   }
   if (evenement === "revanche") return { id, partie: nombre(m.partie, 0, 1e6), dans: Math.max(0, Math.min(10, nombre(m.dans, 5))) };
   if (evenement === "bye") return { id };
