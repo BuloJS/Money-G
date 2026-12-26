@@ -305,6 +305,7 @@ export function pasVoitureArene(e, entrees, dt, monde) {
     e.px *= k;
     e.pz *= k;
     pesanteurArene(e, dt);
+    if (c.gaz && !freine) longerPente(e, dt, sens);
   }
 
   // Comme en mode libre : la vitesse se compte le long du sol (dans une
@@ -317,8 +318,8 @@ export function pasVoitureArene(e, entrees, dt, monde) {
   }
   e.x += (Math.sin(e.dir) * e.v * horizontal + e.px) * dt;
   e.z += (Math.cos(e.dir) * e.v * horizontal + e.pz) * dt;
-  murs(e, evenements);
-  bumpers(e, monde.panneaux, evenements);
+  murs(e, evenements, dt);
+  bumpers(e, monde.panneaux, evenements, 0.85, dt);
   tremplins(e, evenements);
   vertical(e, dt, monde.panneaux, evenements);
   // Le tourbillon brûle, et recrache vers le bord.
@@ -346,7 +347,9 @@ function pesanteurArene(e, dt) {
   const vx = Math.sin(e.dir) * e.v - gx * k;
   const vz = Math.cos(e.dir) * e.v - gz * k;
   const v = Math.hypot(vx, vz);
-  if (v < 0.05) {
+  // (Seuil minuscule : à l'arrêt dans une pente, l'élan d'un petit pas est
+  // faible, et un seuil plus gros clouait la voiture sur place.)
+  if (v < 1e-4) {
     e.v = 0;
     return;
   }
@@ -358,6 +361,36 @@ function pesanteurArene(e, dt) {
     e.dir = angle(dir + Math.PI); // elle redescend en marche arrière
     e.v = -Math.min(8, v);
   }
+}
+
+// Comme en mode libre : contre un mur (n : sa normale, vers où l'on peut
+// rouler), le nez pivote vers le long du mur et l'on glisse, au lieu de
+// rester collé de face (à l'arrêt, une voiture ne tourne plus).
+function longerMur(e, nx, nz, dt) {
+  if (!dt || e.enLair || e.v < 0 || e.freine || e.ko) return;
+  const contre = Math.sin(e.dir) * nx + Math.cos(e.dir) * nz;
+  if (contre >= 0) return;
+  const cote = Math.cos(e.dir) * nx - Math.sin(e.dir) * nz >= 0 ? 1 : -1;
+  const tangente = Math.atan2(-nz * cote, nx * cote);
+  e.cap = angle(e.dir + angle(tangente - e.dir) * Math.min(1, 6 * dt));
+  e.dir = e.cap;
+  e.v = Math.max(e.v, 1.5);
+}
+// Comme sur les talus du mode libre : face à une pente trop raide, quand on
+// cale, le nez se tourne le long de la pente (sauf si l'on braque vers le haut).
+function longerPente(e, dt, sens) {
+  if (e.v > 6) return;
+  const { gx, gz } = penteArene(e.x, e.z);
+  const pente = Math.hypot(gx, gz);
+  if (pente < 0.35) return;
+  const montee = (gx * Math.sin(e.cap) + gz * Math.cos(e.cap)) / pente;
+  if (montee < 0.2) return;
+  if (sens * (-gx * Math.cos(e.cap) + gz * Math.sin(e.cap)) > 0) return;
+  let longe = Math.atan2(gz, -gx);
+  if (Math.cos(longe - e.cap) < 0) longe = angle(longe + Math.PI);
+  const k = Math.min(1, 3 * pente * dt * (1 - e.v / 7));
+  e.cap = angle(e.cap + angle(longe - e.cap) * k);
+  e.dir = angle(e.dir + angle(longe - e.dir) * k);
 }
 
 function decollerArene(e, vy) {
@@ -403,7 +436,7 @@ function vertical(e, dt, panneaux, evenements) {
 // Les murs : le bord de l'arène (on rebondit, on s'abîme si c'est violent),
 // sauf devant les portes, où l'on part sur le pont, entre ses parapets ; au
 // fond du tunnel, on ressort par celui d'en face.
-function murs(e, evenements) {
+function murs(e, evenements, dt = 0) {
   const p = porteProche(e.x, e.z);
   if (p.d < PONT.demi + 0.4 && p.along > A.rayon - 2.5 * E) {
     if (p.along > A.rayon - 0.6 * E && p.d > PONT.demi) {
@@ -414,6 +447,7 @@ function murs(e, evenements) {
       const { vx, vz } = vitesseDe(e);
       const vt = (vx * nx + vz * nz) * cote;
       if (vt > 0) poserVitesse(e, vx - nx * cote * vt * 1.4, vz - nz * cote * vt * 1.4);
+      longerMur(e, -nx * cote, -nz * cote, dt);
     }
     if (p.along > TUNNEL) {
       const k = SORTIE / p.along;
@@ -439,11 +473,12 @@ function murs(e, evenements) {
       evenements.push({ type: "mur", id: e.id, x: e.x, z: e.z, force: Math.min(1, vr / 25) });
     }
   }
+  longerMur(e, -nx, -nz, dt);
 }
 
 // Les grilles : levées, ce sont des blocs ; qui est dessus quand elles
 // jaillissent part en l'air. `o` : une voiture (y) ou une toupie (pas de y).
-export function bumpers(o, panneaux, evenements, rayon = 0.85) {
+export function bumpers(o, panneaux, evenements, rayon = 0.85, dt = 0) {
   if (!panneaux) return;
   const voiture = o.y !== undefined;
   const m = voiture ? 0.85 : rayon;
@@ -481,6 +516,7 @@ export function bumpers(o, panneaux, evenements, rayon = 0.85) {
   o.z += n[1] * n[2];
   const { vx, vz } = voiture ? vitesseDe(o) : o;
   const vn = vx * n[0] + vz * n[1];
+  if (voiture) longerMur(o, n[0], n[1], dt);
   if (vn >= 0) return;
   const nvx = vx - 1.5 * vn * n[0], nvz = vz - 1.5 * vn * n[1];
   if (!voiture) {
