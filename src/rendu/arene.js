@@ -533,7 +533,7 @@ function construirePanneaux(scene) {
       forme.lineTo(Math.cos(a) * BUMP.r0, Math.sin(a) * BUMP.r0);
     }
     const geo = new THREE.ExtrudeGeometry(forme, { depth: 1.8, bevelEnabled: false, curveSegments: 1 }).rotateX(Math.PI / 2);
-    const dessus = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 1.1, roughness: 0.55, metalness: 0.3, side: DB });
+    const dessus = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.35, roughness: 0.55, metalness: 0.3, side: DB });
     const m = new THREE.Mesh(geo, [dessus, flanc]);
     m.position.y = BUMP.base + 0.05;
     m.castShadow = HAUTE;
@@ -1027,10 +1027,10 @@ export function creerArene() {
       if (pn.phase === "alerte") {
         const on = Math.sin(pn.t * (10 + pn.t * 18)) > 0;
         gr.dessus.emissive.setHex(on ? 0xff2020 : 0xffffff);
-        gr.dessus.emissiveIntensity = on ? 2.6 : 0.5;
+        gr.dessus.emissiveIntensity = on ? 2 : 0.2;
       } else {
         gr.dessus.emissive.setHex(0xffffff);
-        gr.dessus.emissiveIntensity = pn.phase === "bas" ? 1.1 : 1.8;
+        gr.dessus.emissiveIntensity = pn.phase === "bas" ? 0.35 : 1.3;
       }
     });
     // Les effets des événements.

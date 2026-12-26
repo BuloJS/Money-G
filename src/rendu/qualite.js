@@ -15,13 +15,16 @@ const ordinateur =
   (window.matchMedia?.("(hover: hover) and (pointer: fine)").matches ?? false) && Math.min(window.innerWidth, window.innerHeight) >= 600;
 export const HAUTE = choix ? choix === "haute" : ordinateur;
 
+// Les effets d'image (postprod.js) : avec la haute qualité, sauf
+// `?effets=non` dans l'adresse.
+export const EFFETS = HAUTE && new URLSearchParams(location.search).get("effets") !== "non";
+
 const CARTES = ["map", "normalMap", "roughnessMap", "metalnessMap", "emissiveMap", "alphaMap", "bumpMap"];
 
 export function reglerQualite(moteur) {
   const base = Math.min(window.devicePixelRatio || 1, 2);
   let finesse = HAUTE ? Math.min(2, Math.max(base, (window.devicePixelRatio || 1) * 1.5)) : base;
   moteur.setPixelRatio(finesse);
-  if (HAUTE) moteur.shadowMap.type = THREE.PCFSoftShadowMap;
   const maxAniso = moteur.capabilities.getMaxAnisotropy();
   const vues = new WeakSet();
 
@@ -46,19 +49,32 @@ export function reglerQualite(moteur) {
   }
 
   // La finesse suit les images par seconde : sous ~40 images/s pendant 2 s,
-  // on la baisse d'un cran (jamais sous celle de l'écran).
+  // on la baisse d'un cran (jamais sous celle de l'écran). Si ça ne suffit
+  // pas, deux mesures lentes de suite retirent un effet d'image. On laisse
+  // passer les premières secondes (chargement), et `?qualite=haute` garde tout.
   let cumul = 0;
   let n = 0;
   let prochain = 0;
+  let alleger = null;
+  let lentes = 0;
+  let age = 0;
   function surImage(dt, scene) {
     if (!HAUTE) return;
     cumul += dt;
     n++;
+    age += dt;
     if (cumul >= 2) {
       const moyenne = cumul / n;
       if (moyenne > 1 / 40 && finesse > base) {
         finesse = Math.max(base, finesse - 0.25);
         moteur.setPixelRatio(finesse);
+      } else if (moyenne > 1 / 40 && age > 10 && choix !== "haute") {
+        if (++lentes >= 2) {
+          alleger?.();
+          lentes = 0;
+        }
+      } else {
+        lentes = 0;
       }
       cumul = 0;
       n = 0;
@@ -70,5 +86,5 @@ export function reglerQualite(moteur) {
     }
   }
 
-  return { affiner, surImage, finesse: () => finesse, tailleOmbres: (petitEcran) => (HAUTE ? 4096 : petitEcran ? 1024 : 2048) };
+  return { affiner, surImage, surLenteur: (f) => (alleger = f), finesse: () => finesse, tailleOmbres: (petitEcran) => (HAUTE ? 4096 : petitEcran ? 1024 : 2048) };
 }

@@ -28,7 +28,7 @@ import { poserTexte } from "../ui/icones.js";
 import { preparerReflets, reglerReflets } from "./reflets.js";
 import { creerEcume } from "./ecume.js";
 import { creerNuages } from "./nuages.js";
-import { reglerQualite } from "./qualite.js";
+import { EFFETS, reglerQualite } from "./qualite.js";
 import { creerDome } from "./dome.js";
 import { NUANCE_NUIT } from "./nuances.js";
 
@@ -44,6 +44,23 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
   // Sur ordinateur : image plus fine, ombres adoucies, textures nettes.
   const qualite = reglerQualite(moteur);
   preparerReflets(moteur);
+  // Halo, ombres de contact, étalonnage : chargés à part, sur ordinateur
+  // seulement (le téléphone ne télécharge rien). Sans eux, rendu direct.
+  let effets = null;
+  if (EFFETS) {
+    import("./postprod.js").then(
+      (m) => {
+        effets = m.creerPostprod(moteur);
+        qualite.surLenteur(effets.alleger);
+      },
+      (e) => console.warn("Effets d'image indisponibles", e),
+    );
+  }
+  const compiler = (sc, camera) => (effets ? effets.preparer(sc, camera) : moteur.compile(sc, camera));
+  function dessiner(sc, camera, lieu, nuit) {
+    if (effets) effets.rendre(sc, camera, lieu, nuit);
+    else moteur.render(sc, camera);
+  }
 
   const scene = new THREE.Scene();
   const vue = creerCamera(canvas, { surTap: (x, y) => surChoix(choisir(x, y)) });
@@ -444,13 +461,13 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
       engins.voiture.demarrer(options.modele, depart, obstacles, options.secret, options.engin ?? "voiture");
     } else if (type === "arene") {
       engins.arene.demarrer(options);
-      moteur.compile(engins.arene.scene, engins.arene.camera);
+      compiler(engins.arene.scene, engins.arene.camera);
     } else if (type === "course") {
       engins.course.demarrer(options);
       // Toute la caverne préparée pendant le fondu : sinon le navigateur fige
       // l'image la première fois qu'un tremplin, un cerceau ou un faisceau
       // entre dans le champ (juste au moment de sauter).
-      moteur.compile(engins.course.scene, engins.course.camera);
+      compiler(engins.course.scene, engins.course.camera);
     } else if (type === "avion") {
       // Il part du seuil de la piste ; le hangar est vide pendant le vol.
       archipel.userData.garerAvion(false);
@@ -574,14 +591,14 @@ export function creerMonde(canvas, { surChoix, bulle, fondu = null }) {
     moteur.toneMappingExposure = aPart ? 1.05 : 1.08 + 0.32 * ciel.etat.nuit;
     const affichee = dedans ? interieur.scene : aPart ? engins[engin].scene : scene;
     qualite.surImage(dt, affichee);
-    if (dedans) moteur.render(interieur.scene, vue.camera);
-    else if (aPart) moteur.render(engins[engin].scene, engins[engin].camera);
+    if (dedans) dessiner(interieur.scene, vue.camera, "interieur", ciel.etat.nuit);
+    else if (aPart) dessiner(engins[engin].scene, engins[engin].camera, engin === "arene" ? "arene" : "souterrain", 0);
     else {
       if (engin) {
         dome.suivre(engins[engin].camera);
         scene.fog?.color.copy(dome.horizon);
       }
-      moteur.render(scene, engin ? engins[engin].camera : vue.camera);
+      dessiner(scene, engin ? engins[engin].camera : vue.camera, engin ? "balade" : "village", ciel.etat.nuit);
     }
   });
 
