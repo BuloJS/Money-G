@@ -14,7 +14,7 @@ import { GTAOPass } from "../../vendor/three/addons/postprocessing/GTAOPass.js";
 import { UnrealBloomPass } from "../../vendor/three/addons/postprocessing/UnrealBloomPass.js";
 import { FullScreenQuad } from "../../vendor/three/addons/postprocessing/Pass.js";
 
-// halo : force ; seuil : luminosité à partir de laquelle ça rayonne ;
+// halo : force ; etendue : 0 = serré contre la lumière, 1 = large (un voile) ; seuil : luminosité à partir de laquelle ça rayonne ;
 // vif : de combien une couleur franche (lave, néon) passe avant un blanc.
 // ao : force des ombres de contact ; rayon : leur portée en mètres ;
 // loin : distance à laquelle elles s'effacent ;
@@ -23,7 +23,7 @@ const AMBIANCES = {
   village: { halo: 0.25, seuil: 1.5, vif: 0.12, ao: 1, rayon: 1.1, loin: 1000, contraste: 0.2, saturation: 1.04, ombres: [0.97, 1.0, 1.05], clairs: [1.02, 1.0, 0.985], vignette: 0.05 },
   balade: { halo: 0.3, seuil: 1.25, vif: 0.3, ao: 1, rayon: 1.0, loin: 110, contraste: 0.24, saturation: 1.12, ombres: [0.96, 1.0, 1.06], clairs: [1.03, 1.015, 1.01], vignette: 0.08 },
   souterrain: { halo: 0.45, seuil: 0.85, vif: 0.35, ao: 1, rayon: 1.8, loin: 140, contraste: 0.2, saturation: 1.1, ombres: [0.95, 1.0, 1.08], clairs: [1.02, 1.02, 1.02], vignette: 0.2 },
-  arene: { halo: 0.28, seuil: 1.35, vif: 0.25, ao: 1, rayon: 2.6, loin: 260, contraste: 0.26, saturation: 1.1, ombres: [1.0, 0.985, 1.02], clairs: [1.04, 1.01, 0.97], vignette: 0.16 },
+  arene: { halo: 0.17, etendue: 0.1, seuil: 1.35, vif: 0.25, ao: 1, rayon: 2.6, loin: 260, contraste: 0.26, saturation: 1.1, ombres: [1.0, 0.985, 1.02], clairs: [1.04, 1.01, 0.97], vignette: 0.16 },
   interieur: { halo: 0.22, seuil: 1.3, vif: 0.2, ao: 1, rayon: 0.7, loin: 1000, contraste: 0.16, saturation: 1.06, ombres: [1.0, 0.99, 1.01], clairs: [1.03, 1.015, 1.0], vignette: 0.06 },
 };
 
@@ -184,6 +184,7 @@ export function creerPostprod(moteur) {
     // La nuit, les fenêtres et les lampes rayonnent plus tôt et plus fort.
     halo.threshold = a.seuil - 0.5 * nuit;
     halo.strength = a.halo * (1 + (lieu === "village" ? 0.8 : 0.15) * nuit);
+    halo.radius = a.etendue ?? 0.55;
     halo.highPassUniforms.uVif.value = a.vif;
     halo.render(moteur, null, cible);
     u.uHalo.value = 1;

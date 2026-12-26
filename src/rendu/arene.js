@@ -1,7 +1,7 @@
 // L'arène du volcan, à l'écran : sa propre scène (comme la caverne du
 // circuit souterrain). Un grand cratère de roche à facettes, une douve de
 // lave, quatre ponts en croix et leurs tunnels, des tribunes pleines, la
-// cuvette en trois niveaux, les grilles bumpers, les toupies, les voitures
+// cuvette en trois niveaux, les plaques de lave, les toupies, les voitures
 // avec leur barre de vie. Les règles sont dans core/arene.js.
 
 import * as THREE from "three";
@@ -11,6 +11,7 @@ import {
   appliquerPanneaux, classementArene, nouvellePartieArene, pasPartieArene, penteArene, porteProche, resumerPanneaux,
 } from "../core/arene.js";
 import { HAUTE } from "./qualite.js";
+import { creerLave } from "./lave.js";
 import { construireVoiture } from "./carrosserie.js";
 import { construireEngin } from "./engins.js";
 import { COULEURS_JOUEURS } from "./souterrain.js";
@@ -451,7 +452,8 @@ function dessinerSol(g, l, lueur) {
   for (let s = 0; s < 16; s++) {
     const a0 = (s / 16) * Math.PI * 2 + 0.04, a1 = ((s + 1) / 16) * Math.PI * 2 - 0.04;
     if (!lueur) secteur(NIV.r1, NIV.r2, a0 - 0.04, a0, "#8d939b");
-    secteur(NIV.r1 + 0.7, NIV.r2 - 0.7, a0 + 0.02, a1 - 0.02, lueur ? "#ff6a10" : "#ff8a2a");
+    // Le lit de roche noire autour de chaque plaque de lave.
+    secteur(NIV.r1 + 0.7, NIV.r2 - 0.7, a0 + 0.02, a1 - 0.02, lueur ? "#2a0a02" : "#2b211d");
   }
   cercle(NIV.r1 - 0.1, lueur ? "#ff7a1a" : "#ffb070", 7);
   cercle(10.8, lueur ? "#ff7a1a" : "#ffb070", 5, [26, 40]);
@@ -509,17 +511,9 @@ function construireTourbillon() {
   return m;
 }
 
-// Les 16 grilles bumpers, en 3D (un bloc qui monte et descend).
-function construirePanneaux(scene) {
-  const tex = toile(128, 128, (c, l) => {
-    c.fillStyle = "#ff8a2a";
-    c.fillRect(0, 0, l, l);
-    c.fillStyle = "#2a1a12";
-    for (let k = 0; k < 4; k++) c.fillRect(0, k * 32 + 12, l, 9);
-  });
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(0.35, 0.35);
-  const flanc = new THREE.MeshStandardMaterial({ color: 0x2b2f36, metalness: 0.6, roughness: 0.45, emissive: 0xff5a10, emissiveIntensity: 0.3 });
+// Les 16 plaques de lave, en 3D : la croûte dérive sur la matière en fusion,
+// et de temps en temps un bloc entier jaillit du sol.
+function construirePanneaux(scene, temps) {
   const liste = [];
   for (let s = 0; s < 16; s++) {
     const a0 = (s / 16) * Math.PI * 2 + 0.06, a1 = ((s + 1) / 16) * Math.PI * 2 - 0.06;
@@ -533,13 +527,14 @@ function construirePanneaux(scene) {
       forme.lineTo(Math.cos(a) * BUMP.r0, Math.sin(a) * BUMP.r0);
     }
     const geo = new THREE.ExtrudeGeometry(forme, { depth: 1.8, bevelEnabled: false, curveSegments: 1 }).rotateX(Math.PI / 2);
-    const dessus = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.35, roughness: 0.55, metalness: 0.3, side: DB });
-    const m = new THREE.Mesh(geo, [dessus, flanc]);
+    const dessus = creerLave({ temps, bord: { r0: BUMP.r0, r1: BUMP.r1, n: 16, marge: 0.06 } });
+    const flanc = creerLave({ temps, flanc: true });
+    const m = new THREE.Mesh(geo, [dessus.materiau, flanc.materiau]);
     m.position.y = BUMP.base + 0.05;
     m.castShadow = HAUTE;
     m.receiveShadow = true;
     scene.add(m);
-    liste.push({ m, dessus });
+    liste.push({ m, reglages: [dessus.reglages, flanc.reglages], mid: (a0 + a1) / 2, chaleur: 0 });
   }
   return liste;
 }
@@ -770,6 +765,7 @@ export function creerArene() {
   let decor = null;
   let tourbillon = null;
   let grilles = null;
+  const tempsLave = { value: 0 };
   const etincelles = creerEtincelles(scene);
   const fumee = creerFumee(scene);
 
@@ -798,11 +794,11 @@ export function creerArene() {
     tourbillon = construireTourbillon();
     tourbillon.scale.setScalar(E);
     scene.add(tourbillon);
-    grilles = construirePanneaux(scene);
+    grilles = construirePanneaux(scene, tempsLave);
   }
 
   // `joueurs` : [{ id, nom, engin, modele, robot, local, rang }] ; `moiId` :
-  // le nôtre ; `hote` : les toupies et les grilles tournent ici.
+  // le nôtre ; `hote` : les toupies et les plaques de lave tournent ici.
   function demarrer(options = {}) {
     preparerDecor();
     moiId = options.moiId ?? "moi";
@@ -1024,14 +1020,24 @@ export function creerArene() {
     p.panneaux.forEach((pn, k) => {
       const gr = grilles[k];
       gr.m.position.y = BUMP.base + 0.05 + pn.h;
-      if (pn.phase === "alerte") {
-        const on = Math.sin(pn.t * (10 + pn.t * 18)) > 0;
-        gr.dessus.emissive.setHex(on ? 0xff2020 : 0xffffff);
-        gr.dessus.emissiveIntensity = on ? 2 : 0.2;
-      } else {
-        gr.dessus.emissive.setHex(0xffffff);
-        gr.dessus.emissiveIntensity = pn.phase === "bas" ? 0.35 : 1.3;
+      // Alerte : elle clignote en rouge vif ; levée, la croûte fond.
+      const alerte = pn.phase === "alerte" && Math.sin(pn.t * (10 + pn.t * 18)) > 0 ? 1 : 0;
+      const voulue = pn.phase === "bas" ? 0 : pn.phase === "alerte" ? 0.5 : 1;
+      gr.chaleur += (voulue - gr.chaleur) * Math.min(1, dt * 4);
+      for (const x of gr.reglages) {
+        x.alerte.value = alerte;
+        x.chaleur.value = gr.chaleur;
       }
+      // Le jaillissement projette des gouttes ; au repos, une bulle éclate
+      // de temps en temps.
+      const jaillit = pn.phase === "monte" && gr.phase !== "monte";
+      if (jaillit || Math.random() < dt * (pn.phase === "bas" ? 0.12 : 2)) {
+        for (let n = jaillit ? 6 : 1; n > 0; n--) {
+          const a = gr.mid + (Math.random() - 0.5) * 0.24, rr = BUMP.r0 + 1.5 + Math.random() * (BUMP.r1 - BUMP.r0 - 3);
+          etincelles.lancer(Math.cos(a) * rr, BUMP.base + pn.h + 0.1, Math.sin(a) * rr, jaillit ? 7 : 5, jaillit ? 12 : 5);
+        }
+      }
+      gr.phase = pn.phase;
     });
     // Les effets des événements.
     for (const e of evenements) {
@@ -1070,6 +1076,7 @@ export function creerArene() {
     cadrer(dt);
     // La lave coule, le tourbillon et les portails tournent, les champs de
     // force des portes s'éteignent au départ.
+    tempsLave.value = t;
     decor.anime.texLave.offset.set(t * 0.02, t * 0.04);
     decor.anime.texPad.offset.y = -t * 1.8;
     for (const tex of decor.anime.tunnels) tex.rotation = t * 2.5;

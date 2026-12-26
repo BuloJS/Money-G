@@ -1045,7 +1045,7 @@ const MOTS_PILOTAGE = {
   monture: { quitter: "🏠 Enclos", bouton: "⤴", aide: "Maintiens à gauche ou à droite pour tourner · les deux pour t'arrêter · ⤴ pour sauter" },
   avion: { quitter: "🏠 Village", bouton: "⤴", boost: true, ejecter: true, aide: "Il roule tout seul · ⤴ tenu : décoller, puis monter · un côté pour virer · les deux pour descendre · lâche, il se remet à plat · pose-toi bas, dans l'axe de la piste", clavier: " · ← → · ↑ ou Espace monte · ↓ descend · Maj · E éjection" },
   course: { quitter: "⬆️ Surface", bouton: "⤴", boost: true, aide: "↑ ou Z accélère (au doigt, il avance seul) · un côté pour tourner, les deux pour freiner et déraper · 🚀 boost, même en l'air · ⤴ au sol = un saut ; en l'air = un salto : réussi, il recharge le boost · dans un tube, tiens un côté pour en faire le tour · au portail 🌊, tu passes en jet ski : vagues à prendre à fond, geysers, slalom, méga-saut, et un passage secret dans la cascade · l'anneau de feu 🔥 te change en avion : un côté pour virer, ⤴ monte, ↓ descend, les anneaux dorés rechargent le boost · l'arrivée : en haut de la cheminée du volcan (← → pour tourner autour des rochers) ; tu en jaillis en vol libre au-dessus des îles · en bagarre, les caisses donnent une arme (bouton rouge) ; en avion, missile toutes les 5 s et mitrailleuses automatiques", clavier: " · ← → · Espace salto / monte · ↓ descend · Maj boost · clic gauche ou E : arme" },
-  arene: { quitter: "⬆️ Surface", bouton: "⤴", boost: true, aide: "↑ ou Z accélère (au doigt, il avance seul) · un côté pour tourner, les deux pour freiner · ⤴ saute (par-dessus une toupie !) · ⟲ ⟳ esquive en tonneau : les chocs ne font presque rien · 🚀 boost · tamponne de l'avant ; pris sur le flanc, ça fait mal · les grilles qui clignotent en rouge vont jaillir · les tremplins des ponts lancent dans les tunnels : on ressort en face · le dernier en vie gagne", clavier: " · ← → · Espace saut · A / E esquive · Maj boost" },
+  arene: { quitter: "⬆️ Surface", bouton: "⤴", boost: true, aide: "↑ ou Z accélère (au doigt, il avance seul) · un côté pour tourner, les deux pour freiner · ⤴ saute (par-dessus une toupie !) · ⟲ ⟳ esquive en tonneau : les chocs ne font presque rien · 🚀 boost · tamponne de l'avant ; pris sur le flanc, ça fait mal · la lave qui clignote en rouge va jaillir · les tremplins des ponts lancent dans les tunnels : on ressort en face · le dernier en vie gagne", clavier: " · ← → · Espace saut · A / E esquive · Maj boost" },
   voiture: { quitter: "🏠 Garage", bouton: "⤴", boost: true, ejecter: true, aide: "↑ ou Z accélère (au doigt, elle avance seule) · 🚀 boost · un côté pour tourner, les deux pour freiner · glisse sur les talus · ⤴ saut et figures · 🪂 siège éjectable", clavier: " · ← → Espace · Maj · E éjection" },
 };
 // Après la course, au-dessus des îles : le vol libre, avec les armes.
@@ -1487,7 +1487,7 @@ function surEvenementArene(e) {
     annoncer(e.gagnant === moi ? "🏆 Dernier debout !" : e.gagnant ? `🏁 ${nomArene(e.gagnant)} gagne` : "🏁 Fin de la partie");
     if (e.gagnant === moi) jingle();
   } else if (e.type === "ejecte") {
-    annoncer("🟧 Éjecté par une grille !");
+    annoncer("🌋 Éjecté par la lave !");
     envol(0.7);
   } else if (e.type === "tremplin") envol(0.8);
   else if (e.type === "tunnel") {
