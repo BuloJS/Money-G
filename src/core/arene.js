@@ -12,23 +12,29 @@ import { BONUS_BOOST, BOOST_VOITURE, ENGINS, VITESSES } from "./voiture.js";
 import { gererBoost, suivreDoigt } from "./figures.js";
 
 // ------------------------------------------------------------- le terrain --
-export const A = { rayon: 34, fond: 9, vortex: 3.4 }; // fond = hauteur du centre
-export const NIV = { r1: 17, r2: 24, r3: 28, banc: 31, h1: 4.2, h2: 3, bosse: 3 };
+// Toute l'arène (sol, ponts, tunnels, gradins) est à l'échelle ECHELLE : les
+// cotes ci-dessous sont celles de la maquette, multipliées ; les voitures,
+// leurs sauts et leurs vitesses, eux, ne changent pas.
+export const ECHELLE = 3;
+const E = ECHELLE;
+export const A = { rayon: 34 * E, fond: 9 * E, vortex: 3.4 * E }; // fond = hauteur du centre
+export const NIV = { r1: 17 * E, r2: 24 * E, r3: 28 * E, banc: 31 * E, h1: 4.2 * E, h2: 3 * E, bosse: 3 * E };
 export const LIMITE = A.rayon - 0.4; // le centre d'une voiture ne va pas plus loin
-export const PONT = { demi: 3.4, largeur: 7.4 }; // le couloir roulable des ponts
-export const T = { r0: A.rayon + 0.7, r1: A.rayon + 8, marches: 7 }; // les tribunes
-export const LAVE = { r0: T.r1, r1: T.r1 + 20, y: A.fond + 3 }; // la douve (large : de longs ponts)
-export const V = { bord: LAVE.r1 + 6, haut: A.fond + 16, pied: LAVE.r1 + 44 }; // le cratère
+export const PONT = { demi: 3.4 * E, largeur: 7.4 * E }; // le couloir roulable des ponts
+export const T = { r0: A.rayon + 0.7 * E, r1: A.rayon + 8 * E, marches: 7 }; // les tribunes
+export const LAVE = { r0: T.r1, r1: T.r1 + 20 * E, y: A.fond + 3 * E }; // la douve (large : de longs ponts)
+export const V = { bord: LAVE.r1 + 6 * E, haut: A.fond + 16 * E, pied: LAVE.r1 + 44 * E }; // le cratère
 export const PORTES = [0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2]; // les quatre ponts
 // Le tunnel : un tube de roche fermé sur le bout du pont, jusqu'au pied de la
 // paroi. Au fond, le portail : au-delà de TUNNEL, on ressort dans le tunnel
 // d'en face (à SORTIE), tourné vers l'arène, avec son élan (en vol, en vol).
-export const TUNNEL = LAVE.r1 - 0.3;
-export const TUBE = { debut: TUNNEL - 13, demi: 4.1, mur: 2.5 };
-export const SORTIE = TUNNEL - 7;
+export const TUNNEL = LAVE.r1 - 0.3 * E;
+export const TUBE = { debut: TUNNEL - 13 * E, demi: 4.1 * E, mur: 2.5 * E };
+export const SORTIE = TUNNEL - 7 * E;
 // Les tremplins des ponts : un vers le tunnel, un vers l'arène (en sortant).
 // `along` : l'avancée sur le pont ; `sens` +1 : vers l'extérieur.
-export const PADS = [{ along: A.rayon + 5, sens: 1 }, { along: TUBE.debut - 1.2, sens: -1 }];
+export const PADS = [{ along: A.rayon + 5 * E, sens: 1 }, { along: TUBE.debut - 1.2 * E, sens: -1 }];
+const DEMI_PAD = 2 * E; // la demi-longueur d'un tremplin
 export const TREMPLIN = { vitesse: 24, vy: 9.5 };
 
 const lisse = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
@@ -41,7 +47,7 @@ export function profil(r) {
   const k = Math.min(r, A.rayon);
   const t = Math.min(1, Math.max(0, (k - A.vortex) / (NIV.r1 - A.vortex)));
   let y = A.fond + NIV.h1 * t * t * (2 - t);
-  if (k < A.vortex) y -= 0.35 * (1 - k / A.vortex) ** 2;
+  if (k < A.vortex) y -= 0.35 * E * (1 - k / A.vortex) ** 2;
   return y + NIV.h2 * lisse((k - NIV.r2) / (NIV.r3 - NIV.r2));
 }
 export const HAUT_PISTE = profil(A.rayon); // la piste du bord = le niveau des ponts
@@ -68,9 +74,9 @@ export function porteProche(x, z) {
 export function solArene(x, z) {
   const r = Math.hypot(x, z);
   const p = porteProche(x, z);
-  if (r > A.rayon - 0.6 && p.d < PONT.largeur / 2 + 0.3) return HAUT_PISTE;
+  if (r > A.rayon - 0.6 * E && p.d < PONT.largeur / 2 + 0.3 * E) return HAUT_PISTE;
   let y = profil(r);
-  if (r > NIV.banc) y += NIV.bosse * ((Math.min(r, A.rayon) - NIV.banc) / (A.rayon - NIV.banc)) ** 2 * (1 - lisse((PONT.largeur / 2 + 1.3 - p.d) / 1.6));
+  if (r > NIV.banc) y += NIV.bosse * ((Math.min(r, A.rayon) - NIV.banc) / (A.rayon - NIV.banc)) ** 2 * (1 - lisse((PONT.largeur / 2 + 1.3 * E - p.d) / (1.6 * E)));
   return y;
 }
 export function penteArene(x, z) {
@@ -82,7 +88,7 @@ export function penteArene(x, z) {
 // Les 16 grilles orange de l'anneau sont des vérins : quelques-unes
 // clignotent, puis jaillissent de 1,3 m. Qui est dessus part en l'air ; tant
 // qu'elles sont levées, on se les prend en roulant.
-export const BUMP = { r0: NIV.r1 + 0.7, r1: NIV.r2 - 0.7, base: profil((NIV.r1 + NIV.r2) / 2), haut: 1.3, alerte: 1.2, monte: 0.18, tenue: 2.6, descend: 0.7, ejection: 14 };
+export const BUMP = { r0: NIV.r1 + 0.7 * E, r1: NIV.r2 - 0.7 * E, base: profil((NIV.r1 + NIV.r2) / 2), haut: 1.3, alerte: 1.2, monte: 0.18, tenue: 2.6, descend: 0.7, ejection: 14 };
 const PHASES = ["bas", "alerte", "monte", "haut", "descend"];
 export function nouveauxPanneaux() {
   return Array.from({ length: 16 }, (_, s) => {
@@ -399,8 +405,8 @@ function vertical(e, dt, panneaux, evenements) {
 // fond du tunnel, on ressort par celui d'en face.
 function murs(e, evenements) {
   const p = porteProche(e.x, e.z);
-  if (p.d < PONT.demi + 0.4 && p.along > A.rayon - 2.5) {
-    if (p.along > A.rayon - 0.6 && p.d > PONT.demi) {
+  if (p.d < PONT.demi + 0.4 && p.along > A.rayon - 2.5 * E) {
+    if (p.along > A.rayon - 0.6 * E && p.d > PONT.demi) {
       const nx = -Math.sin(p.a), nz = Math.cos(p.a);
       const cote = Math.sign(-e.x * Math.sin(p.a) + e.z * Math.cos(p.a));
       e.x -= nx * cote * (p.d - PONT.demi);
@@ -499,7 +505,7 @@ function tremplins(e, evenements) {
   const { vx, vz } = vitesseDe(e);
   const va = vx * u.x + vz * u.z;
   for (const pad of PADS) {
-    if (Math.abs(p.along - pad.along) > 2 || va * pad.sens < 2) continue;
+    if (Math.abs(p.along - pad.along) > DEMI_PAD || va * pad.sens < 2) continue;
     const vitesse = Math.max(Math.abs(va), TREMPLIN.vitesse) * pad.sens;
     const lx = vx - u.x * va, lz = vz - u.z * va;
     poserVitesse(e, u.x * vitesse + lx * 0.4, u.z * vitesse + lz * 0.4);
@@ -562,11 +568,12 @@ export function chocVoitures(a, b, evenements) {
 }
 
 // ------------------------------------------------------------- les toupies --
-export const TOUPIE = { rayon: 1.75, chasse: 1.6, max: 4.6, derive: 1.2 };
+export const TOUPIE = { rayon: 2.4, chasse: 2.1, max: 6, derive: 1.6, haut: 1.9 }; // haut : sautée au-dessus de ça
 export function nouvellesToupies(n) {
   return Array.from({ length: n }, (_, k) => {
     const a = (k / Math.max(1, n)) * Math.PI * 2;
-    return { k, x: Math.cos(a) * 8, z: Math.sin(a) * 8, vx: -Math.sin(a) * 2.5, vz: Math.cos(a) * 2.5, sens: k % 2 ? 1 : -1 };
+    const r = (k % 2 ? 0.55 : 0.3) * NIV.r1; // dans l'entonnoir, sur deux cercles
+    return { k, x: Math.cos(a) * r, z: Math.sin(a) * r, vx: -Math.sin(a) * 2.5, vz: Math.cos(a) * 2.5, sens: k % 2 ? 1 : -1 };
   });
 }
 // Elle glisse un peu vers le fond, chasse la voiture vivante la plus proche
@@ -618,7 +625,7 @@ export function pasToupie(t, dt, voitures, monde) {
 // par-dessus : rien ; en esquive : poussée, pas abîmée). `bouger` : la
 // toupie recule (seulement chez qui la fait tourner).
 export function chocToupie(t, v, temps, evenements, bouger = true) {
-  if (v.y - solArene(t.x, t.z) > 1.4) return;
+  if (v.y - solArene(t.x, t.z) > TOUPIE.haut) return;
   const dx = v.x - t.x, dz = v.z - t.z;
   const d = Math.hypot(dx, dz);
   if (d > TOUPIE.rayon + 0.95) {
@@ -696,7 +703,7 @@ export function piloterRobot(e, { voitures, toupies, panneaux }, dt, hasard = Ma
   for (const tp of toupies) {
     const dx = tp.x - e.x, dz = tp.z - e.z;
     const dd = Math.hypot(dx, dz);
-    if (dd < 7) {
+    if (dd < TOUPIE.rayon * 4) {
       gx -= (dx / dd) * 12;
       gz -= (dz / dd) * 12;
     }
@@ -706,7 +713,7 @@ export function piloterRobot(e, { voitures, toupies, panneaux }, dt, hasard = Ma
     const cp = centrePanneau(p);
     const dx = cp.x - e.x, dz = cp.z - e.z;
     const dp = Math.hypot(dx, dz);
-    if (dp < 6.5) {
+    if (dp < 6.5 * E) {
       gx -= (dx / dp) * 10;
       gz -= (dz / dp) * 10;
     }
@@ -735,7 +742,7 @@ export function piloterRobot(e, { voitures, toupies, panneaux }, dt, hasard = Ma
   ia.reflexe -= dt;
   if (ia.reflexe <= 0) {
     ia.reflexe = 0.35;
-    for (const tp of toupies) if (Math.hypot(tp.x - e.x, tp.z - e.z) < 4.5 && hasard() < 0.45) c.saut = true;
+    for (const tp of toupies) if (Math.hypot(tp.x - e.x, tp.z - e.z) < TOUPIE.rayon + 3 && hasard() < 0.45) c.saut = true;
     for (const o of voitures) {
       if (o === e || o.ko) continue;
       const dx = e.x - o.x, dz = e.z - o.z;
@@ -756,7 +763,7 @@ export function piloterRobot(e, { voitures, toupies, panneaux }, dt, hasard = Ma
 // `hote` : c'est ici que tournent les toupies et les grilles (seul, ou l'hôte
 // entre amis ; chez les autres, elles viennent du réseau).
 export const COMPTE_ARENE = 3;
-export function nouvellePartieArene({ joueurs, toupies = 3, hote = true }) {
+export function nouvellePartieArene({ joueurs, toupies = 5, hote = true }) {
   const n = joueurs.length;
   const voitures = joueurs.map((j, i) => ({
     ...nouvelleVoitureArene({ ...depart(i, n), id: j.id, engin: j.engin, modele: j.modele, robot: !!j.robot }),

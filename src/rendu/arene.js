@@ -5,9 +5,10 @@
 // avec leur barre de vie. Les règles sont dans core/arene.js.
 
 import * as THREE from "three";
+import * as R from "../core/arene.js";
 import {
-  A, BUMP, HAUT_BORD, HAUT_PISTE, LAVE, NIV, PADS, PONT, PORTES, T, TOUPIE, TUBE, TUNNEL, V, VIE,
-  appliquerPanneaux, classementArene, nouvellePartieArene, pasPartieArene, penteArene, porteProche, resumerPanneaux, solArene,
+  BUMP, ECHELLE as E, PORTES, TOUPIE, VIE,
+  appliquerPanneaux, classementArene, nouvellePartieArene, pasPartieArene, penteArene, porteProche, resumerPanneaux,
 } from "../core/arene.js";
 import { HAUTE } from "./qualite.js";
 import { construireVoiture } from "./carrosserie.js";
@@ -16,6 +17,16 @@ import { COULEURS_JOUEURS } from "./souterrain.js";
 import { ROUE } from "./bolide.js";
 
 const DB = THREE.DoubleSide;
+
+// Le décor se construit aux cotes de la maquette (R : les vraies, à l'échelle
+// E), puis on l'agrandit d'un bloc : gradins, parapets, public et néons
+// grandissent avec l'arène, sans toucher à chaque détail.
+const reduire = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === "number" ? v / E : v]));
+const A = reduire(R.A), NIV = reduire(R.NIV), PONT = reduire(R.PONT), LAVE = reduire(R.LAVE), V = reduire(R.V), TUBE = reduire(R.TUBE);
+const T = { ...reduire(R.T), marches: R.T.marches };
+const TUNNEL = R.TUNNEL / E, HAUT_PISTE = R.HAUT_PISTE / E, HAUT_BORD = R.HAUT_BORD / E;
+const PADS = R.PADS.map((p) => ({ ...p, along: p.along / E }));
+const solArene = (x, z) => R.solArene(x * E, z * E) / E;
 export const NOMS_ROBOTS_ARENE = ["Rouille", "Bielle", "Turbo", "Piston", "Durite"];
 const COULEURS_TOUPIES = [0xff3b3b, 0x3bb0ff, 0xb46bff, 0x5cff8a, 0xffc83b, 0xff6bd5];
 
@@ -321,7 +332,7 @@ function ponts(anime) {
       p.add(m);
     }
     const bloc = new THREE.Mesh(geoBloc, matTunnel);
-    bloc.position.set(0, HAUT_PISTE, TUBE.debut);
+    bloc.position.set(0, HAUT_PISTE - 0.03, TUBE.debut); // (son fond sous la route, pas au même niveau)
     p.add(bloc);
     for (let z = 0; z <= 12; z += 3) {
       const anneau = new THREE.Mesh(geoAnneau, z ? neonTube : neonEntree);
@@ -629,7 +640,7 @@ function creerFumee(scene) {
       s.material.color.setHex(noir ? 0x222222 : 0x9a9a9a);
       s.userData.vie = 1;
       s.scale.setScalar(taille);
-      s.userData.monte = taille > 1 ? 3.5 : 1.6;
+      s.userData.monte = taille > 1 ? taille * 1.2 : 1.6;
     },
     animer(dt) {
       for (const s of stock) {
@@ -733,27 +744,29 @@ export function creerArene() {
   const petit = Math.min(window.innerWidth, window.innerHeight) < 700;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x6fa6c9);
-  scene.fog = new THREE.Fog(0x8fb3c9, 260, 760);
+  scene.fog = new THREE.Fog(0x8fb3c9, 260 * E, 760 * E);
   scene.add(new THREE.HemisphereLight(0xcfe6ff, 0x6a3a22, 1.25));
   const soleil = new THREE.DirectionalLight(0xfff1d6, 2.1);
   soleil.position.set(18, 50, 12);
   soleil.castShadow = true;
-  Object.assign(soleil.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 10, far: 130 });
+  // Les ombres : un carré de 80 m qui suit notre voiture (l'arène entière
+  // serait trop grande pour des ombres nettes).
+  Object.assign(soleil.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 10, far: 160 });
   soleil.shadow.mapSize.setScalar(HAUTE ? 4096 : 2048);
   soleil.shadow.bias = -0.0006;
   soleil.shadow.normalBias = 0.04;
-  soleil.target.position.set(0, A.fond, 0);
+  soleil.target.position.set(0, R.A.fond, 0);
   scene.add(soleil, soleil.target);
-  const lueur = new THREE.PointLight(0xff6a1f, 90, 26, 1.6);
-  lueur.position.set(0, A.fond + 1.2, 0);
+  const lueur = new THREE.PointLight(0xff6a1f, 90 * E ** 1.6, 26 * E, 1.6);
+  lueur.position.set(0, R.A.fond + 1.2 * E, 0);
   scene.add(lueur);
   for (const a of PORTES) {
-    const l = new THREE.PointLight(0xff5a10, 70, 40, 1.4);
-    const rl = (LAVE.r0 + LAVE.r1) / 2;
-    l.position.set(Math.cos(a + Math.PI / 4) * rl, LAVE.y + 2, Math.sin(a + Math.PI / 4) * rl);
+    const l = new THREE.PointLight(0xff5a10, 70 * E ** 1.4, 40 * E, 1.4);
+    const rl = (R.LAVE.r0 + R.LAVE.r1) / 2;
+    l.position.set(Math.cos(a + Math.PI / 4) * rl, R.LAVE.y + 2 * E, Math.sin(a + Math.PI / 4) * rl);
     scene.add(l);
   }
-  const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 1300);
+  const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 1300 * E);
   let decor = null;
   let tourbillon = null;
   let grilles = null;
@@ -780,8 +793,10 @@ export function creerArene() {
   function preparerDecor() {
     if (decor) return;
     decor = construireVolcan(petit);
+    decor.groupe.scale.setScalar(E);
     scene.add(decor.groupe);
     tourbillon = construireTourbillon();
+    tourbillon.scale.setScalar(E);
     scene.add(tourbillon);
     grilles = construirePanneaux(scene);
   }
@@ -795,7 +810,7 @@ export function creerArene() {
       { id: "moi", engin: options.engin ?? "voiture", modele: options.modele ?? "sportive", local: true },
       ...NOMS_ROBOTS_ARENE.slice(0, options.robots ?? 2).map((nom, k) => ({ id: `robot${k + 1}`, nom: `🤖 ${nom}`, engin: "voiture", modele: ["citadine", "berline", "sportive"][(k * 2 + 1) % 3], robot: true, local: true })),
     ];
-    p = nouvellePartieArene({ joueurs, toupies: options.toupies ?? 3, hote: options.hote !== false });
+    p = nouvellePartieArene({ joueurs, toupies: options.toupies ?? 5, hote: options.hote !== false });
     if (options.compte !== undefined) p.compte = options.compte;
     moi = p.voitures.find((v) => v.id === moiId) ?? p.voitures[0];
     for (const m of modeles.values()) scene.remove(m.groupe);
@@ -887,17 +902,17 @@ export function creerArene() {
     const f = { x: Math.sin(camCap), z: Math.cos(camCap) };
     const pos = new THREE.Vector3(v.x - f.x * recul, hauteurCam + H, v.z - f.z * recul);
     const r = Math.hypot(pos.x, pos.z);
-    const lim = A.rayon - 1.2;
+    const lim = R.A.rayon - 1.2;
     const pc = porteProche(pos.x, pos.z);
-    if (r > lim && pc.d >= PONT.demi + 0.5) {
+    if (r > lim && pc.d >= R.PONT.demi + 0.5) {
       pos.x *= lim / r;
       pos.z *= lim / r;
       pos.y += (r - lim) * 0.6;
     }
-    pos.y = Math.max(pos.y, solArene(pos.x, pos.z) + 1.8);
-    if (pc.d < TUBE.demi && pc.along > TUBE.debut - 0.6) {
-      pos.y = Math.min(pos.y, HAUT_PISTE + TUBE.mur + 2.6);
-      const trop = pc.along - (TUNNEL - 0.9);
+    pos.y = Math.max(pos.y, R.solArene(pos.x, pos.z) + 1.8);
+    if (pc.d < R.TUBE.demi && pc.along > R.TUBE.debut - 0.6) {
+      pos.y = Math.min(pos.y, R.HAUT_PISTE + R.TUBE.mur + 2.6);
+      const trop = pc.along - (R.TUNNEL - 0.9);
       if (trop > 0) {
         pos.x -= Math.cos(pc.a) * trop;
         pos.z -= Math.sin(pc.a) * trop;
@@ -917,17 +932,17 @@ export function creerArene() {
       const e = k * k * (3 - 2 * k);
       camCap = moi.cap;
       const a = Math.atan2(moi.z, moi.x) + 0.6;
-      const p0 = new THREE.Vector3(Math.cos(a) * 3, A.fond + 170, Math.sin(a) * 3);
-      const p1 = new THREE.Vector3(Math.cos(a) * 95, A.fond + 60, Math.sin(a) * 95);
+      const p0 = new THREE.Vector3(Math.cos(a) * 3 * E, R.A.fond + 170 * E, Math.sin(a) * 3 * E);
+      const p1 = new THREE.Vector3(Math.cos(a) * 95 * E, R.A.fond + 60 * E, Math.sin(a) * 95 * E);
       camera.position.copy(p0).multiplyScalar((1 - e) ** 2).addScaledVector(p1, 2 * e * (1 - e)).addScaledVector(fin.pos, e * e);
-      regard.set(0, A.fond, 0).lerp(fin.regard, e * e);
+      regard.set(0, R.A.fond, 0).lerp(fin.regard, e * e);
     } else if (moi.ko || p.fin) {
       // KO (ou la partie finie) : on tourne au-dessus de l'arène.
       tOrbite += dt;
       const a = tOrbite * 0.15 + Math.atan2(moi.z, moi.x);
-      vise.set(Math.cos(a) * 44, A.fond + 36, Math.sin(a) * 44);
+      vise.set(Math.cos(a) * 44 * E, R.A.fond + 36 * E, Math.sin(a) * 44 * E);
       camera.position.lerp(vise, 1 - Math.exp(-2 * dt));
-      regard.set(0, A.fond, 0);
+      regard.set(0, R.A.fond, 0);
     } else {
       camCap += Math.atan2(Math.sin(moi.cap - camCap), Math.cos(moi.cap - camCap)) * Math.min(1, dt * 4);
       // En l'air, la caméra monte moins vite que la voiture : on la voit s'envoler.
@@ -1003,7 +1018,7 @@ export function creerArene() {
     p.toupies.forEach((tp, k) => {
       const g = toupies3d[k];
       g.userData.spin = (g.userData.spin ?? 0) + dt * 28;
-      g.position.set(tp.x, solArene(tp.x, tp.z), tp.z);
+      g.position.set(tp.x, R.solArene(tp.x, tp.z), tp.z);
       g.rotation.set(Math.sin(g.userData.spin * 0.13) * 0.05 + tp.vz * 0.01, g.userData.spin * tp.sens, -tp.vx * 0.01);
     });
     p.panneaux.forEach((pn, k) => {
@@ -1024,11 +1039,11 @@ export function creerArene() {
         etincelles.lancer(e.x, e.y + 0.6, e.z, Math.round(6 + e.force * 24), 4 + e.force * 8);
         if (e.ids.includes(moiId)) secousse = Math.max(secousse, Math.min(0.6, e.force));
       } else if (e.type === "toupie") {
-        etincelles.lancer(e.x, solArene(e.x, e.z) + 0.7, e.z, 30, 9);
+        etincelles.lancer(e.x, R.solArene(e.x, e.z) + 0.7, e.z, 30, 9);
         if (e.id === moiId) secousse = 0.6;
-      } else if (e.type === "toupies") etincelles.lancer(e.x, solArene(e.x, e.z) + 0.7, e.z, 26, 10);
+      } else if (e.type === "toupies") etincelles.lancer(e.x, R.solArene(e.x, e.z) + 0.7, e.z, 26, 10);
       else if (e.type === "mur") {
-        etincelles.lancer(e.x, solArene(e.x, e.z) + 0.5, e.z, 10, 5);
+        etincelles.lancer(e.x, R.solArene(e.x, e.z) + 0.5, e.z, 10, 5);
         if (e.id === moiId) secousse = Math.max(secousse, e.force * 0.6);
       } else if (e.type === "ejecte") {
         etincelles.lancer(e.x, BUMP.base + 1.4, e.z, 24, 7);
@@ -1059,12 +1074,15 @@ export function creerArene() {
     decor.anime.texPad.offset.y = -t * 1.8;
     for (const tex of decor.anime.tunnels) tex.rotation = t * 2.5;
     tourbillon.rotation.y = -t * 1.6;
-    lueur.intensity = 50 + Math.sin(t * 3) * 10;
+    lueur.intensity = (50 + Math.sin(t * 3) * 10) * E ** 1.6;
+    // Le soleil (et son carré d'ombres) suit notre voiture.
+    soleil.target.position.set(moi.x, moi.y, moi.z);
+    soleil.position.set(moi.x + 18, moi.y + 50, moi.z + 12);
     const ouvert = p.actif ? Math.max(0, 1 - p.temps * 1.5) : 1;
     for (const champ of decor.anime.portails) champ.material.opacity = 0.22 * ouvert + 0.04;
     if (Math.random() < dt * 4) {
       const a = Math.floor(Math.random() * 3) * 2.1 + 0.5;
-      fumee.lancer(Math.cos(a) * (V.bord - 2), V.haut - 1, Math.sin(a) * (V.bord - 2), false, 3);
+      fumee.lancer(Math.cos(a) * (R.V.bord - 2 * E), R.V.haut - E, Math.sin(a) * (R.V.bord - 2 * E), false, 3 * E);
     }
     // Ce qui concerne le joueur, avec qui l'a touché.
     return evenements.filter((e) => ["compte", "fin", "ko", "toupies"].includes(e.type) || e.id === moiId || e.ids?.includes(moiId) || e.par === moiId);

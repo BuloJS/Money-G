@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  A, BUMP, HAUT_PISTE, NIV, PADS, SORTIE, TUNNEL, VIE,
+  A, BUMP, ECHELLE as E, HAUT_PISTE, NIV, PADS, SORTIE, TUNNEL, VIE,
   appliquerPanneaux, chocToupie, chocVoitures, classementArene, nouveauxPanneaux, nouvellePartieArene, nouvelleVoitureArene,
   panneauSous, pasPartieArene, pasVoitureArene, profil, resumerPanneaux, solArene,
 } from "../src/core/arene.js";
@@ -27,10 +27,10 @@ test("le terrain : un entonnoir lisse jusqu'aux grilles, puis la piste du bord a
     assert.ok((y - avant) / 0.25 < 0.45, `jamais plus raide que 24° (${r})`);
     avant = y;
   }
-  assert.ok(Math.abs(profil(20) - BUMP.base) < 1e-9);
+  assert.ok(Math.abs(profil(20 * E) - BUMP.base) < 1e-9);
   assert.equal(solArene(A.rayon + 10, 0), HAUT_PISTE); // sur le pont est
   const r = (A.rayon - 0.5) / Math.SQRT2;
-  assert.ok(solArene(r, r) > HAUT_PISTE + 1); // le virage relevé, entre deux portes
+  assert.ok(solArene(r, r) > HAUT_PISTE + E); // le virage relevé, entre deux portes
 });
 
 test("au fond du tunnel, on ressort par celui d'en face, tourné vers l'arène, avec son élan", () => {
@@ -74,10 +74,10 @@ test("une grille qui jaillit sous la voiture l'envoie en l'air ; levée, elle fa
   const q = m.panneaux[4];
   q.phase = "haut";
   q.h = BUMP.haut;
-  const w = voiture(Math.cos(q.mid) * 12, Math.sin(q.mid) * 12, Math.atan2(Math.cos(q.mid), Math.sin(q.mid)), 18);
+  const w = voiture(Math.cos(q.mid) * (BUMP.r0 - 8), Math.sin(q.mid) * (BUMP.r0 - 8), Math.atan2(Math.cos(q.mid), Math.sin(q.mid)), 18);
   for (let k = 0; k < 90; k++) pasVoitureArene(w, { ...RIEN, gaz: true }, 1 / 60, m);
   assert.ok(Math.hypot(w.x, w.z) < BUMP.r0 || w.y > BUMP.base + 0.5, "pas à travers la grille");
-  assert.equal(panneauSous(m.panneaux, Math.cos(q.mid) * 20, Math.sin(q.mid) * 20, 0), q);
+  assert.equal(panneauSous(m.panneaux, Math.cos(q.mid) * 20 * E, Math.sin(q.mid) * 20 * E, 0), q);
 });
 
 test("saut et esquive : on décolle, l'esquive pousse de côté et protège des chocs", () => {
